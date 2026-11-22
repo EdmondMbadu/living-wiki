@@ -9086,11 +9086,15 @@
                     </div>
                   }
                 </div>
-              } @else if (stackShareMode() === 'video' && !board.socialVideoUrl) {
+              } @else if (stackShareMode() === 'video' && (!board.socialVideoUrl || (canEditBoard(board) && !socialVideoIsCurrent(board)))) {
                 <div class="stack-share-sheet__empty">
                   <span class="stack-share-sheet__hero-icon material-symbols-outlined">movie</span>
                   <p i18n>Social video</p>
-                  <h4 i18n>Create the video once</h4>
+                  @if (board.socialVideoUrl) {
+                    <h4>{{ templateText.message283 }}</h4>
+                  } @else {
+                    <h4 i18n>Create the video once</h4>
+                  }
                   <span i18n>LivingWiki will generate and permanently host an MP4 of this live view.</span>
                   @if (canEditBoard(board)) {
                     <div class="stack-share-sheet__narration-modes" role="radiogroup" aria-label="Video narration" i18n-aria-label>

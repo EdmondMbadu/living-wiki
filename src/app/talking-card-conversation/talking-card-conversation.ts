@@ -140,7 +140,7 @@ export function talkingCardScopedQuestion(
   selector: 'app-talking-card-conversation',
   imports: [FormsModule, VoiceFluidVisualComponent, BackdropDismissDirective, EventGuideGuest],
   templateUrl: './talking-card-conversation.html',
-  styleUrl: './talking-card-conversation.css',
+  styleUrls: ['./talking-card-conversation.css', './conversation-recap.css'],
 })
 export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly templateText = {
@@ -222,7 +222,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     const ids = ['en', 'fr', active === 'en' || active === 'fr' ? 'es' : active];
     return ids.map(id => CONTENT_LANGUAGES.find(language => language.id === id)!);
   });
-  readonly eventGreeting = computed(() => $localize`Hi, I’m ${this.avatarName()}:AVATAR_NAME:.`);
+  readonly greeting = computed(() => $localize`Hi, I’m ${this.avatarName()}:AVATAR_NAME:.`);
   readonly eventVoiceConsent = signal(false);
   private readonly recapVoiceSessions = signal<string[]>([]);
   private readonly recapTextSessions = signal<string[]>([]);
@@ -543,7 +543,10 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       const overrides = {
         ...(session.firstMessageOverrideEnabled || session.languageOverrideEnabled
           ? { agent: {
-              ...(session.firstMessageOverrideEnabled && (!this.eventGuide() || language === 'en') ? { firstMessage: this.openingMessage().trim() } : {}),
+              // Card copy is supplied in the board's language. After a switch, use the
+              // agent's native greeting rather than forcing the previous language.
+              ...(session.firstMessageOverrideEnabled && (this.eventGuide() ? language === 'en' : language === this.contentLanguage())
+                ? { firstMessage: this.openingMessage().trim() } : {}),
               ...(session.languageOverrideEnabled ? { language } : {}),
             } }
           : {}),

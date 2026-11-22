@@ -12,7 +12,7 @@ import { eventGuideConversationUrl } from '../../../functions/src/event-guide-li
   selector: 'app-event-guide-guest',
   imports: [FormsModule],
   templateUrl: './event-guide-guest.html',
-  styleUrl: './event-guide.css',
+  styleUrls: ['./event-guide.css', '../talking-card-conversation/conversation-recap.css'],
 })
 export class EventGuideGuest implements OnInit {
   private readonly events = inject(EventGuideService);

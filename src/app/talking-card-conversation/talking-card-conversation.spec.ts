@@ -248,30 +248,34 @@ describe('TalkingCardConversationComponent', () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
-  it('reconnects an active event call once and prevents overlapping language changes', async () => {
-    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
-    fixture.componentRef.setInput('atlasId', atlas.id);
-    fixture.componentRef.setInput('eventGuide', eventGuide);
-    fixture.detectChanges(); await fixture.whenStable();
-    const page = fixture.componentInstance;
-    page.voiceStatus.set('connected');
-    let disconnected!: () => void;
-    const end = spyOn(page, 'endVoice').and.returnValue(new Promise<void>(resolve => { disconnected = resolve; }));
-    const start = spyOn(page, 'startVoice').and.resolveTo();
-    const changing = page.changeEventLanguage('fr');
-    await page.changeEventLanguage('es');
-    expect(page.activeLanguage()).toBe('fr');
-    expect(page.eventLanguageChanging()).toBeTrue();
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.talking-chat__languages select').disabled).toBeTrue();
-    disconnected(); await changing;
-    expect(end).toHaveBeenCalledTimes(1);
-    expect(start).toHaveBeenCalledTimes(1);
-    expect(page.eventLanguageChanging()).toBeFalse();
-    page.voiceStatus.set('connecting');
-    await page.changeEventLanguage('ja');
-    expect(page.activeLanguage()).toBe('fr');
-  });
+  for (const kind of ['event', 'simple', 'property'] as const) {
+    it(`reconnects an active ${kind} call once and prevents overlapping language changes`, async () => {
+      const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+      fixture.componentRef.setInput('atlasId', atlas.id);
+      if (kind === 'event') fixture.componentRef.setInput('eventGuide', eventGuide);
+      if (kind === 'property') fixture.componentRef.setInput('contactPhoneHref', 'tel:7025550102');
+      const start = spyOn(fixture.componentInstance, 'startVoice').and.resolveTo();
+      fixture.detectChanges(); await fixture.whenStable();
+      const page = fixture.componentInstance;
+      start.calls.reset();
+      page.voiceStatus.set('connected');
+      let disconnected!: () => void;
+      const end = spyOn(page, 'endVoice').and.returnValue(new Promise<void>(resolve => { disconnected = resolve; }));
+      const changing = page.changeEventLanguage('fr');
+      await page.changeEventLanguage('es');
+      expect(page.activeLanguage()).toBe('fr');
+      expect(page.eventLanguageChanging()).toBeTrue();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.talking-chat__languages select').disabled).toBeTrue();
+      disconnected(); await changing;
+      expect(end).toHaveBeenCalledTimes(1);
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(page.eventLanguageChanging()).toBeFalse();
+      page.voiceStatus.set('connecting');
+      await page.changeEventLanguage('ja');
+      expect(page.activeLanguage()).toBe('fr');
+    });
+  }
 
   it('retains a tool-built itinerary in the background and reveals its email field only after End', async () => {
     const fixture = TestBed.createComponent(TalkingCardConversationComponent);
@@ -417,6 +421,91 @@ describe('TalkingCardConversationComponent', () => {
     });
   }
 
+  it('switches a simple call from its flag and uses that language for voice and the recap', async () => {
+    const client = await import('@elevenlabs/client');
+    const conversation = {
+      endSession: jasmine.createSpy('endSession').and.resolveTo(),
+      sendContextualUpdate: jasmine.createSpy('sendContextualUpdate'),
+      getInputVolume: () => 0, getOutputVolume: () => 0,
+    };
+    const connect = spyOn(client.Conversation, 'startSession').and.resolveTo(conversation as never);
+    chatService.createElevenLabsVoiceSession.and.resolveTo({
+      signedUrl: 'wss://example.test/voice', userId: 'card_fixture',
+      voiceOverrideEnabled: true, languageOverrideEnabled: true, firstMessageOverrideEnabled: true,
+    });
+    chatService.sendVoiceConversationSummary.and.resolveTo({ sent: true, recipientEmail: 'visitor@example.org' });
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', atlas.id);
+    fixture.componentRef.setInput('openingMessage', 'Hello! Ask me about history.');
+    const start = spyOn(fixture.componentInstance, 'startVoice').and.callThrough();
+    fixture.detectChanges(); await fixture.whenStable();
+    await start.calls.mostRecent().returnValue; fixture.detectChanges();
+    const initial = connect.calls.mostRecent().args[0];
+    expect(initial.overrides?.agent?.firstMessage).toBe('Hello! Ask me about history.');
+    initial.onConnect?.({ conversationId: 'english-call' });
+    initial.onMessage?.({ role: 'user', source: 'user', message: 'What should I remember about Valley Forge?' });
+    initial.onMessage?.({ role: 'agent', source: 'ai', message: 'The army endured a difficult winter and continued training.' });
+    const page = fixture.componentInstance;
+    const transcript = [...page.recapTranscript()];
+    fixture.detectChanges();
+    const change = spyOn(page, 'changeEventLanguage').and.callThrough();
+    const french = Array.from(fixture.nativeElement.querySelectorAll('.talking-chat__languages button') as NodeListOf<HTMLButtonElement>)
+      .find(button => button.textContent?.includes('Français'))!;
+    french.click(); await change.calls.mostRecent().returnValue; fixture.detectChanges();
+    expect(conversation.endSession).toHaveBeenCalledTimes(1);
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(chatService.createElevenLabsVoiceSession).toHaveBeenCalledWith(jasmine.objectContaining({
+      experience: 'talking-card', voiceLanguageCode: 'fr', voiceLanguage: 'French',
+    }));
+    const switched = connect.calls.mostRecent().args[0];
+    expect(switched.overrides?.agent?.language).toBe('fr');
+    expect(switched.overrides?.agent?.firstMessage).toBeUndefined();
+    expect(switched.dynamicVariables?.['preferred_language_code']).toBe('fr');
+    expect(switched.dynamicVariables?.['wiki_context_instruction']).toContain('French');
+    expect(page.recapTranscript()).toEqual(transcript);
+    expect(french.getAttribute('aria-pressed')).toBe('true');
+    switched.onConnect?.({ conversationId: 'french-call' });
+    await page.finishConversation('ended'); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.talking-chat__languages')).toBeNull();
+    page.recapEmail.set('visitor@example.org');
+    await page.sendRecap(new Event('submit'));
+    expect(chatService.sendVoiceConversationSummary).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+      language: 'fr', conversationId: 'french-call', transcript,
+    }));
+    fixture.destroy();
+  });
+
+  it('uses the simple-card language picker for text and preserves draft and contact controls', async () => {
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', atlas.id);
+    fixture.componentRef.setInput('contentLanguage', 'pt');
+    fixture.componentRef.setInput('contactPhoneHref', 'tel:7025550102');
+    const page = fixture.componentInstance;
+    const start = spyOn(page, 'startVoice').and.resolveTo();
+    chatService.askPublic.and.resolveTo({ answer: 'Here are the highlights.' });
+    fixture.detectChanges(); await fixture.whenStable();
+    await page.setConversationMode('text');
+    page.draft.set('What are the highlights?'); fixture.detectChanges();
+    const dialog: HTMLElement = fixture.nativeElement.querySelector('.talking-chat');
+    expect(dialog.querySelector('.talking-chat__languages button[aria-pressed="true"]')?.textContent).toContain('🇧🇷');
+    const picker = dialog.querySelector<HTMLSelectElement>('.talking-chat__languages select')!;
+    picker.value = 'ar'; picker.dispatchEvent(new Event('change'));
+    await fixture.whenStable(); fixture.detectChanges();
+    expect(page.activeLanguage()).toBe('ar');
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(dialog.querySelector('.talking-chat__languages button[aria-pressed="true"]')?.textContent).toContain('🇸🇦');
+    const input = dialog.querySelector<HTMLTextAreaElement>('textarea')!;
+    expect(input.value).toBe('What are the highlights?');
+    expect(input.dir).toBe('rtl');
+    expect(input.lang).toMatch(/^ar-/);
+    expect(dialog.querySelector('a[href="tel:7025550102"]')).not.toBeNull();
+    dialog.querySelector<HTMLFormElement>('.talking-chat__composer')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await fixture.whenStable();
+    expect(chatService.askPublic).toHaveBeenCalledWith(jasmine.stringContaining('Arabic'), atlas.id, jasmine.any(Object));
+    expect(events.ask).not.toHaveBeenCalled();
+    fixture.destroy();
+  });
+
   it('keeps a person avatar in first person even when a stale session says city', () => {
     const context = buildTalkingCardVoiceContext(atlas, {
       atlas_subject_type: 'city',
@@ -515,6 +604,63 @@ describe('TalkingCardConversationComponent', () => {
     const selectedTab = fixture.nativeElement.querySelector('[role="tab"][aria-selected="true"]') as HTMLButtonElement;
     expect(selectedTab.textContent).toContain('Voice');
     expect(fixture.nativeElement.querySelector('.talking-chat__presence')).not.toBeNull();
+  });
+
+  it('uses the shared welcome screen without starting event-only flows on a simple card', async () => {
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', atlas.id);
+    fixture.componentRef.setInput('cardSubtitle', 'Your history guide');
+    fixture.componentRef.setInput('openingMessage', 'Ask about the winter at Valley Forge.');
+    const start = spyOn(fixture.componentInstance, 'startVoice').and.resolveTo();
+    fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
+    const dialog: HTMLElement = fixture.nativeElement.querySelector('[role="dialog"]');
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(dialog.querySelector('.talking-chat__brand img')).not.toBeNull();
+    expect(dialog.querySelector('#talking-chat-title')?.textContent).toBe('George Washington');
+    expect(dialog.querySelectorAll('.talking-chat__portrait-frame').length).toBe(1);
+    expect(dialog.textContent).toContain('Your history guide');
+    expect(dialog.textContent).toContain('Ask about the winter at Valley Forge.');
+    expect(dialog.querySelectorAll('[role="tab"]').length).toBe(2);
+    expect(dialog.querySelector('.talking-chat__recording-notice')).toBeNull();
+    expect(dialog.querySelector('.talking-chat__languages')?.textContent).toContain('🇫🇷');
+    expect(dialog.querySelector<HTMLSelectElement>('.talking-chat__languages select')?.options.length).toBe(12);
+    expect(dialog.querySelector('.talking-chat__transcript')).toBeNull();
+    expect(dialog.querySelector('.talking-chat__voice-composer')).toBeNull();
+    fixture.componentInstance.voiceStatus.set('connecting'); fixture.detectChanges();
+    expect(dialog.querySelector<HTMLButtonElement>('.talking-chat__retry-voice')?.disabled).toBeTrue();
+    expect(dialog.querySelector('[aria-busy="true"]')?.textContent).toContain('Connecting');
+  });
+
+  it('retains simple-card call controls, typed voice messages and transcript through an error', async () => {
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', atlas.id);
+    const page = fixture.componentInstance;
+    spyOn(page, 'startVoice').and.resolveTo();
+    fixture.detectChanges(); await fixture.whenStable();
+    page.voiceStatus.set('connected');
+    page.messages.set([
+      { id: 'q', role: 'user', text: 'Tell me about Valley Forge.' },
+      { id: 'a', role: 'agent', text: 'It was a difficult winter for the army.' },
+    ]);
+    const submit = spyOn(page, 'submitVoiceText');
+    const mute = spyOn(page, 'toggleMute');
+    const end = spyOn(page, 'finishConversation').and.resolveTo();
+    fixture.detectChanges();
+    const dialog: HTMLElement = fixture.nativeElement.querySelector('[role="dialog"]');
+    dialog.querySelector<HTMLButtonElement>('.talking-chat__round-control')!.click();
+    expect(mute).toHaveBeenCalledTimes(1);
+    page.draft.set('What happened next?'); fixture.detectChanges();
+    dialog.querySelector<HTMLFormElement>('.talking-chat__voice-composer')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(submit).toHaveBeenCalledTimes(1);
+    dialog.querySelector<HTMLButtonElement>('.talking-chat__end-call')!.click();
+    expect(end).toHaveBeenCalledOnceWith('ended');
+    page.voiceStatus.set('error');
+    page.errorMessage.set('Connection interrupted.'); fixture.detectChanges();
+    expect(dialog.querySelector('.talking-chat__transcript')?.textContent).toContain('Tell me about Valley Forge.');
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('Connection interrupted.');
+    expect(dialog.querySelector('.talking-chat__retry-voice')?.textContent).toContain('Try voice again');
+    expect(dialog.querySelectorAll('[role="tab"]').length).toBe(2);
   });
 
   it('shows concise listing-agent contact actions when they are provided', async () => {
@@ -958,6 +1104,94 @@ describe('TalkingCardConversationComponent', () => {
     expect(fixture.nativeElement.querySelector('.talking-chat__recap-schedule').textContent).toContain('Schedule a meeting');
     expect(fixture.nativeElement.textContent).toContain('View details');
     expect(fixture.nativeElement.textContent).toContain('Return to board');
+  });
+
+  for (const stage of ['recap', 'sent'] as const) {
+    it(`keeps ${stage} content within a narrow viewport and its final action reachable`, async () => {
+      const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+      fixture.componentRef.setInput('atlasId', atlas.id);
+      fixture.componentRef.setInput('sponsorship', { name: 'Community Sponsor', message: 'A'.repeat(500) });
+      fixture.componentRef.setInput('actions', [{ id: 'schedule', kind: 'schedule', label: 'Book a showing', url: 'https://example.org/book' }]);
+      const page = fixture.componentInstance;
+      spyOn(page, 'startVoice').and.resolveTo();
+      fixture.detectChanges(); await fixture.whenStable();
+      page.recapTranscript.set([
+        { role: 'user', text: 'Q'.repeat(400) },
+        { role: 'agent', text: 'Here are the highlights and useful next steps from our conversation.' },
+      ]);
+      page.conversationStage.set(stage);
+      expect(page.sponsor()?.message.length).toBe(500);
+      page.recapSentTo.set('long-address'.repeat(12) + '@example.org');
+      fixture.detectChanges();
+      // Render the real component markup and scoped styles in a phone-sized viewport.
+      const frame = document.createElement('iframe');
+      frame.width = '320'; frame.height = '568';
+      const loaded = new Promise<void>(resolve => { frame.onload = () => resolve(); });
+      const styles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
+        .map(element => element.outerHTML).join('');
+      frame.srcdoc = `<!doctype html><html><head>${styles}<style>
+        .material-symbols-outlined { display: inline-block; width: 1em; overflow: hidden; flex-shrink: 0; }
+        </style></head><body>${fixture.nativeElement.outerHTML}</body></html>`;
+      document.body.appendChild(frame);
+      try {
+        await loaded;
+        const doc = frame.contentDocument!;
+        const dialog = doc.querySelector<HTMLElement>('.talking-chat')!;
+        const scroll = doc.querySelector<HTMLElement>('.talking-chat__recap-scroll')!;
+        const action = doc.querySelector<HTMLButtonElement>(stage === 'recap' ? '.talking-chat__recap-skip' : '.talking-chat__recap-done')!;
+        expect(dialog.getBoundingClientRect().width).toBeLessThanOrEqual(320);
+        expect(scroll.scrollWidth).toBeLessThanOrEqual(scroll.clientWidth + 1);
+        expect(scroll.getBoundingClientRect().height).toBeGreaterThan(100);
+        scroll.scrollTop = scroll.scrollHeight;
+        const actionRect = action.getBoundingClientRect();
+        const scrollRect = scroll.getBoundingClientRect();
+        expect(actionRect.top).toBeGreaterThanOrEqual(scrollRect.top);
+        expect(actionRect.bottom).toBeLessThanOrEqual(scrollRect.bottom);
+      } finally { frame.remove(); }
+    });
+  }
+
+  it('keeps the shared email form recoverable and blocks duplicate sends and dismissal while sending', async () => {
+    let rejectSend!: (reason: Error) => void;
+    chatService.sendVoiceConversationSummary.and.callFake(() => new Promise((_, reject) => { rejectSend = reject; }));
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', atlas.id);
+    fixture.componentRef.setInput('contentLanguage', 'ar');
+    const page = fixture.componentInstance;
+    spyOn(page, 'startVoice').and.resolveTo();
+    fixture.detectChanges(); await fixture.whenStable();
+    const closed = spyOn(page.closed, 'emit');
+    page.recapTranscript.set([
+      { role: 'user', text: 'What should I remember from our discussion today?' },
+      { role: 'agent', text: 'Remember the decisions, their context, and the next actions we identified.' },
+    ]);
+    await page.finishConversation('interrupted'); fixture.detectChanges();
+    const recap: HTMLElement = fixture.nativeElement.querySelector('.conversation-recap');
+    expect(recap.getAttribute('dir')).toBe('rtl');
+    const input = recap.querySelector<HTMLInputElement>('input[type="email"]')!;
+    input.value = 'visitor@example.org'; input.dispatchEvent(new Event('input'));
+    const send = page.sendRecap(new Event('submit'));
+    await page.sendRecap(new Event('submit'));
+    fixture.detectChanges();
+    expect(chatService.sendVoiceConversationSummary).toHaveBeenCalledTimes(1);
+    expect(input.disabled).toBeTrue();
+    expect(recap.querySelector<HTMLButtonElement>('[type="submit"]')!.disabled).toBeTrue();
+    expect(recap.querySelector<HTMLButtonElement>('.talking-chat__recap-skip')!.disabled).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.talking-chat__close').disabled).toBeTrue();
+    page.dismissRecap(); expect(closed).not.toHaveBeenCalled();
+    rejectSend(new Error('Please try again.')); await send; fixture.detectChanges();
+    expect(recap.querySelector('[role="alert"]')?.textContent).toContain('Please try again.');
+    expect(input.value).toBe('visitor@example.org');
+    expect(input.disabled).toBeFalse();
+    expect(input.getAttribute('aria-describedby')).toContain('talking-card-recap-error');
+    chatService.sendVoiceConversationSummary.and.resolveTo({ sent: true, recipientEmail: 'visitor@example.org' });
+    recap.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await fixture.whenStable(); fixture.detectChanges();
+    expect(page.conversationStage()).toBe('sent');
+    expect(fixture.nativeElement.querySelector('form')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('visitor@example.org');
+    fixture.nativeElement.querySelector('.talking-chat__recap-done').click();
+    expect(closed).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the recap open when the email is invalid', async () => {

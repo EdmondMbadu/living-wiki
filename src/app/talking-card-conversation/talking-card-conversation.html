@@ -10,27 +10,17 @@
     (click)="$event.stopPropagation()"
   >
     <header class="talking-chat__header">
-      @if (eventGuide(); as event) {
-          <div class="talking-chat__event-heading">
-            <span class="talking-chat__brand"><img src="/assets/image/livingwiki-brand.svg" alt="LivingWiki" width="156" height="32" i18n-alt /></span>
-            <h2 id="talking-chat-title" class="talking-chat__event-eyebrow" dir="auto">{{ event.name }}</h2>
-          </div>
-      }
-      @if (!eventGuide()) {
-      <div class="talking-chat__identity">
-        <div class="talking-chat__avatar">
-          @if (avatarImage()) { <img [src]="avatarImage()" [alt]="avatarName()" /> }
-          @else { <span class="material-symbols-outlined">record_voice_over</span> }
-          <i aria-hidden="true"></i>
-        </div>
-        <div>
-          @if (eventGuide(); as event) { <span class="talking-chat__event-name" dir="auto">{{ event.name }}</span> }
-          @else { <span i18n>Talking Card</span> }
-          <h2 id="talking-chat-title" dir="auto">{{ avatarName() }}</h2>
-          @if (cardSubtitle()) { <p [attr.dir]="contentDirection()" [attr.lang]="contentLocale()">{{ cardSubtitle() }}</p> }
-        </div>
+      <div class="talking-chat__heading">
+        <span class="talking-chat__brand"><img src="/assets/image/livingwiki-brand.svg" alt="LivingWiki" width="156" height="32" i18n-alt /></span>
+        <h2 id="talking-chat-title" class="talking-chat__eyebrow" dir="auto">{{ eventGuide()?.name || avatarName() }}</h2>
       </div>
-      }
+      <button
+        type="button"
+        class="talking-chat__close"
+        [disabled]="recapSending() || eventGuest()?.sending()"
+        [attr.aria-label]="conversationStage() === 'conversation' ? templateText.message17 : templateText.message18"
+        (click)="close()"
+      ><span class="material-symbols-outlined">close</span></button>
       @if (showContactActions() && (!eventGuide() || conversationStage() !== 'conversation')) {
         <nav class="talking-chat__contact" [attr.aria-label]="contactName() ? templateText.message15 + contactName() : templateText.message16">
           @if (contactPhoneHref()) {
@@ -46,38 +36,32 @@
           }
         </nav>
       }
-      <button
-        type="button"
-        class="talking-chat__close"
-        [disabled]="recapSending() || eventGuest()?.sending()"
-        [attr.aria-label]="conversationStage() === 'conversation' ? templateText.message17 : templateText.message18"
-        (click)="close()"
-      ><span class="material-symbols-outlined">close</span></button>
     </header>
 
+    @if (conversationStage() === 'conversation') {
+      <nav class="talking-chat__languages" aria-label="Guide language" i18n-aria-label>
+        @for (language of featuredEventLanguages(); track language.id) {
+          <button type="button" [attr.aria-pressed]="activeLanguage() === language.id"
+            [disabled]="loadingAtlas() || unavailable() || eventLanguageChanging() || voiceStatus() === 'connecting'"
+            (click)="changeEventLanguage(language.id)">
+            <span class="talking-chat__language-flag" aria-hidden="true">{{ language.flag }}</span>
+            <span dir="auto">{{ language.id === 'pt' ? 'Português' : language.label }}</span>
+            @if (activeLanguage() === language.id) { <span class="material-symbols-outlined talking-chat__language-check" aria-hidden="true">check</span> }
+          </button>
+        }
+        <label class="talking-chat__more-languages">
+          <span class="material-symbols-outlined" aria-hidden="true">language</span>
+          <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+          <select aria-label="More languages" i18n-aria-label [ngModel]="activeLanguage()"
+            [disabled]="loadingAtlas() || unavailable() || eventLanguageChanging() || voiceStatus() === 'connecting'"
+            (ngModelChange)="changeEventLanguage($event)">
+            @for (language of eventLanguages; track language.id) { <option [value]="language.id">{{ language.flag }} {{ language.label }}</option> }
+          </select>
+        </label>
+      </nav>
+    }
+
     @if (eventGuide(); as event) {
-      @if (conversationStage() === 'conversation') {
-        <nav class="talking-chat__languages" aria-label="Guide language" i18n-aria-label>
-          @for (language of featuredEventLanguages(); track language.id) {
-            <button type="button" [attr.aria-pressed]="activeLanguage() === language.id"
-              [disabled]="loadingAtlas() || unavailable() || eventLanguageChanging() || voiceStatus() === 'connecting'"
-              (click)="changeEventLanguage(language.id)">
-              <span class="talking-chat__language-flag" aria-hidden="true">{{ language.flag }}</span>
-              <span dir="auto">{{ language.id === 'pt' ? 'Português' : language.label }}</span>
-              @if (activeLanguage() === language.id) { <span class="material-symbols-outlined talking-chat__language-check" aria-hidden="true">check</span> }
-            </button>
-          }
-          <label class="talking-chat__more-languages">
-            <span class="material-symbols-outlined" aria-hidden="true">language</span>
-            <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
-            <select aria-label="More languages" i18n-aria-label [ngModel]="activeLanguage()"
-              [disabled]="loadingAtlas() || unavailable() || eventLanguageChanging() || voiceStatus() === 'connecting'"
-              (ngModelChange)="changeEventLanguage($event)">
-              @for (language of eventLanguages; track language.id) { <option [value]="language.id">{{ language.flag }} {{ language.label }}</option> }
-            </select>
-          </label>
-        </nav>
-      }
       <div class="talking-chat__event" [hidden]="conversationStage() !== 'recap'" [attr.dir]="contentDirection()" [attr.lang]="contentLocale()">
         <app-event-guide-guest [boardId]="boardId()" [cardId]="cardId()" [settings]="event" [language]="activeLanguage()"
           [deferUntilRecap]="true" [recapMode]="conversationStage() === 'recap'" [recap]="eventRecapSessions()"
@@ -100,112 +84,127 @@
       </div>
     }
     @if (conversationStage() === 'recap' && !eventGuide()) {
-      <div class="talking-chat__recap" aria-live="polite">
-        <div class="talking-chat__recap-intro">
-          <span class="talking-chat__recap-icon material-symbols-outlined" aria-hidden="true">mark_email_read</span>
-          <p class="talking-chat__recap-eyebrow" i18n>Conversation recap</p>
-          <h3>{{ completionReason() === 'interrupted' ? templateText.message1 : templateText.message2 }}</h3>
-          <p>
-            {{ completionReason() === 'interrupted'
-              ? templateText.message3
-              : hasListingContact()
-                ? templateText.message4
-                : templateText.message5 + (boardTitle() || 'the board') + '.' }}
+      <div class="talking-chat__recap-scroll">
+        <div class="talking-chat__recap conversation-recap" aria-live="polite" [attr.dir]="contentDirection()" [attr.lang]="contentLocale()">
+          <div class="conversation-recap__cover">
+            @if (avatarImage()) { <img class="conversation-recap__avatar" [src]="avatarImage()" [alt]="avatarName()" /> }
+            @else { <span class="conversation-recap__icon material-symbols-outlined" aria-hidden="true">mail</span> }
+          </div>
+          <p class="conversation-recap__status">
+            <span class="material-symbols-outlined" aria-hidden="true">{{ completionReason() === 'interrupted' ? 'info' : 'check' }}</span>
+            @if (completionReason() === 'interrupted') { <span i18n>Your call was interrupted</span> }
+            @else { <span i18n>Conversation ended</span> }
           </p>
-        </div>
+          <div class="talking-chat__recap-intro conversation-recap__heading">
+            <h3>{{ completionReason() === 'interrupted' ? templateText.message1 : templateText.message2 }}</h3>
+            <p>
+              {{ completionReason() === 'interrupted'
+                ? templateText.message3
+                : hasListingContact()
+                  ? templateText.message4
+                  : templateText.message5 + (boardTitle() || 'the board') + '.' }}
+            </p>
+          </div>
 
-        <div class="talking-chat__recap-preview">
-          <span class="material-symbols-outlined" aria-hidden="true">summarize</span>
-          <p>{{ recapPreview() }}</p>
-        </div>
+          <div class="talking-chat__recap-preview conversation-recap__benefit">
+            <span class="material-symbols-outlined" aria-hidden="true">summarize</span>
+            <p>{{ recapPreview() }}</p>
+          </div>
 
-        @if (sponsor(); as acknowledgement) {
-          <section class="talking-chat__sponsor-note" aria-label="Sponsorship acknowledgement"><small>Sponsorship acknowledgement</small><p>{{ acknowledgement.message }}</p>
-            <button type="button" (click)="playSponsorAcknowledgement()" [disabled]="sponsorPlayback() === 'loading' || sponsorPlayback() === 'playing'">{{ sponsorPlayback() === 'playing' ? 'Playing acknowledgement…' : sponsorPlayback() === 'loading' ? 'Preparing audio…' : 'Play acknowledgement' }}</button>
-            @if (sponsorPlayback() === 'unavailable') { <small role="status">Audio is unavailable. The acknowledgement is shown here and will be included in your email.</small> }
-          </section>
-        }
+          @if (sponsor(); as acknowledgement) {
+            <section class="talking-chat__sponsor-note" aria-label="Sponsorship acknowledgement"><small>Sponsorship acknowledgement</small><p>{{ acknowledgement.message }}</p>
+              <button type="button" (click)="playSponsorAcknowledgement()" [disabled]="sponsorPlayback() === 'loading' || sponsorPlayback() === 'playing'">{{ sponsorPlayback() === 'playing' ? 'Playing acknowledgement…' : sponsorPlayback() === 'loading' ? 'Preparing audio…' : 'Play acknowledgement' }}</button>
+              @if (sponsorPlayback() === 'unavailable') { <small role="status">Audio is unavailable. The acknowledgement is shown here and will be included in your email.</small> }
+            </section>
+          }
 
-        <form class="talking-chat__recap-form" (submit)="sendRecap($event)">
-          <label for="talking-card-recap-email">{{ isSignedIn() ? templateText.message6 : templateText.message7 }}</label>
-          <div class="talking-chat__recap-email-row">
+          <form class="talking-chat__recap-form conversation-recap__form" (submit)="sendRecap($event)" [attr.aria-busy]="recapSending()">
+            <label for="talking-card-recap-email">{{ isSignedIn() ? templateText.message6 : templateText.message7 }}</label>
             <input
               id="talking-card-recap-email"
               type="email"
               autocomplete="email"
+              inputmode="email"
+              autocapitalize="none"
+              spellcheck="false"
+              [attr.aria-describedby]="recapError() ? 'talking-card-recap-privacy talking-card-recap-error' : 'talking-card-recap-privacy'"
               placeholder="you@example.com"
               [value]="recapEmail()"
               [disabled]="recapSending()"
               (input)="onRecapEmailInput($event)"
               required
              i18n-placeholder/>
-            <button type="submit" class="talking-chat__recap-send" [disabled]="recapSending() || !recapEmail().trim()">
+            @if (!isSignedIn()) {
+              <p class="talking-chat__recap-privacy" i18n>
+                <span class="material-symbols-outlined" aria-hidden="true">lock</span>
+                No account is required.
+              </p>
+            }
+            <p id="talking-card-recap-privacy" class="talking-chat__recap-privacy" i18n>This avatar’s administrators can see your recap email address.</p>
+            <button type="submit" class="talking-chat__recap-send conversation-recap__send" [disabled]="recapSending() || !recapEmail().trim()">
               @if (recapSending()) {
                 <span class="material-symbols-outlined talking-chat__spin" aria-hidden="true">progress_activity</span>
                 Sending…
               } @else {
-                <span class="material-symbols-outlined" aria-hidden="true">send</span>
-                Send recap
+                <span i18n>Send recap</span>
+                <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
               }
             </button>
-          </div>
-          @if (!isSignedIn()) {
-            <p class="talking-chat__recap-privacy" i18n>
-              <span class="material-symbols-outlined" aria-hidden="true">lock</span>
-              No account is required.
-            </p>
-          }
-          <p class="talking-chat__recap-privacy" i18n>This avatar’s administrators can see your recap email address.</p>
-          @if (recapError()) {
-            <p class="talking-chat__recap-error" role="alert">{{ recapError() }}</p>
-          }
-        </form>
+            @if (recapError()) {
+              <p id="talking-card-recap-error" class="talking-chat__recap-error" role="alert">{{ recapError() }}</p>
+            }
+          </form>
 
-        <button type="button" class="talking-chat__recap-skip" [disabled]="recapSending()" (click)="dismissRecap()" i18n>Not now</button>
+          <button type="button" class="talking-chat__recap-skip conversation-recap__skip" [disabled]="recapSending()" (click)="dismissRecap()" i18n>Not now</button>
+        </div>
       </div>
     } @else if (conversationStage() === 'sent') {
-      <div class="talking-chat__recap talking-chat__recap--sent" aria-live="polite">
-        <span class="talking-chat__recap-success material-symbols-outlined" aria-hidden="true">check_circle</span>
-        <p class="talking-chat__recap-eyebrow" i18n>Recap sent</p>
-        <h3 i18n>It’s on the way</h3>
-        <p class="talking-chat__recap-sent-copy">
-          {{ hasListingContact()
-            ? templateText.message8
-            : templateText.message9 }}
-          <strong>{{ recapSentTo() }}</strong>.
-        </p>
-        @for (action of actions(); track action.id) {
-          @if (action.kind === 'schedule') {
-            <a class="talking-chat__recap-schedule" [href]="action.url" target="_blank" rel="noopener noreferrer">
-              <span class="material-symbols-outlined">calendar_month</span>
-              <span><strong>{{ action.label }}</strong>@if (action.description) { <small>{{ action.description }}</small> }</span>
-              <span class="material-symbols-outlined">arrow_forward</span>
-            </a>
-          }
-        }
-        <div class="talking-chat__recap-links">
-          @if (recapAnswerCardUrl()) {
-            <a [href]="recapAnswerCardUrl()" target="_blank" rel="noopener" i18n>
-              <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>
-              Open recap card
-            </a>
-          }
-          @if (recapBoardUrl()) {
-            <a class="is-secondary" [href]="recapBoardUrl()" i18n>
-              <span class="material-symbols-outlined" aria-hidden="true">dashboard</span>
-              Return to board
-            </a>
-          }
+      <div class="talking-chat__recap-scroll">
+        <div class="talking-chat__recap talking-chat__recap--sent conversation-recap" aria-live="polite" [attr.dir]="contentDirection()" [attr.lang]="contentLocale()">
+          <div class="conversation-recap__cover">
+            @if (avatarImage()) { <img class="conversation-recap__avatar" [src]="avatarImage()" [alt]="avatarName()" /> }
+            @else { <span class="conversation-recap__icon material-symbols-outlined" aria-hidden="true">mark_email_read</span> }
+          </div>
+          <div class="conversation-recap__heading"><h3 i18n>It’s on the way</h3></div>
+          <p class="talking-chat__recap-sent-copy">
+            {{ hasListingContact()
+              ? templateText.message8
+              : templateText.message9 }}
+            <strong>{{ recapSentTo() }}</strong>.
+          </p>
           @for (action of actions(); track action.id) {
-            @if (action.kind === 'link') {
-              <a class="is-secondary" [href]="action.url" target="_blank" rel="noopener noreferrer">
-                <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>
-                {{ action.label }}
+            @if (action.kind === 'schedule') {
+              <a class="talking-chat__recap-schedule" [href]="action.url" target="_blank" rel="noopener noreferrer">
+                <span class="material-symbols-outlined">calendar_month</span>
+                <span><strong>{{ action.label }}</strong>@if (action.description) { <small>{{ action.description }}</small> }</span>
+                <span class="material-symbols-outlined">arrow_forward</span>
               </a>
             }
           }
+          <div class="talking-chat__recap-links">
+            @if (recapAnswerCardUrl()) {
+              <a [href]="recapAnswerCardUrl()" target="_blank" rel="noopener" i18n>
+                <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>
+                Open recap card
+              </a>
+            }
+            @if (recapBoardUrl()) {
+              <a class="is-secondary" [href]="recapBoardUrl()" i18n>
+                <span class="material-symbols-outlined" aria-hidden="true">dashboard</span>
+                Return to board
+              </a>
+            }
+            @for (action of actions(); track action.id) {
+              @if (action.kind === 'link') {
+                <a class="is-secondary" [href]="action.url" target="_blank" rel="noopener noreferrer">
+                  <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>
+                  {{ action.label }}
+                </a>
+              }
+            }
+          </div>
+          <button type="button" class="talking-chat__recap-done conversation-recap__skip" (click)="dismissRecap()" i18n>Done</button>
         </div>
-        <button type="button" class="talking-chat__recap-done" (click)="dismissRecap()" i18n>Done</button>
       </div>
     } @else if (conversationStage() === 'conversation') {
       @if (!eventGuide()) {
@@ -234,7 +233,7 @@
       } @else if (unavailable()) {
         <div class="talking-chat__state"><span class="material-symbols-outlined">lock</span><h3 i18n>This avatar is unavailable</h3><p i18n>It may be private, unpublished, or no longer exist. The card remains visible, but conversation is disabled.</p></div>
       } @else if (conversationMode() === 'voice') {
-        <div class="talking-chat__voice-experience" [class.is-connected]="voiceStatus() === 'connected'" role="tabpanel" aria-label="Voice conversation" i18n-aria-label>
+        <div class="talking-chat__voice-experience" [class.is-connected]="voiceStatus() === 'connected'" [class.has-transcript]="voiceStatus() === 'connected' || (!eventGuide() && messages().length > 1)" role="tabpanel" aria-label="Voice conversation" i18n-aria-label>
           <div class="talking-chat__voice-stage">
             <div
               class="talking-chat__presence"
@@ -264,10 +263,11 @@
             </div>
 
             <div class="talking-chat__voice-details">
-              @if (eventGuide() && voiceStatus() === 'idle') {
-                <h3 class="talking-chat__event-greeting">{{ eventGreeting() }}</h3>
-                <p class="talking-chat__event-role" dir="auto">{{ cardSubtitle() || templateText.message21 }}</p>
-                <p class="talking-chat__event-invitation" i18n>Ask me anything. I’m here to help.</p>
+              @if (voiceStatus() === 'idle') {
+                <h3 class="talking-chat__greeting">{{ greeting() }}</h3>
+                @if (cardSubtitle() || eventGuide()) { <p class="talking-chat__role" [attr.dir]="contentDirection()" [attr.lang]="contentLocale()">{{ cardSubtitle() || templateText.message21 }}</p> }
+                @if (eventGuide()) { <p class="talking-chat__invitation" i18n>Ask me anything. I’m here to help.</p> }
+                @else if (openingMessage()) { <p class="talking-chat__invitation" [attr.dir]="contentDirection()" [attr.lang]="contentLocale()">{{ openingMessage() }}</p> }
               } @else {
                 <strong class="talking-chat__voice-label" role="status">{{ voiceStateLabel() }}</strong>
               }
@@ -312,7 +312,7 @@
                     <span class="material-symbols-outlined">{{ voiceMuted() ? 'mic_off' : 'mic' }}</span>
                   </button>
                   <button type="button" class="talking-chat__end-call" (click)="finishConversation('ended')" i18n><span class="material-symbols-outlined">call_end</span>End</button>
-                } @else if (eventGuide() && voiceStatus() === 'connecting') {
+                } @else if (voiceStatus() === 'connecting') {
                   <button type="button" class="talking-chat__retry-voice" disabled aria-busy="true"><span class="material-symbols-outlined talking-chat__spin" aria-hidden="true">progress_activity</span><span i18n>Connecting…</span></button>
                 } @else if (voiceStatus() !== 'connecting' && (!eventGuide() || !creditPrompt())) {
                   @if (eventGuide()) {
@@ -331,7 +331,7 @@
             </div>
           </div>
 
-          @if (!eventGuide() || voiceStatus() === 'connected') {
+          @if (voiceStatus() === 'connected' || (!eventGuide() && messages().length > 1)) {
             <div class="talking-chat__transcript" aria-live="polite">
               <div class="talking-chat__transcript-head">
                 <span i18n>Live transcript</span>
