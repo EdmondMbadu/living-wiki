@@ -34,6 +34,8 @@ import { TeamContactComponent } from './team-contact';
 import { TeamMemberAvatarComponent } from './team-member-avatar';
 import { BoardsComponent } from '../boards/boards';
 import { publicBoardQrImageUrl, publicBoardQrUrl } from '../board-qr-code';
+import { prepareQrContent } from '../qr-links';
+import { downloadPreparedQrSvg } from '../qr-code';
 import { httpsCallable } from 'firebase/functions';
 import { getFirebaseFunctions } from '../firebase.client';
 import {
@@ -1163,9 +1165,21 @@ export class TeamsComponent {
     this.qrUrl.set('');
     try {
       this.qrUrl.set(publicBoardQrImageUrl(listing.id));
+      // Refresh this one-time signal once the mapping is durable. Keep the
+      // immediate, offline-capable preview and ignore a closed/switched dialog.
+      void prepareQrContent(publicBoardQrUrl(listing.id)).then(() => {
+        if (this.modal() === 'qr' && this.selectedListing()?.id === listing.id) {
+          this.qrUrl.set(publicBoardQrImageUrl(listing.id));
+        }
+      });
     } catch {
       this.modalError.set($localize`The QR code could not be created. Please try again.`);
     }
+  }
+
+  downloadQrSvg(event: MouseEvent, listing: TeamListing): Promise<void> {
+    return downloadPreparedQrSvg(event, publicBoardQrUrl(listing.id),
+      () => publicBoardQrImageUrl(listing.id), `${listing.id}-qr.svg`);
   }
   async copyLink(listing: TeamListing): Promise<void> {
     try {

@@ -6,7 +6,8 @@ import { AtlasService } from '../atlas.service';
 import { AuthService } from '../auth.service';
 import { getFirebaseFunctions } from '../firebase.client';
 import { PlaceReviewsService, type CityPlaceCandidate } from '../place-reviews.service';
-import { generateQrSvgDataUrl } from '../qr-code';
+import { downloadPreparedQrSvg, generateQrSvgDataUrl } from '../qr-code';
+import { prepareQrContent } from '../qr-links';
 import { ThemeToggleComponent } from '../theme-toggle/theme-toggle';
 import { BUSINESS_BADGE_ICONS, type BusinessBadgeIcon } from '../business-badge-icons';
 import {
@@ -766,6 +767,7 @@ export class BusinessClaimComponent {
       return;
     }
 
+    await prepareQrContent(this.previewUrl());
     const svg = this.buildDecalSvg();
     const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
     const objectUrl = URL.createObjectURL(blob);
@@ -796,6 +798,10 @@ export class BusinessClaimComponent {
     } finally {
       URL.revokeObjectURL(objectUrl);
     }
+  }
+
+  downloadDecalSvg(event: MouseEvent): Promise<void> {
+    return downloadPreparedQrSvg(event, this.previewUrl(), () => this.decalDownloadHref(), this.decalFilename());
   }
 
   svgOrbitTransform(index: number, total: number, _radius = 190): string {

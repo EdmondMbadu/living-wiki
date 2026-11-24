@@ -264,6 +264,49 @@ For rollout, deploy `avatarQaCommand`, `runAvatarQaCase`, and
 `recoverAvatarQaCases` with the functions deployment helper, then deploy Hosting.
 Deploying the frontend alone does not add the new backend actions.
 
+## Short QR links
+
+QR links use permanent, first-party redirects such as
+`https://www.livingwiki.com/q/abcdefghijkl`. The shared QR renderer covers board and
+card sharing, team listings, business badges and additional destinations, Off Grids,
+saved QR cards, promo images, DOCX closing screens, and newly rendered videos.
+The destination is stored exactly, including its locale, selected card, tracking
+parameters, and fragment. Existing public URLs, printed codes, saved QR images,
+and previously exported media remain valid and are not rewritten. Regenerate an
+existing image or video to obtain its shorter QR.
+
+The browser starts with a working direct-link preview, then updates it once
+`createQrLink` has committed the mapping. Downloads and one-time exports wait for
+registration (up to the client's five-second callable timeout). Unavailable
+shortening falls back to the original payload for the session. Already-short
+URLs, device-local URLs, and non-URL data such as Wi-Fi credentials stay unchanged.
+SVG quiet zones and high error correction are retained; the existing promo-image
+renderer retains its medium error correction.
+
+`qr_links` contains immutable, deduplicated mappings with no expiration; do not
+apply TTL or delete them while printed codes are in circulation. `qr_link_limits`
+holds one daily allocation counter per hashed caller identity (200 new links per
+anonymous IP or 2,000 per authenticated user per UTC day). Existing mappings can
+be reused without consuming allocation quota. Both collections use the existing
+default-deny client rules; only the backend accesses them. Redirects use normal
+destination routing and authorization, so private/deleted content stays protected.
+
+Deploy the two functions before publishing the app and Hosting rewrite together:
+
+```bash
+npm run deploy:functions -- createQrLink qrLinkRedirect
+npm run deploy:hosting
+```
+
+The `/q/**` Hosting rewrite must stay ahead of the SPA fallback. No backfill,
+index, or Firestore rules deployment is required. Verify a freshly generated
+board QR and a localized card QR on the deployed domain after release.
+
+```bash
+npm run test:qr
+npm --prefix functions run test:qr
+```
+
 ## Running unit tests
 
 To execute unit tests with the [Karma](https://karma-runner.github.io) test runner, use the following command:

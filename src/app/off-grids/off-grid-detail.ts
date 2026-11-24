@@ -300,7 +300,10 @@ export class OffGridDetailComponent {
   async showQr(): Promise<void> {
     try {
       const { generateQrSvgDataUrl } = await import('../qr-code');
-      this.qr.set(generateQrSvgDataUrl(this.selected()?.shareUrl || '', { margin: 4 }));
+      const { prepareQrContent } = await import('../qr-links');
+      const destination = this.selected()?.shareUrl || '';
+      const content = await prepareQrContent(destination);
+      if (this.selected()?.shareUrl === destination) this.qr.set(generateQrSvgDataUrl(content, { margin: 4 }));
     } catch {
       this.message.set($localize`Could not generate the QR code.`);
     }

@@ -1,4 +1,5 @@
 import { create as createQrCode, type QrCodeModel } from 'qrcode';
+import { prepareQrContent } from '../qr-links';
 
 export const BOARD_PROMO_IMAGE_WIDTH = 2400;
 export const BOARD_PROMO_IMAGE_HEIGHT = 1260;
@@ -131,7 +132,7 @@ export async function renderBoardPromoImage(spec: BoardPromoImageSpec): Promise<
   // A clean, unbranded QR needs less redundancy than a logo-overlaid code.
   // Fewer modules stay readable when the entire promo is resized for sharing.
   const qr = spec.showQrCode
-    ? createQrCode(spec.qrUrl?.trim() || boardUrl, { errorCorrectionLevel: 'M' })
+    ? createQrCode(await prepareQrContent(spec.qrUrl?.trim() || boardUrl), { errorCorrectionLevel: 'M' })
     : null;
   const coverImage = await loadPromoImage(spec.coverImageUrl);
 

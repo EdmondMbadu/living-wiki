@@ -24,6 +24,7 @@
     "deploy:board-saves": "firebase deploy --only firestore:rules,hosting",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "test:qr": "ng test --ts-config=tsconfig.qr.spec.json --include=src/app/qr-links.spec.ts --include=src/app/boards/card-share.spec.ts --include=src/app/boards/board-promo-image.spec.ts --include=src/app/teams/teams.spec.ts --watch=false --browsers=ChromeHeadless",
     "test:firestore-rules": "node scripts/run-firestore-rule-tests.mjs",
     "test:storage-rules": "node scripts/run-storage-rule-tests.mjs",
     "university-boards:worker": "npm --prefix functions run build && node scripts/run-university-board-worker.mjs",

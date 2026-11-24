@@ -547,10 +547,14 @@ describe('TeamsComponent', () => {
     expect(page.modalError()).toBe('');
     expect(image).not.toBeNull();
     expect(image.src).toMatch(/^data:image\/svg\+xml/);
-    expect(image.src).toBe(BoardsComponent.prototype.stackQrImageUrl({
+    const boardPage = {
+      boardTranslationReady: () => false,
+      boardQrUrl: BoardsComponent.prototype.boardQrUrl,
+    } as unknown as BoardsComponent;
+    expect(image.src).toBe(BoardsComponent.prototype.stackQrImageUrl.call(boardPage, {
       ...listing, visibility: 'public',
     } as any));
-    expect(image.src).toBe(BoardsComponent.prototype.stackQrImageUrl({
+    expect(image.src).toBe(BoardsComponent.prototype.stackQrImageUrl.call(boardPage, {
       ...listing, visibility: 'private', teamId: 'team-a', teamDraft: true,
     } as any));
     expect(download.href).toBe(image.src);

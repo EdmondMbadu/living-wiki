@@ -68,6 +68,7 @@ import {
 } from '../personal-voice.service';
 import { profileIconByCode, profileIconForSeed } from '../profile/profile-icons';
 import { generateQrSvgDataUrl } from '../qr-code';
+import { prepareQrContent } from '../qr-links';
 import { publicBoardQrUrl } from '../board-qr-code';
 import { CardShareDialogComponent } from './card-share-dialog';
 import { CardFocusDialogComponent } from './card-focus-dialog';
@@ -8739,7 +8740,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
           title: label,
           subtitle: $localize`Scan with your phone`,
           notes: value,
-          imageUrl: generateQrSvgDataUrl(value, { margin: 4 }),
+          imageUrl: generateQrSvgDataUrl(await prepareQrContent(value), { margin: 4 }),
           tags: ['qr-code-card', 'qr-code'],
           sourceUrl: /^https:\/\//i.test(value) ? value : '',
         };
@@ -16154,11 +16155,12 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     const requestId = typeof globalThis.crypto?.randomUUID === 'function'
       ? globalThis.crypto.randomUUID()
       : `docs-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const snapshot = this.buildCurrentStackDocsSnapshot(board, requestId);
     this.stackDocsExporting.set(true);
     this.stackDocsExportError.set(null);
     this.stackDocsExportResult.set(null);
     try {
+      await prepareQrContent(this.boardQrUrl(board));
+      const snapshot = this.buildCurrentStackDocsSnapshot(board, requestId);
       const result = await this.docxExportService.export(
         snapshot,
         (phase) => this.stackDocsExportPhase.set(phase),
@@ -19143,6 +19145,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     backgroundAudio: StackVideoBackgroundAudio | null;
     narration: StackVideoNarration | null;
   }> {
+    await prepareQrContent(this.boardQrUrl(board));
     if (!this.canEditBoard(board)) {
       throw new Error('Make your own copy of this board before creating a new video.');
     }

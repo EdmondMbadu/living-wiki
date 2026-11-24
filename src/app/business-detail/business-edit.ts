@@ -6,7 +6,8 @@ import { map } from 'rxjs';
 import { AuthService } from '../auth.service';
 import { buildBusinessBadgeSvg } from '../business-badge';
 import { BusinessClaimService, type BusinessClaimWorkspaceRecord, type BusinessClaimWorkspaceUpdate, type BusinessImageKind } from '../business-claim/business-claim.service';
-import { generateQrSvg } from '../qr-code';
+import { downloadPreparedQrSvg, generateQrSvg } from '../qr-code';
+import { prepareQrContent } from '../qr-links';
 import { ThemeToggleComponent } from '../theme-toggle/theme-toggle';
 import { WorkspaceSidebarComponent } from '../workspace-sidebar/workspace-sidebar';
 import { MobileMenuComponent } from '../mobile-menu/mobile-menu';
@@ -235,10 +236,18 @@ export class BusinessEditComponent {
   }
 
   async downloadBadgePng(): Promise<void> {
+    await prepareQrContent(this.chatUrl());
     await this.downloadSvgAsPng(this.badgeSvgHref(), this.badgePngFilename(), 900, BADGE_RING_IMAGE_URL);
   }
 
+  downloadQrSvg(event: MouseEvent, kind: 'badge' | 'additional'): Promise<void> {
+    return kind === 'badge'
+      ? downloadPreparedQrSvg(event, this.chatUrl(), () => this.badgeSvgHref(), this.badgeSvgFilename())
+      : downloadPreparedQrSvg(event, this.additionalQrUrl(), () => this.additionalQrSvgHref(), this.additionalQrSvgFilename());
+  }
+
   async downloadQrOnlyPng(): Promise<void> {
+    await prepareQrContent(this.chatUrl());
     await this.downloadSvgAsPng(this.qrOnlySvgHref(), this.qrOnlyPngFilename(), 1024);
   }
 
@@ -246,6 +255,7 @@ export class BusinessEditComponent {
     if (!this.hasAdditionalQr()) {
       return;
     }
+    await prepareQrContent(this.additionalQrUrl());
     await this.downloadSvgAsPng(this.additionalQrSvgHref(), this.additionalQrPngFilename(), 1024);
   }
 

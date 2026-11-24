@@ -1,6 +1,7 @@
 import type { BoardTranslationLanguage } from './board-translation';
 import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, ViewChild, computed, input, output, signal } from '@angular/core';
 import { generateQrSvg, generateQrSvgDataUrl } from '../qr-code';
+import { prepareQrContent } from '../qr-links';
 import { canShareCardPublicly, directLiveCard, findCardPath, publicCardUrl, type ShareableBoard } from './card-share';
 import { trapCardDialogFocus } from './card-dialog-focus';
 
@@ -98,8 +99,9 @@ export class CardShareDialogComponent implements AfterViewInit, OnDestroy {
   }
 
   async download(format: 'svg' | 'png'): Promise<void> {
-    if (!this.url()) return;
-    const svg = generateQrSvg(this.url());
+    const url = this.url();
+    if (!url) return;
+    const svg = generateQrSvg(await prepareQrContent(url));
     if (format === 'svg') {
       this.downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), 'svg');
       return;

@@ -841,7 +841,7 @@
               <span i18n>Sign in instead</span>
             </a>
           }
-          <a class="ghost-btn justify-center !px-5 !py-3 text-sm" [href]="decalDownloadHref()" [download]="decalFilename()">
+          <a class="ghost-btn justify-center !px-5 !py-3 text-sm" [href]="decalDownloadHref()" [download]="decalFilename()" (click)="downloadDecalSvg($event)">
             <span class="material-symbols-outlined text-base">download</span>
             <span i18n>Download badge SVG</span>
           </a>

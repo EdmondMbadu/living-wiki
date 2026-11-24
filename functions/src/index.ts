@@ -1,4 +1,5 @@
 import { CityWeeklyUpdates, cityUpdatePages, cityUpdateWeek, publicCity } from './city-weekly-updates';
+export { createQrLink, qrLinkRedirect } from './qr-links';
 import { normalizeSponsorship, resolveSponsorship, type Sponsorship } from './talking-card-sponsorship';
 import { contentLanguageVoicePreference, isContentLanguage } from './content-language';
 import { prepareRecapEmailCopy } from './recap-email-localization';

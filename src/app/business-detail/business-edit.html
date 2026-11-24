@@ -307,7 +307,7 @@
                 <span class="material-symbols-outlined text-[1rem]">qr_code_scanner</span>
                 <span i18n>Open QR destination</span>
               </a>
-              <a [href]="badgeSvgHref()" [download]="badgeSvgFilename()" class="inline-flex items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-3 text-sm font-black text-[var(--accent-contrast)]">
+              <a [href]="badgeSvgHref()" [download]="badgeSvgFilename()" (click)="downloadQrSvg($event, 'badge')" class="inline-flex items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-3 text-sm font-black text-[var(--accent-contrast)]">
                 <span class="material-symbols-outlined text-[1rem]">download</span>
                 <span i18n>Download SVG</span>
               </a>
@@ -339,7 +339,7 @@
                   <span class="material-symbols-outlined text-[1rem]">open_in_new</span>
                   <span i18n>Open destination</span>
                 </a>
-                <a [href]="additionalQrSvgHref()" [download]="additionalQrSvgFilename()" class="inline-flex items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-3 text-sm font-black text-[var(--accent-contrast)]">
+                <a [href]="additionalQrSvgHref()" [download]="additionalQrSvgFilename()" (click)="downloadQrSvg($event, 'additional')" class="inline-flex items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-3 text-sm font-black text-[var(--accent-contrast)]">
                   <span class="material-symbols-outlined text-[1rem]">download</span>
                   <span i18n>Download SVG</span>
                 </a>

@@ -1,9 +1,22 @@
 import { create as createQrCode } from 'qrcode';
+import { prepareQrContent, qrContent } from './qr-links';
 
 type QrOptions = {
   errorCorrectionLevel?: 'L' | 'M' | 'Q' | 'H';
   margin?: number;
 };
+
+/** Wait before native SVG downloads too, including badges containing a QR. */
+export async function downloadPreparedQrSvg(
+  event: MouseEvent, content: string, renderHref: () => string, filename: string,
+): Promise<void> {
+  event.preventDefault();
+  await prepareQrContent(content);
+  const anchor = document.createElement('a');
+  anchor.href = renderHref();
+  anchor.download = filename;
+  anchor.click();
+}
 
 export function generateQrSvgDataUrl(content: string, options?: QrOptions): string {
   const svg = generateQrSvg(content, options);
@@ -12,7 +25,7 @@ export function generateQrSvgDataUrl(content: string, options?: QrOptions): stri
 
 export function generateQrSvg(content: string, options: QrOptions = {}): string {
   const margin = Math.max(4, options.margin ?? 4);
-  const qr = createQrCode(content, {
+  const qr = createQrCode(qrContent(content), {
     errorCorrectionLevel: options.errorCorrectionLevel ?? 'H',
     margin: 0,
   });

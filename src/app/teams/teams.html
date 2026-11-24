@@ -1880,7 +1880,7 @@
         }
         <div class="management-actions">
           @if (qrUrl()) {
-            <a class="button button--primary" [href]="qrUrl()" [download]="listing.id + '-qr.svg'"
+            <a class="button button--primary" [href]="qrUrl()" [download]="listing.id + '-qr.svg'" (click)="downloadQrSvg($event, listing)"
                i18n>Download QR code</a
             >
           }
