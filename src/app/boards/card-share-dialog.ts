@@ -2,6 +2,7 @@ import type { BoardTranslationLanguage } from './board-translation';
 import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, ViewChild, computed, input, output, signal } from '@angular/core';
 import { generateQrSvg, generateQrSvgDataUrl } from '../qr-code';
 import { prepareQrContent } from '../qr-links';
+import { prepareShareLink, shareLinkUrl } from '../share-links';
 import { canShareCardPublicly, directLiveCard, findCardPath, publicCardUrl, type ShareableBoard } from './card-share';
 import { trapCardDialogFocus } from './card-dialog-focus';
 
@@ -31,8 +32,9 @@ export class CardShareDialogComponent implements AfterViewInit, OnDestroy {
     const path = this.path();
     return !!board && !!path && canShareCardPublicly(board.visibility, board.teamDraft, path.authorOnly);
   });
-  readonly url = computed(() => this.allowed()
+  readonly destination = computed(() => this.allowed()
     ? publicCardUrl(this.target().boardId, this.target().cardId, this.contentLanguage()) : '');
+  readonly url = computed(() => shareLinkUrl(this.destination()));
   readonly qrImage = computed(() => this.url() ? generateQrSvgDataUrl(this.url()) : '');
   @ViewChild('closeButton') private closeButton?: ElementRef<HTMLButtonElement>;
 
@@ -60,8 +62,10 @@ export class CardShareDialogComponent implements AfterViewInit, OnDestroy {
   }
 
   async copyUrl(): Promise<void> {
-    const url = this.url();
-    if (!url) return;
+    const destination = this.destination();
+    if (!destination) return;
+    const url = await prepareShareLink(destination);
+    if (this.destination() !== destination) return;
     let copied = false;
     if (navigator.clipboard?.writeText) {
       try {

@@ -48,7 +48,7 @@
       </section>
 
       <section class="board-report-links" aria-label="Board and report links" i18n-aria-label>
-        <div><small i18n>Board URL</small><a [href]="publicUrl()" class="canonical-board-url">{{publicUrl()}}</a></div>
+        <div><small i18n>Board URL</small><a [href]="publicSharingUrl()" class="canonical-board-url">{{publicSharingUrl()}}</a></div>
         <button type="button" (click)="copyBoardLink()">{{boardLinkCopied() ? templateText.message1 : copyBoardLabel}}</button>
         <app-analytics-report-sharing [boardId]="boardId()" [days]="range()" [audience]="audience()" [from]="report.range.from" [to]="report.range.to" />
       </section>
@@ -157,10 +157,10 @@
               <span class="campaign-preview__eyebrow" i18n><span class="material-symbols-outlined">link</span> Your tracked link</span>
               <h3 i18n>Ready to share</h3>
               <p i18n>Anyone opening this link lands on the normal board. The tags only help you understand where the visit came from.</p>
-              <textarea readonly rows="3" aria-label="Tracked board URL" [value]="trackedUrl()" (focus)="$any($event.target).select()" i18n-aria-label></textarea>
+              <textarea readonly rows="3" aria-label="Tracked board URL" [value]="trackedSharingUrl()" (focus)="$any($event.target).select()" i18n-aria-label></textarea>
               <div class="campaign-preview__actions">
                 <button type="button" (click)="copyTrackedLink()"><span class="material-symbols-outlined">{{ copied() ? 'check' : 'content_copy' }}</span>{{ copied() ? templateText.message1 : templateText.message2 }}</button>
-                <a [href]="trackedUrl()" target="_blank" rel="noopener" i18n><span class="material-symbols-outlined">open_in_new</span> Test link</a>
+                <a [href]="trackedSharingUrl()" target="_blank" rel="noopener" i18n><span class="material-symbols-outlined">open_in_new</span> Test link</a>
               </div>
               @if (copyError()) { <p class="tracked-link__error" role="alert">{{ copyError() }}</p> }
               <div class="tracking-parameters" aria-label="Tracking details" i18n-aria-label>

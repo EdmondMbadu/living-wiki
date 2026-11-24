@@ -35,6 +35,7 @@ import { TeamMemberAvatarComponent } from './team-member-avatar';
 import { BoardsComponent } from '../boards/boards';
 import { publicBoardQrImageUrl, publicBoardQrUrl } from '../board-qr-code';
 import { prepareQrContent } from '../qr-links';
+import { prepareShareLink, shareLinkUrl } from '../share-links';
 import { downloadPreparedQrSvg } from '../qr-code';
 import { httpsCallable } from 'firebase/functions';
 import { getFirebaseFunctions } from '../firebase.client';
@@ -738,7 +739,7 @@ export class TeamsComponent {
     return `/boards/${encodeURIComponent(listing.id)}`;
   }
   publicShareUrl(listing: TeamListing): string {
-    return publicBoardQrUrl(listing.id);
+    return shareLinkUrl(publicBoardQrUrl(listing.id));
   }
   async switchTeam(value: string): Promise<void> {
     if (value) await this.router.navigate(['/teams', value]);
@@ -1183,7 +1184,7 @@ export class TeamsComponent {
   }
   async copyLink(listing: TeamListing): Promise<void> {
     try {
-      await navigator.clipboard.writeText(this.publicShareUrl(listing));
+      await navigator.clipboard.writeText(await prepareShareLink(publicBoardQrUrl(listing.id)));
       this.notice.set('Listing link copied.');
     } catch {
       this.modalError.set($localize`Could not copy automatically. Use the View listing link.`);

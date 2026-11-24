@@ -2,6 +2,7 @@ import { analyticsAudiences, type AnalyticsAudience } from '../analytics-activit
 import { AnalyticsReportSharingComponent } from '../analytics-report-sharing/analytics-report-sharing';
 import { AnalyticsSharingService } from '../analytics-sharing.service';
 import { getPublicAppUrl } from '../firebase.config';
+import { prepareShareLink, shareLinkUrl } from '../share-links';
 import { DatePipe, DecimalPipe, isPlatformBrowser } from '@angular/common';
 import { Component, DestroyRef, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -86,11 +87,13 @@ export class BoardInsightsComponent {
     if (!this.isBrowser) return this.publicPath();
     return `${getPublicAppUrl() || window.location.origin}${this.publicPath()}`;
   });
+  readonly publicSharingUrl = computed(() => shareLinkUrl(this.publicUrl(), !!this.insights()?.board.customSlug));
   readonly trackedUrl = computed(() => {
     const base = this.publicUrl();
     if (!base) return '';
     return buildTrackedBoardUrl(base, this.source(), this.campaign() || this.insights()?.board.title || 'board-share');
   });
+  readonly trackedSharingUrl = computed(() => shareLinkUrl(this.trackedUrl()));
   readonly selectedTrackingSource = computed(() =>
     this.trackingSources.find((option) => option.value === this.source()) ?? this.trackingSources[0]);
   readonly trackedParameters = computed(() => {
@@ -138,7 +141,7 @@ export class BoardInsightsComponent {
   }
 
   selectAudience(value:AnalyticsAudience):void{this.audience.set(value);void this.load();}
-  async copyBoardLink(){try{await navigator.clipboard.writeText(this.publicUrl());this.boardLinkCopied.set(true);}catch{this.copyError.set($localize`Copy the board URL shown above.`);}}
+  async copyBoardLink(){try{await navigator.clipboard.writeText(await prepareShareLink(this.publicUrl(), !!this.insights()?.board.customSlug));this.boardLinkCopied.set(true);}catch{this.copyError.set($localize`Copy the board URL shown above.`);}}
   async reconcile(){if(this.recovering())return;this.recovering.set(true);this.recoveryNotice.set('');
     let cursor:string|null=null,processed=0,unavailable=0;
     try{do{const result=await this.sharing.reconcile(this.boardId(),cursor);processed+=result.processed;unavailable+=result.unavailable;cursor=result.nextCursor;}while(cursor);
@@ -164,7 +167,7 @@ export class BoardInsightsComponent {
 
   async copyTrackedLink(): Promise<void> {
     if (!this.isBrowser || !this.trackedUrl()) return;
-    const url = this.trackedUrl();
+    const url = await prepareShareLink(this.trackedUrl());
     let copied = false;
     try {
       if (navigator.clipboard?.writeText) {

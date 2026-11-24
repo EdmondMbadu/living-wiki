@@ -8,6 +8,7 @@ import { getFirebaseFunctions } from '../firebase.client';
 import { PlaceReviewsService, type CityPlaceCandidate } from '../place-reviews.service';
 import { downloadPreparedQrSvg, generateQrSvgDataUrl } from '../qr-code';
 import { prepareQrContent } from '../qr-links';
+import { prepareShareLink, shareLinkUrl } from '../share-links';
 import { ThemeToggleComponent } from '../theme-toggle/theme-toggle';
 import { BUSINESS_BADGE_ICONS, type BusinessBadgeIcon } from '../business-badge-icons';
 import {
@@ -360,6 +361,8 @@ export class BusinessClaimComponent {
     return `/chat/${slug}${business ? `?business=${business}` : ''}`;
   });
   readonly previewUrl = computed(() => `https://livingwiki.com${this.previewPath()}`);
+  readonly previewShareUrl = computed(() => shareLinkUrl(this.previewUrl()));
+  readonly businessDetailShareUrl = computed(() => shareLinkUrl(this.businessDetailUrl()));
   readonly qrImageUrl = computed(() => generateQrSvgDataUrl(this.previewUrl()));
   readonly decalDownloadHref = computed(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(this.buildDecalSvg())}`);
   readonly decalFilename = computed(() => `${this.businessSlug() || 'my-living-wiki'}-${this.selectedCitySlug()}-local-insider-badge.svg`);
@@ -757,7 +760,7 @@ export class BusinessClaimComponent {
     if (typeof navigator === 'undefined' || !navigator.clipboard) {
       return;
     }
-    await navigator.clipboard.writeText(this.previewUrl());
+    await navigator.clipboard.writeText(await prepareShareLink(this.previewUrl()));
     this.copiedLink.set(true);
     setTimeout(() => this.copiedLink.set(false), 1600);
   }

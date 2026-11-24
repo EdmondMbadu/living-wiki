@@ -16,6 +16,7 @@ import {
   type VideoLibraryVariant,
 } from './video-library.models';
 import { VideoLibraryService } from './video-library.service';
+import { prepareShareLink, shareLinkUrl } from '../share-links';
 
 type VideoLibrarySort = 'newest' | 'oldest' | 'title';
 const VIDEO_LIBRARY_PAGE_SIZE = DEFAULT_INCREMENTAL_PAGE_SIZE;
@@ -173,7 +174,7 @@ export class VideoLibraryComponent {
         return;
       }
       if (item.publicShareUrl && navigator.share) {
-        await navigator.share({ title: item.sourceTitle, url: this.publicShareUrlForVariant(item, ratio) });
+        await navigator.share({ title: item.sourceTitle, url: await prepareShareLink(this.publicShareUrlForVariant(item, ratio)) });
         this.message.set($localize`Video link shared.`);
         return;
       }
@@ -247,11 +248,12 @@ export class VideoLibraryComponent {
       return;
     }
     try {
+      const url = await prepareShareLink(item.publicShareUrl);
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(item.publicShareUrl);
+        await navigator.clipboard.writeText(url);
       } else {
         const textArea = document.createElement('textarea');
-        textArea.value = item.publicShareUrl;
+        textArea.value = url;
         textArea.style.position = 'fixed';
         textArea.style.opacity = '0';
         document.body.appendChild(textArea);
@@ -268,6 +270,10 @@ export class VideoLibraryComponent {
 
   requestDelete(item: VideoLibraryItem): void {
     this.deleteCandidate.set(item);
+  }
+
+  publicLinkUrl(item: VideoLibraryItem): string {
+    return shareLinkUrl(item.publicShareUrl);
   }
 
   closeDelete(): void {

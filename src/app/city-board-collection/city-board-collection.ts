@@ -13,6 +13,8 @@ import { BoardCollectionEditorComponent } from '../board-collection-editor/board
 import { BackdropDismissDirective } from '../backdrop-dismiss.directive';
 import { CustomPublicUrlDialogComponent } from '../custom-public-url-dialog/custom-public-url-dialog';
 import type { SetCustomPublicUrlResult } from '../custom-public-url';
+import { getPublicAppUrl } from '../firebase.config';
+import { prepareShareLink } from '../share-links';
 import {
   CITY_BOARD_CATEGORIES,
   cityBoardCategory,
@@ -441,7 +443,8 @@ export class CityBoardCollectionComponent implements OnDestroy {
       ? `/collections/${encodeURIComponent(collection.customSlug)}`
       : `/boards/u/${encodeURIComponent(collection.ownerPublicSlug)}/collections/${encodeURIComponent(collection.slug)}`;
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}${path}`);
+      const destination = `${getPublicAppUrl() || window.location.origin}${path}`;
+      await navigator.clipboard.writeText(await prepareShareLink(destination, !!collection.customSlug));
       this.managementNotice.set($localize`Collection link copied.`);
     } catch { this.managementError.set($localize`The link could not be copied. Copy the address from your browser instead.`); }
   }

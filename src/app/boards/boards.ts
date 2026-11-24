@@ -69,6 +69,7 @@ import {
 import { profileIconByCode, profileIconForSeed } from '../profile/profile-icons';
 import { generateQrSvgDataUrl } from '../qr-code';
 import { prepareQrContent } from '../qr-links';
+import { prepareShareLink, shareLinkUrl } from '../share-links';
 import { publicBoardQrUrl } from '../board-qr-code';
 import { CardShareDialogComponent } from './card-share-dialog';
 import { CardFocusDialogComponent } from './card-focus-dialog';
@@ -14666,7 +14667,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     if (!this.isBrowser) {
       return;
     }
-    if (await this.copyTextToClipboard(this.boardQuizShareUrl(board))) {
+    if (await this.copyTextToClipboard(await prepareShareLink(this.boardQuizShareUrl(board)))) {
       this.boardLearnQuizShareStatus.set($localize`Quiz link copied.`);
     } else {
       this.boardLearnQuizShareStatus.set($localize`Copy was blocked. Try the share button instead.`);
@@ -14701,7 +14702,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     if (!this.isBrowser) {
       return;
     }
-    const url = this.boardQuizShareUrl(board);
+    const url = shareLinkUrl(this.boardQuizShareUrl(board));
     const text = this.boardQuizShareText(board);
     const encodedUrl = encodeURIComponent(url);
     const encodedText = encodeURIComponent(text);
@@ -14727,17 +14728,18 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       return;
     }
     const text = this.boardQuizShareText(board);
+    const url = await prepareShareLink(this.boardQuizShareUrl(board));
     try {
       if (navigator.share) {
         await navigator.share({
           title: this.boardQuizShareTitle(board),
           text,
-          url: this.boardQuizShareUrl(board),
+          url,
         });
         this.boardLearnQuizShareStatus.set($localize`More sharing options opened.`);
         return;
       }
-      if (await this.copyTextToClipboard(`${text}\n${this.boardQuizShareUrl(board)}`)) {
+      if (await this.copyTextToClipboard(`${text}\n${url}`)) {
         this.boardLearnQuizShareStatus.set($localize`Challenge message copied.`);
       } else {
         this.boardLearnQuizShareStatus.set($localize`Copy was blocked. Try copying the link instead.`);
@@ -15882,7 +15884,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   }
 
   stackSocialShareUrl(board: Board): string {
-    return this.stackShareUrl(board);
+    return shareLinkUrl(this.stackShareUrl(board));
   }
 
   async copyBoardsProfileUrl(): Promise<void> {
@@ -15937,7 +15939,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    const url = this.boardShareUrl(board);
+    const url = await prepareShareLink(this.boardShareUrl(board));
     if (await this.copyTextToClipboard(url)) {
       this.boardAnalytics.trackShare('custom_link_copy');
       this.setShareMessage('Board link copied.');
@@ -15955,7 +15957,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    const url = this.stackShareUrl(board);
+    const url = await prepareShareLink(this.stackShareUrl(board));
     if (await this.copyTextToClipboard(url)) {
       if (this.stackStudioOpen() || this.stackDirectView() || this.stackShareDialogOpen()) {
         this.setStackShareMessage('Live view link copied.');
@@ -15981,7 +15983,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    const url = this.boardShareUrl(board);
+    const url = await prepareShareLink(this.boardShareUrl(board));
     try {
       if (navigator.share) {
         await navigator.share({
@@ -17985,7 +17987,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   }
 
   stackClosingUrlLabel(board: Board): string {
-    return this.stackShareUrl(board).replace(/^https?:\/\//, '');
+    return shareLinkUrl(this.stackShareUrl(board)).replace(/^https?:\/\//, '');
   }
 
   boardQrUrl(board: Board): string {
@@ -18371,7 +18373,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     const savedBoard = await this.stackBoardWithSavedVideoSettings(board);
     if (!savedBoard) return;
     board = savedBoard;
-    const url = isLinkReadableVisibility(board.visibility) ? this.stackShareUrl(board) : '';
+    const url = isLinkReadableVisibility(board.visibility) ? await prepareShareLink(this.stackShareUrl(board)) : '';
     const caption = this.stackCaption().trim() || `LivingWiki Stack: ${board.title}`;
     const text = [caption, url].filter(Boolean).join('\n');
     this.setStackShareMessage(null);
@@ -18471,11 +18473,12 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
 
   stackSelectedShareUrl(board: Board): string {
     if (!isLinkReadableVisibility(board.visibility)) return '';
-    return this.stackShareMode() === 'trailer'
+    const destination = this.stackShareMode() === 'trailer'
       ? this.trailerVideoShareUrl(board)
       : this.stackShareMode() === 'video'
         ? this.socialVideoShareUrl(board)
         : this.stackSocialShareUrl(board);
+    return shareLinkUrl(destination);
   }
 
   stackSelectedShareLabel(): string {
@@ -18487,7 +18490,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   }
 
   async copySelectedStackShareUrl(board: Board): Promise<void> {
-    const url = this.stackSelectedShareUrl(board);
+    const url = await prepareShareLink(this.stackSelectedShareUrl(board));
     if (!url) {
       this.setStackShareMessage('Create the video first to get its permanent link.', false);
       return;
@@ -18509,7 +18512,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       await this.sharePublishedStackTrailer(board, target);
       return;
     }
-    const url = this.stackSelectedShareUrl(board);
+    const url = await prepareShareLink(this.stackSelectedShareUrl(board));
     if (!url) {
       this.setStackShareMessage('Create the video first to share its permanent link.', false);
       return;
@@ -18632,7 +18635,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   }
 
   async copySocialVideoUrl(board: Board): Promise<void> {
-    const url = this.socialVideoShareUrl(board);
+    const url = await prepareShareLink(this.socialVideoShareUrl(board));
     if (!url) {
       this.setStackShareMessage('Publish the video first to create its reusable link.', false);
       return;
@@ -18646,7 +18649,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
 
   async copySocialVideoFileUrl(board: Board): Promise<void> {
     if (!board.socialVideoUrl) return;
-    if (await this.copyTextToClipboard(this.socialVideoFileUrl(board))) {
+    if (await this.copyTextToClipboard(await prepareShareLink(this.socialVideoFileUrl(board)))) {
       this.setStackShareMessage('Direct video file link copied.');
     } else {
       this.setStackShareMessage('Copy was blocked.', false);
@@ -18655,7 +18658,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
 
   async copyTrailerVideoFileUrl(board: Board): Promise<void> {
     if (!board.trailerVideoUrl) return;
-    if (await this.copyTextToClipboard(this.trailerVideoFileUrl(board))) {
+    if (await this.copyTextToClipboard(await prepareShareLink(this.trailerVideoFileUrl(board)))) {
       this.setStackShareMessage('Direct Board Trailer file link copied.');
     } else {
       this.setStackShareMessage('Copy was blocked.', false);
@@ -19584,7 +19587,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   }
 
   shareTargetUrl(target: ShareTarget, board: Board, stack = false): string {
-    const url = stack ? this.stackShareUrl(board) : this.boardShareUrl(board);
+    const url = shareLinkUrl(stack ? this.stackShareUrl(board) : this.boardShareUrl(board));
     const encodedUrl = encodeURIComponent(url);
     const title = encodeURIComponent(board.title);
     const text = encodeURIComponent(board.description || board.title);

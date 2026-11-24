@@ -283,6 +283,18 @@ URLs, device-local URLs, and non-URL data such as Wi-Fi credentials stay unchang
 SVG quiet zones and high error correction are retained; the existing promo-image
 renderer retains its medium error correction.
 
+Public sharing reuses this same registry: card-link fields, Copy actions, team
+listings, ordinary collections, board/Live/video shares, tracked links, business
+guides, and Off Grids expose the prepared short URL. Copy actions wait for the
+mapping and keep the original URL if shortening is unavailable. Existing custom
+URL controls and custom collection links retain their readable addresses.
+Canonical route builders still produce full destinations: append card, language,
+Live-view, video-ratio, and attribution options before shortening, never to `/q/`
+links. Opening a short link redirects to the full address in the browser; use the
+app's Copy action to share the short form again.
+With the redirect backend already deployed, these sharing-interface changes only
+require a Hosting release.
+
 `qr_links` contains immutable, deduplicated mappings with no expiration; do not
 apply TTL or delete them while printed codes are in circulation. `qr_link_limits`
 holds one daily allocation counter per hashed caller identity (200 new links per

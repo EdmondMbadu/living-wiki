@@ -2,6 +2,7 @@
   "extends": "./tsconfig.spec.json",
   "files": [
     "src/app/qr-links.spec.ts",
+    "src/app/share-links.spec.ts",
     "src/app/boards/card-share.spec.ts",
     "src/app/boards/board-promo-image.spec.ts",
     "src/app/teams/teams.spec.ts"

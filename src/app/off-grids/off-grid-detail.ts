@@ -1,4 +1,5 @@
 import { isLinkReadableVisibility } from '../board-visibility';
+import { prepareShareLink, shareLinkUrl } from '../share-links';
 import { offGridCopy } from './off-grid-copy';
 import { isPlatformBrowser } from '@angular/common';
 import {
@@ -52,6 +53,7 @@ export class OffGridDetailComponent {
   private meta = inject(Meta);
   private isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   readonly selected = signal<OffGridSpot | null>(null);
+  readonly shareUrl = computed(() => shareLinkUrl(this.selected()?.shareUrl || ''));
   readonly validated = signal(false);
   readonly detailLoading = signal(true);
   readonly detailError = signal('');
@@ -278,7 +280,8 @@ export class OffGridDetailComponent {
   }
   async copyToClipboard(value: string): Promise<void> {
     try {
-      await navigator.clipboard.writeText(value);
+      const text = value === this.selected()?.shareUrl ? await prepareShareLink(value) : value;
+      await navigator.clipboard.writeText(text);
       this.message.set($localize`Copied to clipboard.`);
     } catch {
       this.message.set($localize`Copy is unavailable. Select and copy the link shown below.`);
@@ -288,7 +291,7 @@ export class OffGridDetailComponent {
   async share(): Promise<void> {
     const spot = this.selected();
     if (!spot || !isLinkReadableVisibility(spot.visibility)) return;
-    const data = { title: spot.title, text: spot.tip, url: spot.shareUrl };
+    const data = { title: spot.title, text: spot.tip, url: await prepareShareLink(spot.shareUrl || location.href) };
     try {
       if (navigator.share) await navigator.share(data);
       else await this.copyToClipboard(spot.shareUrl || location.href);

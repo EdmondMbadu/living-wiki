@@ -8,6 +8,7 @@ import { buildBusinessBadgeSvg } from '../business-badge';
 import { BusinessClaimService, type BusinessClaimWorkspaceRecord } from '../business-claim/business-claim.service';
 import { downloadPreparedQrSvg, generateQrSvg } from '../qr-code';
 import { prepareQrContent } from '../qr-links';
+import { prepareShareLink, shareLinkUrl } from '../share-links';
 import { ThemeToggleComponent } from '../theme-toggle/theme-toggle';
 import { WorkspaceSidebarComponent } from '../workspace-sidebar/workspace-sidebar';
 import { MobileMenuComponent } from '../mobile-menu/mobile-menu';
@@ -153,6 +154,7 @@ export class BusinessDetailComponent {
   readonly chatQueryParams = computed(() => ({ business: this.routeParams().businessSlug }));
   readonly chatUrl = computed(() => `${this.origin()}${this.chatPath()}?business=${encodeURIComponent(this.routeParams().businessSlug)}`);
   readonly publicChatUrl = computed(() => `https://livingwiki.com${this.chatPath()}?business=${encodeURIComponent(this.routeParams().businessSlug)}`);
+  readonly publicChatShareUrl = computed(() => shareLinkUrl(this.publicChatUrl()));
   readonly detailUrl = computed(() => `${this.origin()}${this.detailPath()}`);
   readonly voiceAdminPath = computed(() => `${this.detailPath()}/voice`);
   readonly chatAdminPath = computed(() => `${this.detailPath()}/chat`);
@@ -260,7 +262,7 @@ export class BusinessDetailComponent {
 
   async copyDetailLink(): Promise<void> {
     try {
-      await navigator.clipboard.writeText(this.detailUrl());
+      await navigator.clipboard.writeText(await prepareShareLink(this.detailUrl()));
       this.copiedLink.set(true);
       window.setTimeout(() => this.copiedLink.set(false), 1600);
     } catch {
@@ -270,7 +272,7 @@ export class BusinessDetailComponent {
 
   async copyGuideLink(): Promise<void> {
     try {
-      await navigator.clipboard.writeText(this.publicChatUrl());
+      await navigator.clipboard.writeText(await prepareShareLink(this.publicChatUrl()));
       this.copiedGuideLink.set(true);
       window.setTimeout(() => this.copiedGuideLink.set(false), 1600);
     } catch {
@@ -282,7 +284,7 @@ export class BusinessDetailComponent {
     const shareData = {
       title: `${this.businessName()} on LivingWiki`,
       text: `Chat with ${this.businessName()} in your language.`,
-      url: this.publicChatUrl(),
+      url: await prepareShareLink(this.publicChatUrl()),
     };
     if (typeof navigator !== 'undefined' && 'share' in navigator) {
       try {

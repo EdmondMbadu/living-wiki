@@ -267,10 +267,10 @@
               <p class="text-[10px] font-black uppercase tracking-[0.22em] text-[var(--accent)]" i18n>Share the guide</p>
               <h2 class="mt-2 text-2xl font-black tracking-tight" i18n>Badge and QR code</h2>
               <p class="mt-3 text-sm leading-7 text-[var(--muted)]" i18n>Share this badge on a website, menu, poster, window, or message. It opens the voice-first guide for {{ businessName() }}.</p>
-              <p class="mt-4 break-all rounded-2xl border border-[var(--line)] bg-[var(--soft-fill)] px-4 py-3 text-xs font-bold text-[var(--muted)]">{{ publicChatUrl() }}</p>
+              <p class="mt-4 break-all rounded-2xl border border-[var(--line)] bg-[var(--soft-fill)] px-4 py-3 text-xs font-bold text-[var(--muted)]">{{ publicChatShareUrl() }}</p>
 
               <div class="mt-5 grid gap-3 sm:grid-cols-2">
-                <a [href]="publicChatUrl()" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-3 text-sm font-black text-[var(--accent-contrast)]">
+                <a [href]="publicChatShareUrl()" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-4 py-3 text-sm font-black text-[var(--accent-contrast)]">
                   <span class="material-symbols-outlined text-[1rem]">forum</span>
                   <span i18n>Open guide</span>
                 </a>
