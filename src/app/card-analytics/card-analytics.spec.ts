@@ -26,7 +26,7 @@ describe('CardAnalyticsComponent',()=>{
  });
  async function render(){const f=TestBed.createComponent(CardAnalyticsComponent);f.detectChanges();await f.componentInstance.load();f.detectChanges();return f;}
  it('uses the card visitor denominator and real mode totals',async()=>{
-  const f=await render();expect(api.report).toHaveBeenCalledWith('board1','card1',30,'all');expect(f.componentInstance.chatRate()).toBe(20);expect(f.componentInstance.average()).toBe(90);
+  const f=await render();expect(api.report).toHaveBeenCalledWith('board1','card1',30,'all','all');expect(f.componentInstance.chatRate()).toBe(20);expect(f.componentInstance.average()).toBe(90);
   expect(f.nativeElement.textContent).toContain('20% of this card’s visitors');expect(f.nativeElement.textContent).toContain('1 text · 1 voice');expect(f.nativeElement.textContent).toContain('Activity for this card only');f.destroy();
  });
  it('keeps historical opens visible without inventing a unique visitor count',async()=>{

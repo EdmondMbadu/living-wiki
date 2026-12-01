@@ -80,6 +80,7 @@ describe('shared card Live route', () => {
     component.syncRequestedCardRoute();
 
     expect(component.openTalkingCardConversation).toHaveBeenCalledOnceWith(eventCard, undefined, 'live');
+    expect(component.boardAnalytics.trackCardOpen).not.toHaveBeenCalled();
     expect(component.startStackPlayback).not.toHaveBeenCalled();
     expect(component.stackNarrationNeedsGesture()).toBeFalse();
   });

@@ -1,3 +1,5 @@
+import { channelLink, type SharingChannel } from '../../../functions/src/sharing-channel-model';
+import { SharingChannelPickerComponent } from '../sharing-channels';
 import {
   AfterViewInit,
   Component,
@@ -19,7 +21,7 @@ import {
 
 @Component({
   selector: 'app-board-promo-image-dialog',
-  imports: [BackdropDismissDirective],
+  imports: [BackdropDismissDirective,SharingChannelPickerComponent],
   templateUrl: './board-promo-image-dialog.html',
   styleUrl: './board-promo-image-dialog.css',
 })
@@ -47,6 +49,8 @@ export class BoardPromoImageDialogComponent implements OnInit, AfterViewInit, On
   @Output() downloaded = new EventEmitter<void>();
 
   readonly showQrCode = signal(true);
+  readonly channel=signal<SharingChannel>('online');
+  setChannel(channel:SharingChannel):void{if(channel===this.channel())return;this.channel.set(channel);void this.renderPreview();}
   readonly showDescription = signal(true);
   readonly rendering = signal(true);
   readonly previewUrl = signal('');
@@ -99,7 +103,7 @@ export class BoardPromoImageDialogComponent implements OnInit, AfterViewInit, On
     const url = URL.createObjectURL(this.promoBlob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = boardPromoFileName(this.boardUrl(), this.title());
+    anchor.download = boardPromoFileName(this.boardUrl(), this.title()).replace(/\.png$/,`-${this.channel()}.png`);
     anchor.style.display = 'none';
     document.body.appendChild(anchor);
     anchor.click();
@@ -162,8 +166,8 @@ export class BoardPromoImageDialogComponent implements OnInit, AfterViewInit, On
       updatedLabel: this.updatedLabel(),
       cardCount: this.cardCount(),
       coverImageUrl: this.coverImageUrl(),
-      boardUrl: this.boardUrl(),
-      qrUrl: this.qrUrl(),
+      boardUrl: channelLink(this.boardUrl(),this.channel()),
+      qrUrl: channelLink(this.qrUrl() || this.boardUrl(),this.channel()),
       boardTypeLabel: this.boardTypeLabel(),
       icon: this.icon(),
       showQrCode: this.showQrCode(),

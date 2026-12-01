@@ -9,6 +9,7 @@
         <p>{{r.range.from | date:'mediumDate':'UTC'}} – {{r.range.to | date:'mediumDate':'UTC'}} UTC · <strong>{{audience()}}</strong></p>
         <p i18n>Snapshot generated {{r.generatedAt | date:'medium':'UTC'}} UTC. This report does not update automatically.</p>
       </section>
+      @if(r.channels?.length){<app-sharing-channel-analytics [rows]="r.channels!" [title]="r.board.title" [from]="r.range.from" [to]="r.range.to" [audience]="r.audience" [selected]="r.channel || 'all'" [totalVisitors]="r.channelTotalVisitors ?? r.totals.uniqueVisitors" [startedAt]="r.channelTrackingStartedAt ?? null" [board]="true" [interactive]="false" />}
       <section class="metrics" aria-label="Report metrics" i18n-aria-label>
         <article><small i18n>Board views</small><strong>{{r.totals.views | number}}</strong></article>
         <article><small i18n>Unique visitors</small><strong>@if(!r.trackingStartedAt && r.totals.views>0){<span i18n>Not recorded</span>}@else{<span>{{r.totals.uniqueVisitors | number}}</span>}</strong></article>

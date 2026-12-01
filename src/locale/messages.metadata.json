@@ -1879,6 +1879,10 @@
     "source": "Confirm this point",
     "file": "src/app/off-grids/off-grid-copy.ts"
   },
+  "152761580215062692": {
+    "source": "Unavailable durations",
+    "file": "src/app/sharing-channel-analytics.ts"
+  },
   "1528163516676561552": {
     "source": "Source Files",
     "file": "src/app/atlas-landing/atlas-landing.html"
@@ -2394,6 +2398,10 @@
   "1647750822609779679": {
     "source": "Assets",
     "file": "src/app/teams/teams.html"
+  },
+  "1649440477909308766": {
+    "source": "Board visits",
+    "file": "src/app/sharing-channel-analytics.html"
   },
   "1650668817429924669": {
     "source": "{$START_TAG_SPAN}ios_share{$CLOSE_TAG_SPAN} Share board ",
@@ -3059,6 +3067,10 @@
     "source": "{$START_TAG_SPAN}groups{$CLOSE_TAG_SPAN} A shared home for your team ",
     "file": "src/app/teams/teams.html"
   },
+  "1876236398959686589": {
+    "source": "Retry settings",
+    "file": "src/app/boards/card-share-dialog.html"
+  },
   "1876450019478763003": {
     "source": "Add a short personal introduction. Once published, this becomes the opening card visitors see first.",
     "file": "src/app/boards/boards.html"
@@ -3098,6 +3110,10 @@
   "1883202093661830962": {
     "source": "City *",
     "file": "src/app/atlas-manage/atlas-manage.html"
+  },
+  "1883350632690467886": {
+    "source": "Channel tracking started {$INTERPOLATION}. Earlier activity remains Unknown.",
+    "file": "src/app/sharing-channel-analytics.html"
   },
   "18843475576340683": {
     "source": "Use a URL",
@@ -3751,10 +3767,6 @@
     "source": "Save and publish",
     "file": "src/app/boards/boards.ts"
   },
-  "2067291478318556764": {
-    "source": "This becomes the traffic source in your dashboard.",
-    "file": "src/app/board-insights/board-insights.html"
-  },
   "2068226503217593335": {
     "source": " I can answer in your chosen language and connect the business context with the {$INTERPOLATION} wiki. ",
     "file": "src/app/business-detail/business-detail.html"
@@ -4123,6 +4135,10 @@
     "source": "Loading Picamo activity…",
     "file": "src/app/platform-analytics/picamo-analytics.html"
   },
+  "2193160489249284727": {
+    "source": "Unique browsers can appear in several channels and are counted once in the total. Visits measure content opening, not raw QR scans. Voice time may update after verification.",
+    "file": "src/app/sharing-channel-analytics.html"
+  },
   "2194567229076353822": {
     "source": "Walking tour",
     "file": "src/app/boards/boards.ts"
@@ -4182,6 +4198,10 @@
   "2210344397870951219": {
     "source": " Shared {$INTERPOLATION} ",
     "file": "src/app/shared-chat/shared-chat.html"
+  },
+  "2210508558984792816": {
+    "source": "Preparing QR download…",
+    "file": "src/app/boards/card-share-dialog.html"
   },
   "2210584698362899481": {
     "source": "View atlas landing page",
@@ -4463,6 +4483,10 @@
     "source": "Snapshot generated {$INTERPOLATION} UTC. This report does not update automatically.",
     "file": "src/app/shared-analytics/shared-analytics.html"
   },
+  "2298325691493740232": {
+    "source": "Current default: {$INTERPOLATION}",
+    "file": "src/app/boards/card-share-dialog.html"
+  },
   "2299187798995800780": {
     "source": "Chat",
     "file": "src/app/atlas-manage/atlas-manage.html"
@@ -4729,7 +4753,7 @@
   },
   "2369742814572661392": {
     "source": "Loading…",
-    "file": "src/app/city-pulse-admin/city-pulse-admin.html"
+    "file": "src/app/boards/card-share-dialog.html"
   },
   "2371767143202353752": {
     "source": "Preparing QR code…",
@@ -4757,7 +4781,7 @@
   },
   "2376976528139589176": {
     "source": "Choose Public or Unlisted first.",
-    "file": "src/app/custom-public-url-dialog/custom-public-url-dialog.ts"
+    "file": "src/app/boards/card-share-dialog.html"
   },
   "2377410022382586797": {
     "source": "Your campus has secret study spots, legendary late-night food, and day trips nobody told you about.",
@@ -4794,6 +4818,10 @@
   "2387743210638297070": {
     "source": "Create a reusable Personal Voice narrator",
     "file": "src/app/pricing/pricing.ts"
+  },
+  "2389354752043913730": {
+    "source": "Sharing channel: {$INTERPOLATION}",
+    "file": "src/app/analytics-report-sharing/analytics-report-sharing.html"
   },
   "2391298050084782128": {
     "source": "{$START_TAG_SPAN}refresh{$CLOSE_TAG_SPAN} Clear search ",
@@ -5923,6 +5951,10 @@
     "source": "Public board",
     "file": "src/app/boards/nearby-gems-board/nearby-gems-board.ts"
   },
+  "2712980890326620034": {
+    "source": "Postcard",
+    "file": "src/app/sharing-channels.ts"
+  },
   "2714817523957761649": {
     "source": "Agents on the plan",
     "file": "src/app/talkthru-billing/talkthru-plan-dialog.html"
@@ -6262,10 +6294,6 @@
   "2827984212740060090": {
     "source": "Read more",
     "file": "src/app/boards/boards.ts"
-  },
-  "2829152800924161818": {
-    "source": "Choose where you will share it",
-    "file": "src/app/board-insights/board-insights.html"
   },
   "2829531184795586554": {
     "source": "Analytics unavailable",
@@ -6859,6 +6887,10 @@
     "source": "Upload logo",
     "file": "src/app/atlas-landing/atlas-landing.ts"
   },
+  "3004701943093671049": {
+    "source": "All channels",
+    "file": "src/app/sharing-channel-analytics.html"
+  },
   "3005007424603401755": {
     "source": "Cover photo",
     "file": "src/app/teams/teams.html"
@@ -7086,6 +7118,10 @@
   "3080109816219994129": {
     "source": "Instagram",
     "file": "src/app/answer-card/answer-card.html"
+  },
+  "3080863394967226318": {
+    "source": "Default for existing card links",
+    "file": "src/app/boards/card-share-dialog.html"
   },
   "3081250409954151350": {
     "source": "Your plan’s live TalkThrus are in use. Choose a plan to publish this one.",
@@ -7617,7 +7653,7 @@
   },
   "3203494904289225925": {
     "source": "Recap sent",
-    "file": "src/app/talking-card-conversation/talking-card-conversation.html"
+    "file": "src/app/chat/chat.ts"
   },
   "3203796314104356620": {
     "source": "Asthma hospitalization rates are among the highest in the U.S.",
@@ -8047,10 +8083,6 @@
     "source": "Download ",
     "file": "src/app/library/library.ts"
   },
-  "3322921587267409576": {
-    "source": "Close share card",
-    "file": "src/app/boards/card-share-dialog.html"
-  },
   "3325086078394732909": {
     "source": "Native social video",
     "file": "src/app/boards/boards.html"
@@ -8378,6 +8410,10 @@
   "3402055842664792382": {
     "source": "Upload documents",
     "file": "src/app/atlas-landing/atlas-landing.html"
+  },
+  "3405046200367355564": {
+    "source": "Channel activity table",
+    "file": "src/app/sharing-channel-analytics.html"
   },
   "3405356687045210071": {
     "source": "Coke plants and the 35th Avenue Superfund site were joined by a bribery scandal aimed at suppressing the cleanup residents demanded.",
@@ -11667,6 +11703,10 @@
     "source": "Send email",
     "file": "src/app/kiwi/kiwi.ts"
   },
+  "4312601960629109344": {
+    "source": "Track Flyer, Mug, Online, Postcard, and Marker separately",
+    "file": "src/app/boards/boards.html"
+  },
   "4312610539720279422": {
     "source": "Places with a concrete shared student use—not secrecy theater.",
     "file": "src/app/bulk-board-admin/bulk-board-admin.ts"
@@ -12119,6 +12159,10 @@
     "source": "Saving your photo board",
     "file": "src/app/boards/boards.ts"
   },
+  "4454581090804486712": {
+    "source": "QR download failed. Please try again or choose SVG.",
+    "file": "src/app/boards/card-share-dialog.ts"
+  },
   "4455395051902526071": {
     "source": "My Trove · {$START_BOLD_TEXT}Starfold City{$CLOSE_BOLD_TEXT}",
     "file": "src/app/public-wikis/public-wikis.html"
@@ -12134,6 +12178,10 @@
   "4457724258529415204": {
     "source": "/ month",
     "file": "src/app/membership/membership.html"
+  },
+  "4461027158468708919": {
+    "source": "{$INTERPOLATION} durations unavailable",
+    "file": "src/app/sharing-channel-analytics.html"
   },
   "4461597806169026629": {
     "source": "Board shape",
@@ -12174,6 +12222,10 @@
   "4473257852654026111": {
     "source": "Read {name}’s complete take",
     "file": "src/app/chat/chat.ts"
+  },
+  "4473286565189500281": {
+    "source": "Sharing settings are available in your browser.",
+    "file": "src/app/sharing-channels.ts"
   },
   "4476189495587733044": {
     "source": "Unlisted board",
@@ -12219,6 +12271,10 @@
     "source": "/yr",
     "file": "src/app/talkthru-billing/talkthru-plan-dialog.ts"
   },
+  "4487992879834359276": {
+    "source": "Share this board",
+    "file": "src/app/boards/card-share-dialog.html"
+  },
   "4488516752912985943": {
     "source": "A personal introduction",
     "file": "src/app/talkthrus/talkthrus.html"
@@ -12234,6 +12290,10 @@
   "4489613560234308407": {
     "source": "Your first month is free. Cancel anytime.",
     "file": "src/app/talkthru-billing/talkthru-plan-dialog.ts"
+  },
+  "4491863965814704658": {
+    "source": "Flyer",
+    "file": "src/app/sharing-channels.ts"
   },
   "4492166930951826461": {
     "source": "Spotify could not change playback.",
@@ -12767,6 +12827,10 @@
     "source": "Let's talk.",
     "file": "src/app/talkthrus/talkthrus.html"
   },
+  "4632728913426096064": {
+    "source": "Could not save the sharing default.",
+    "file": "src/app/boards/card-share-dialog.ts"
+  },
   "4633505197540468968": {
     "source": "Current wiki",
     "file": "src/app/landing/landing.html"
@@ -13110,6 +13174,10 @@
   "4732612028656761014": {
     "source": " voices",
     "file": "src/app/talking-card-editor/talking-card-editor.ts"
+  },
+  "4732662238054525551": {
+    "source": "Channel details appear with new visits. Earlier activity remains Unknown.",
+    "file": "src/app/sharing-channel-analytics.html"
   },
   "473281201657298202": {
     "source": "Production run",
@@ -13890,10 +13958,6 @@
   "4967558205654137390": {
     "source": "More access after joining",
     "file": "src/app/chat/chat.ts"
-  },
-  "4968282651090262289": {
-    "source": "Conversation recap",
-    "file": "src/app/talking-card-conversation/talking-card-conversation.html"
   },
   "497118371911193143": {
     "source": "Community reviews",
@@ -15555,6 +15619,10 @@
     "source": "Guest · ",
     "file": "src/app/boards/boards.html"
   },
+  "5454082033647895838": {
+    "source": "Sharing channels and referral sources are tracked separately.",
+    "file": "src/app/board-insights/board-insights.html"
+  },
   "545449211376952898": {
     "source": "Your itinerary could not be built.",
     "file": "src/app/event-guide/event-guide-guest.ts"
@@ -15574,6 +15642,10 @@
   "5459486757191623393": {
     "source": "{$START_TAG_SPAN}progress_activity{$CLOSE_TAG_SPAN} Optimizing portrait…",
     "file": "src/app/talking-card-editor/talking-card-editor.html"
+  },
+  "5462361983940693567": {
+    "source": "Channel",
+    "file": "src/app/sharing-channel-analytics.html"
   },
   "5462560691198459725": {
     "source": "Card actions",
@@ -15846,6 +15918,10 @@
   "5541520805706976440": {
     "source": "{$START_TAG_SPAN}select_all{$CLOSE_TAG_SPAN} Select all ",
     "file": "src/app/boards/boards.html"
+  },
+  "5542929996139524205": {
+    "source": "Sharing channel",
+    "file": "src/app/card-analytics/card-analytics.ts"
   },
   "5544636755791665425": {
     "source": "Failed to load subscribers.",
@@ -16519,10 +16595,6 @@
     "source": "{$START_TAG_SPAN}desktop_windows{$CLOSE_TAG_SPAN}Landscape · 16:9",
     "file": "src/app/boards/boards.html"
   },
-  "5711072956263666863": {
-    "source": "PNG download failed. Try the SVG download.",
-    "file": "src/app/boards/card-share-dialog.ts"
-  },
   "5711167623922265832": {
     "source": "Fenceline page",
     "file": "src/app/fence-line/fence-line.html"
@@ -17007,6 +17079,10 @@
     "source": "Analytics sections",
     "file": "src/app/platform-analytics/platform-analytics.html"
   },
+  "5833615380377225300": {
+    "source": "Sharing default saved. Earlier activity is unchanged.",
+    "file": "src/app/boards/card-share-dialog.ts"
+  },
   "5836116249544998271": {
     "source": " Modeled live estimate {$INTERPOLATION} ",
     "file": "src/app/city-pulse-admin/city-pulse-admin.html"
@@ -17411,6 +17487,10 @@
     "source": "View only",
     "file": "src/app/library/library.html"
   },
+  "5948028820494464787": {
+    "source": "Opens in",
+    "file": "src/app/boards/card-share-dialog.html"
+  },
   "5948416609223500236": {
     "source": "For public atlas pages, we also store public chat activity. Anonymous visitors are tracked with a browser-level anonymous identifier, and signed-in non-owners may have their name and email stored with the questions they ask.",
     "file": "src/app/legal/legal.ts"
@@ -17526,6 +17606,10 @@
   "5977173591990170409": {
     "source": "Make member",
     "file": "src/app/teams/teams.ts"
+  },
+  "5978108340890874751": {
+    "source": "Direct visits through an untagged card link use this default. Earlier activity stays Unknown. Browsing here from another channel keeps that channel.",
+    "file": "src/app/boards/card-share-dialog.html"
   },
   "5978560049925956514": {
     "source": "Avatar prompt & documents",
@@ -17686,6 +17770,10 @@
   "603058499071630654": {
     "source": "The program can span up to {$MAX_DAYS} days.",
     "file": "src/app/talking-card-editor/talking-card-editor.ts"
+  },
+  "6031148120226668737": {
+    "source": "View analytics",
+    "file": "src/app/boards/card-share-dialog.html"
   },
   "6031209405428642368": {
     "source": "Could not make this gem private.",
@@ -18139,6 +18227,10 @@
     "source": "Daily conversations",
     "file": "src/app/card-analytics/card-analytics.html"
   },
+  "6162296047139948281": {
+    "source": "Channel defaults could not be loaded. You can still share a selected channel link.",
+    "file": "src/app/boards/card-share-dialog.ts"
+  },
   "6162693758764653365": {
     "source": "Text",
     "file": "src/app/card-analytics/card-analytics.ts"
@@ -18162,6 +18254,10 @@
   "6166644469337954544": {
     "source": "What would you like to make?",
     "file": "src/app/boards/boards.html"
+  },
+  "6166785191270891535": {
+    "source": "Channel attribution",
+    "file": "src/app/card-analytics/card-analytics.ts"
   },
   "6166889920257544824": {
     "source": "You brought their home's story — {$START_EMPHASISED_TEXT}in your own voice.{$CLOSE_EMPHASISED_TEXT}",
@@ -18763,6 +18859,10 @@
     "source": "Your password has been reset. Sign in with your new password.",
     "file": "src/app/auth-action/auth-action.ts"
   },
+  "6323438886202062344": {
+    "source": "Compare the links used on printed items and online.",
+    "file": "src/app/sharing-channel-analytics.html"
+  },
   "6323650611919993678": {
     "source": " Ingestion status ",
     "file": "src/app/library/library.html"
@@ -19167,6 +19267,10 @@
     "source": "This stop could not be added to the tour.",
     "file": "src/app/boards/boards.ts"
   },
+  "6438192133411280609": {
+    "source": "Each channel has its own link and QR code.",
+    "file": "src/app/sharing-channel-picker.html"
+  },
   "6438202528059491102": {
     "source": "You’ve reached {$limit} live TalkThrus.",
     "file": "src/app/talkthru-billing/talkthru-plan-dialog.ts"
@@ -19318,6 +19422,10 @@
   "6483513306681782629": {
     "source": "{$START_TAG_SPAN}edit{$CLOSE_TAG_SPAN} Edit card ",
     "file": "src/app/boards/boards.html"
+  },
+  "6485149767185945996": {
+    "source": "Mug",
+    "file": "src/app/sharing-channels.ts"
   },
   "648666078026292867": {
     "source": "That video size is not available yet. Regenerate the video to create it.",
@@ -20535,6 +20643,10 @@
     "source": "Check your exact point",
     "file": "src/app/off-grids/off-grid-copy.ts"
   },
+  "6852345873876496198": {
+    "source": "Clear default",
+    "file": "src/app/boards/card-share-dialog.html"
+  },
   "6852682759248251347": {
     "source": "{$INTERPOLATION} attempts",
     "file": "src/app/boards/boards.html"
@@ -21074,6 +21186,10 @@
   "7004337725787492378": {
     "source": "Sign up free in seconds.",
     "file": "src/app/membership/membership.html"
+  },
+  "7008439939460403347": {
+    "source": "Report",
+    "file": "src/app/sharing-channel-analytics.ts"
   },
   "7008749401013474793": {
     "source": "Narration script {$START_SMALL_TEXT}This is exactly what the selected voice will read.{$CLOSE_SMALL_TEXT}",
@@ -21822,6 +21938,10 @@
   "7208603420745150953": {
     "source": "Video branding",
     "file": "src/app/boards/boards.html"
+  },
+  "7211896000641853810": {
+    "source": "Assigned by card default",
+    "file": "src/app/card-analytics/card-analytics.html"
   },
   "7212199153469676828": {
     "source": "Talk to your guide again",
@@ -22967,6 +23087,10 @@
     "source": "Listing story approach",
     "file": "src/app/boards/boards.html"
   },
+  "7552122520384901072": {
+    "source": "Showing {$INTERPOLATION} · Show all channels",
+    "file": "src/app/sharing-channel-analytics.html"
+  },
   "7553278066673213143": {
     "source": "This board is ready for its first card.",
     "file": "src/app/boards/boards.html"
@@ -23094,6 +23218,10 @@
   "7586132045800582566": {
     "source": "Ready to remember",
     "file": "src/app/auth-story-panel/auth-story-panel.html"
+  },
+  "7589200464541939531": {
+    "source": "Close sharing dialog",
+    "file": "src/app/boards/card-share-dialog.html"
   },
   "7589436217527370846": {
     "source": "City stories",
@@ -23767,6 +23895,10 @@
     "source": "39.9500, -75.1600 or ///three.word.address",
     "file": "src/app/off-grids/off-grid-editor.html"
   },
+  "7777602984099401308": {
+    "source": "Where will you use this?",
+    "file": "src/app/sharing-channel-picker.html"
+  },
   "7778139731092749039": {
     "source": "Personal Plus",
     "file": "src/app/pricing/pricing.ts"
@@ -23970,6 +24102,10 @@
   "7841307602433789437": {
     "source": "Nano Banana",
     "file": "src/app/boards/boards.html"
+  },
+  "7842636584165598643": {
+    "source": "Swipe to see all metrics.",
+    "file": "src/app/sharing-channel-analytics.html"
   },
   "7843096803055111276": {
     "source": "Contact card",
@@ -24251,6 +24387,10 @@
     "source": "Showing all {$INTERPOLATION} voices",
     "file": "src/app/boards/boards.html"
   },
+  "7913399155261734293": {
+    "source": "Sharing channels",
+    "file": "src/app/sharing-channel-analytics.html"
+  },
   "7915240468040963387": {
     "source": "Posts and organization pages",
     "file": "src/app/board-insights/board-insights.ts"
@@ -24410,6 +24550,10 @@
   "7956087076444913544": {
     "source": "Agent name *",
     "file": "src/app/talking-card-editor/talking-card-editor.html"
+  },
+  "7957140604283028866": {
+    "source": "Traffic source",
+    "file": "src/app/board-insights/board-insights.html"
   },
   "7959098677447874969": {
     "source": "Needs update",
@@ -25259,6 +25403,10 @@
     "source": "Ada Lovelace",
     "file": "src/app/create-account/create-account.html"
   },
+  "8203283805568270997": {
+    "source": "Scan to open this board on LivingWiki.",
+    "file": "src/app/boards/card-share-dialog.html"
+  },
   "8203367621031610680": {
     "source": "Your name",
     "file": "src/app/boards/boards.html"
@@ -25659,6 +25807,10 @@
     "source": "Edit Wiki",
     "file": "src/app/atlas-landing/atlas-landing.html"
   },
+  "8343068915780262715": {
+    "source": "Use {$INTERPOLATION} as default",
+    "file": "src/app/boards/card-share-dialog.html"
+  },
   "8343575229970132474": {
     "source": "Agency or brokerage",
     "file": "src/app/talkthrus/talkthrus.html"
@@ -26054,6 +26206,10 @@
   "8446875339104617088": {
     "source": "Planned",
     "file": "src/app/boards/boards.ts"
+  },
+  "8449544719267824173": {
+    "source": "Verified voice seconds",
+    "file": "src/app/sharing-channel-analytics.ts"
   },
   "8451256355435461058": {
     "source": "Map columns",
@@ -26550,6 +26706,10 @@
   "8606246313716849746": {
     "source": "Review the links, choose a count, and queue them into the current atlas.",
     "file": "src/app/web-scraper/web-scraper.ts"
+  },
+  "86080382116356543": {
+    "source": "Choose a traffic source",
+    "file": "src/app/board-insights/board-insights.html"
   },
   "8608187944454709876": {
     "source": "Description {$START_SMALL_TEXT}Optional{$CLOSE_SMALL_TEXT}",
@@ -27491,6 +27651,10 @@
     "source": "City pages use Picamo by default. Enable this to use the guide and persona configured below.",
     "file": "src/app/atlas-manage/atlas-manage.html"
   },
+  "8870711330013548872": {
+    "source": "Online",
+    "file": "src/app/sharing-channels.ts"
+  },
   "8876362523334517028": {
     "source": "City guide",
     "file": "src/app/platform-analytics/picamo-analytics.html"
@@ -28167,6 +28331,10 @@
     "source": "{$START_TAG_SPAN}restore{$CLOSE_TAG_SPAN} Restore",
     "file": "src/app/bulk-board-admin/bulk-board-admin.html"
   },
+  "9044439294813185151": {
+    "source": "Channel links & QR codes",
+    "file": "src/app/boards/boards.html"
+  },
   "904556737619443560": {
     "source": "Upload business docs",
     "file": "src/app/landing/landing.ts"
@@ -28355,6 +28523,10 @@
     "source": "Failed to add admin.",
     "file": "src/app/atlas-manage/atlas-manage.ts"
   },
+  "9096098854200795278": {
+    "source": "Marker",
+    "file": "src/app/sharing-channels.ts"
+  },
   "909742415343946906": {
     "source": "Replace logo",
     "file": "src/app/boards/boards.ts"
@@ -28459,6 +28631,10 @@
     "source": "Invitations {$START_TAG_SPAN}{$INTERPOLATION}{$CLOSE_TAG_SPAN}",
     "file": "src/app/notifications/notifications.html"
   },
+  "9133864238253802735": {
+    "source": "Unique browsers",
+    "file": "src/app/sharing-channel-analytics.html"
+  },
   "9134459907153690948": {
     "source": "Renews {$date} · {$cycle}",
     "file": "src/app/talkthru-billing/talkthru-billing-page.ts"
@@ -28525,7 +28701,7 @@
   },
   "9155608366859514313": {
     "source": "Source",
-    "file": "src/app/board-insights/board-insights.html"
+    "file": "src/app/boards/boards.html"
   },
   "9156945668434014925": {
     "source": " {$INTERPOLATION} of {$INTERPOLATION_1} processed · {$INTERPOLATION_2} updated · {$INTERPOLATION_3} skipped · {$INTERPOLATION_4} failed ",

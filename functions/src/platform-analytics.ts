@@ -1,3 +1,4 @@
+import { channelAttributionFrom, recordedChannel, type RecordedChannel, type ChannelAttribution } from './sharing-channel-model';
 import { platformTraffic } from './analytics-traffic';
 import { analyticsAudience, includesAudience } from './analytics-activity';
 import { createHash, randomUUID } from 'node:crypto';
@@ -231,6 +232,7 @@ export function hasPlatformVisitorMessage(turn: Data): boolean {
   );
 }
 export type PlatformUsage = {
+  sharingChannel?: RecordedChannel; channelAttribution?: ChannelAttribution;
   boardId: string;
   cardId: string;
   ownerKey: string;
@@ -336,6 +338,7 @@ export async function capturePlatformUsage(source: string, input: PlatformUsage)
     input.seconds <= 7 * 86400
       ? input.seconds
       : null;
+  const incomingAttribution={...channelAttributionFrom(input),boardId:input.boardId,cardId:input.cardId};
   const value: PlatformUsage = {
     ...input,
     seconds,
@@ -394,6 +397,7 @@ export async function capturePlatformUsage(source: string, input: PlatformUsage)
     for (const field of ['visitorKey', 'actorKey', 'atlasId', 'status', 'verifiedAt'] as const) {
       if (!value[field] && previous?.value?.[field]) value[field] = previous.value[field];
     }
+    Object.assign(value,channelAttributionFrom(...[previous?.value,aliasValue,incomingAttribution].filter(candidate=>candidate?.boardId===value.boardId && candidate?.cardId===value.cardId)));
     const fingerprint = hash(JSON.stringify(value));
     if (previous?.fingerprint !== fingerprint) {
       if (previous?.value) applyContribution(tx, id, previous.value, previous.days, -1);
@@ -453,6 +457,7 @@ export async function ingestPlatformConversation(
   const context = await usageContext(boardId, cardId, data);
   await capturePlatformUsage(`${source}:${id}`, {
     ...context,
+    sharingChannel:recordedChannel(data.sharingChannel),channelAttribution:data.channelAttribution || 'unknown',
     boardId,
     cardId,
     startedAt,
@@ -486,6 +491,7 @@ export async function recordPlatformVerifiedVoice(
   const context = await usageContext(boardId, cardId, job);
   await capturePlatformUsage(`card:${id}`, {
     ...context,
+    sharingChannel:recordedChannel(job.sharingChannel),channelAttribution:job.channelAttribution || 'unknown',
     boardId,
     cardId,
     startedAt,
@@ -536,7 +542,7 @@ export async function enrichPlatformVoiceIdentity(id: string, job: Data) {
   return db.runTransaction(async tx => {
     const ref = usage.doc(usageId), snapshot = await tx.get(ref), value = snapshot.data()?.value;
     if (!value || value.boardId !== job.board_id || value.cardId !== job.card_id || value.providerId !== job.conversation_id) return false;
-    const next = {...value,verifiedAt:value.verifiedAt||iso(snapshot.data()?.updatedAt), ...(job.visitor_hash ? {visitorKey:job.visitor_hash} : {}),
+    const next = {...value,...channelAttributionFrom(value,job),verifiedAt:value.verifiedAt||iso(snapshot.data()?.updatedAt), ...(job.visitor_hash ? {visitorKey:job.visitor_hash} : {}),
       ...(job.actor_hash ? {actorKey:job.actor_hash} : {}), ...(job.atlas_id ? {atlasId:job.atlas_id} : {})};
     const fingerprint = hash(JSON.stringify(next));
     if (snapshot.data()?.fingerprint !== fingerprint) tx.update(ref,{value:next,fingerprint,updatedAt:Timestamp.now()});

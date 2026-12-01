@@ -1,10 +1,10 @@
 <div class="card-share-overlay" (click)="closed.emit()">
   <section class="card-share-dialog" role="dialog" aria-modal="true" aria-labelledby="card-share-title" (click)="$event.stopPropagation()">
-    <button #closeButton type="button" class="card-share-dialog__close" aria-label="Close share card" (click)="closed.emit()" i18n-aria-label>
-      <span class="material-symbols-outlined">close</span>
+    <button #closeButton type="button" class="card-share-dialog__close" aria-label="Close sharing dialog" (click)="closed.emit()" i18n-aria-label>
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
     </button>
-    @if (path()) {
-      <span class="card-share-dialog__eyebrow" i18n>Share this card</span>
+    @if (path() || (!target().cardId && board())) {
+      <span class="card-share-dialog__eyebrow">@if(target().cardId){<span i18n>Share this card</span>}@else{<span i18n>Share this board</span>}</span>
       <h2 id="card-share-title">{{ title() }}</h2>
       @if (allowed()) {
         @if (opensTalkingCard()) {
@@ -12,20 +12,36 @@
         } @else if (opensLive()) {
           <p i18n="@@scanLiveCard">Scan to open this card in Live view and hear its narration.</p>
         } @else {
-          <p i18n>Scan to open this card on LivingWiki.</p>
+          @if(target().cardId){<p i18n>Scan to open this card on LivingWiki.</p>}@else{<p i18n>Scan to open this board on LivingWiki.</p>}
         }
+        @if(!target().cardId){<label class="card-share-dialog__link"><span i18n>Opens in</span><select [value]="view()" (change)="view.set($any($event.target).value)"><option value="board" i18n>Board view</option><option value="stack" i18n>Live view</option></select></label>}
+        <app-sharing-channel-picker [value]="channel()" (selected)="selectChannel($event)" />
+        <p i18n>Sharing channel: {{channelLabel(channel())}}</p>
         <img class="card-share-dialog__qr" [src]="qrImage()" [alt]="'QR code for ' + title()" />
         <label class="card-share-dialog__link">
-          <span i18n>Card link</span>
-          <input type="text" [value]="url()" readonly (focus)="$any($event.target).select()" />
+          @if(target().cardId){<span i18n>Card link</span>}@else{<span i18n>Board link</span>}
+          <input type="text" dir="ltr" [value]="url()" readonly (focus)="$any($event.target).select()" />
         </label>
         <div class="card-share-dialog__actions">
-          <button type="button" (click)="copyUrl()" i18n>Copy link</button>
-          <button type="button" (click)="download('png')" i18n>Download PNG</button>
-          <button type="button" (click)="download('svg')" i18n>Download SVG</button>
+          <button type="button" [disabled]="settingsLoading()" (click)="copyUrl()" i18n>Copy link</button>
+          <button type="button" [disabled]="busy() || settingsLoading()" (click)="download('png')" i18n>Download PNG</button>
+          <button type="button" [disabled]="busy() || settingsLoading()" (click)="download('svg')" i18n>Download SVG</button>
         </div>
+        @if(settingsLoading()){<p role="status" i18n>Loading…</p>}
+        @if(busy()){<p role="status" i18n>Preparing QR download…</p>}
+        @if(canManage() && target().cardId){
+          <details class="card-share-dialog__notice"><summary i18n>Default for existing card links</summary>
+            <p i18n>Direct visits through an untagged card link use this default. Earlier activity stays Unknown. Browsing here from another channel keeps that channel.</p>
+            <p i18n>Current default: {{defaultChannel()?channelLabel(defaultChannel()!):channelLabel('unknown')}}</p>
+            <div class="card-share-dialog__actions"><button type="button" [disabled]="saving()" (click)="saveDefault()" i18n>Use {{channelLabel(channel())}} as default</button>
+              @if(defaultChannel()){<button type="button" [disabled]="saving()" (click)="saveDefault(true)" i18n>Clear default</button>}
+            </div>
+          </details>
+        }
+        @if(canManage()){<a [routerLink]="analyticsPath()" i18n>View analytics</a>}
+        @if(settingsError()){<p role="status">{{settingsError()}}</p><button type="button" (click)="loadSettings()" i18n>Retry settings</button>}
       } @else {
-        <p class="card-share-dialog__notice" i18n>This card is not available to everyone. Make the board Public or Unlisted and turn off “Only you can see this” before sharing a QR code.</p>
+        @if(target().cardId){<p class="card-share-dialog__notice" i18n>This card is not available to everyone. Make the board Public or Unlisted and turn off “Only you can see this” before sharing a QR code.</p>}@else{<p class="card-share-dialog__notice" i18n>Choose Public or Unlisted first.</p>}
       }
     } @else {
       <h2 id="card-share-title" i18n>Card unavailable</h2>

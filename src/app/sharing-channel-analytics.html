@@ -1,0 +1,16 @@
+<section class="channels" aria-label="Sharing channels" i18n-aria-label>
+    <header><div><h2 i18n>Sharing channels</h2><p i18n>Compare the links used on printed items and online.</p></div><button type="button" (click)="download()" i18n>Export CSV</button></header>
+    @if(startedAt()){<p i18n>Channel tracking started {{startedAt()!.slice(0,10)}}. Earlier activity remains Unknown.</p>}
+    @else{<p i18n>Channel details appear with new visits. Earlier activity remains Unknown.</p>}
+    @if(selected()!=='all' && interactive()){<button type="button" class="clear" [disabled]="!interactive()" (click)="changed.emit('all')" i18n>Showing {{label(selected())}} · Show all channels</button>}
+    @if(selected()!=='all' && !interactive()){<p i18n>Sharing channel: {{label(selected())}}</p>}
+    <p class="scroll-hint" i18n>Swipe to see all metrics.</p>
+    <div class="scroll" role="region" tabindex="0" aria-label="Channel activity table" i18n-aria-label><table><thead><tr>
+      <th scope="col" i18n>Channel</th>@if(board()){<th scope="col" i18n>Board visits</th>}<th scope="col" i18n>Card opens</th><th scope="col" i18n>Unique browsers</th><th scope="col" i18n>Conversations</th><th scope="col" i18n>Verified voice minutes</th>
+    </tr></thead><tbody>@for(row of rows();track row.channel){<tr [class.active]="selected()===row.channel">
+      <th scope="row"><button type="button" [disabled]="!interactive()" [attr.aria-pressed]="selected()===row.channel" (click)="changed.emit(selected()===row.channel?'all':row.channel)">{{label(row.channel)}}</button></th>
+      @if(board()){<td>{{row.views|number}}</td>}<td>{{row.opens|number}}</td><td>@if((row.views || row.opens || row.conversations) && !row.visitors){<span i18n>Not recorded</span>}@else{ {{row.visitors|number}} }</td><td>{{row.conversations|number}}</td>
+      <td>@if(row.unknownDurations && !row.seconds){<span i18n>Not recorded</span>}@else { {{row.seconds/60|number:'1.0-2'}} }@if(row.unknownDurations){<small i18n>{{row.unknownDurations}} durations unavailable</small>}</td>
+    </tr>}</tbody><tfoot><tr><th scope="row"><button type="button" [disabled]="!interactive()" (click)="changed.emit('all')">@if(interactive() || selected()==='all'){<span i18n>All channels</span>}@else{<span i18n>Total</span> · {{label(selected())}}}</button></th>@if(board()){<td>{{totals().views|number}}</td>}<td>{{totals().opens|number}}</td><td>@if((totals().views || totals().opens || totals().conversations) && !totalVisitors()){<span i18n>Not recorded</span>}@else{ {{totalVisitors()|number}} }</td><td>{{totals().conversations|number}}</td><td>{{totals().seconds/60|number:'1.0-2'}}</td></tr></tfoot></table></div>
+    <p i18n>Unique browsers can appear in several channels and are counted once in the total. Visits measure content opening, not raw QR scans. Voice time may update after verification.</p>
+  </section>

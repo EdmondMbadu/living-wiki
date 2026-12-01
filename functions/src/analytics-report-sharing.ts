@@ -34,6 +34,7 @@ export function sharedAnalyticsSnapshot(report: Data, board: Data) {
     board:{title:report.board.title, customSlug:report.board.customSlug,
       publicUrl: ['public','unlisted'].includes(report.board.visibility) ? `${publicOrigin}/boards/${encodeURIComponent(slug)}` : null},
     range:{from:report.range.from,to:report.range.to}, audience:report.audience,
+    channel:report.channel || 'all',channels:(report.channels || []).filter((row:Data)=>!report.channel || report.channel==='all' || row.channel===report.channel),channelTotalVisitors:report.channel && report.channel!=='all' ? report.totals.uniqueVisitors : report.channelTotalVisitors || report.totals.uniqueVisitors || 0,channelTrackingStartedAt:report.channelTrackingStartedAt || null,
     trafficAudience:report.audience,generatedAt:new Date().toISOString(), verifiedAt:report.activity.verifiedAt,
     trackingStartedAt:report.trackingStartedAt,
     totals:{views:report.totals.views,uniqueVisitors:report.totals.uniqueVisitors,knownParticipants:report.activity.knownParticipants,
@@ -62,17 +63,17 @@ export const manageAnalyticsReportShares = onCall({region:'us-central1',cors:tru
     return {revoked:true};
   }
   if (action === 'list') {
-    const rows=await reports.where('board_id','==',boardId).select('created_at','expires_at','revoked_at','snapshot.audience','snapshot.range').get();
+    const rows=await reports.where('board_id','==',boardId).select('created_at','expires_at','revoked_at','snapshot.audience','snapshot.range','snapshot.channel').get();
     return {links:rows.docs.map(doc=>({id:doc.id,createdAt:doc.data().created_at.toDate().toISOString(),
       expiresAt:doc.data().expires_at.toDate().toISOString(),revoked:!!doc.data().revoked_at,
-      audience:doc.data().snapshot.audience,range:doc.data().snapshot.range}))
+      audience:doc.data().snapshot.audience,channel:doc.data().snapshot.channel || 'all',range:doc.data().snapshot.range}))
       .sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,50)};
   }
   if (action !== 'create') throw new HttpsError('invalid-argument','Choose a valid sharing action.');
   const lifetime=Number(request.data?.expiresDays ?? 30);
   if (![7,30,90].includes(lifetime)) throw new HttpsError('invalid-argument','Choose a valid expiry.');
   const report=await buildBoardInsights({auth:{uid:request.auth!.uid},data:{boardId,days:request.data?.days,
-    audience:request.data?.audience ?? 'visitors',from:request.data?.from,to:request.data?.to}});
+    audience:request.data?.audience ?? 'visitors',channel:request.data?.channel,from:request.data?.from,to:request.data?.to}});
   const snapshot=sharedAnalyticsSnapshot(report,board);
   if (Buffer.byteLength(JSON.stringify(snapshot))>700000) throw new HttpsError('resource-exhausted','Choose a shorter report period.');
   const token=randomBytes(32).toString('base64url'), now=Timestamp.now();

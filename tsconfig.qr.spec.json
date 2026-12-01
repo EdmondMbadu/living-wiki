@@ -5,7 +5,11 @@
     "src/app/share-links.spec.ts",
     "src/app/boards/card-share.spec.ts",
     "src/app/boards/board-promo-image.spec.ts",
-    "src/app/teams/teams.spec.ts"
+    "src/app/teams/teams.spec.ts",
+    "src/app/sharing-channels.spec.ts",
+    "src/app/boards/card-live-route.spec.ts"
   ],
-  "include": ["src/**/*.d.ts"]
+  "include": [
+    "src/**/*.d.ts"
+  ]
 }

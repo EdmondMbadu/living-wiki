@@ -1,3 +1,5 @@
+import type { ChannelFilter } from '../../../functions/src/sharing-channel-model';
+import { sharingChannelLabel } from '../sharing-channels';
 import { DatePipe } from '@angular/common';
 import { Component, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { AnalyticsSharingService, type AnalyticsReportLink } from '../analytics-sharing.service';
@@ -8,6 +10,7 @@ export class AnalyticsReportSharingComponent {
   readonly copyLabel=$localize`Copy report link`;readonly copiedLabel=$localize`Copied to clipboard`;
   audienceLabel(value:AnalyticsAudience=this.audience()){return analyticsAudiences.find(item=>item.value===value)?.label||'';}
   readonly boardId=input.required<string>(); readonly days=input.required<number>(); readonly audience=input.required<AnalyticsAudience>();
+  readonly channel=input<ChannelFilter>('all');readonly channelLabel=sharingChannelLabel;
   readonly from=input('');readonly to=input('');
   private readonly api=inject(AnalyticsSharingService);
   readonly dialog=viewChild<ElementRef<HTMLDialogElement>>('dialog');
@@ -17,7 +20,7 @@ export class AnalyticsReportSharingComponent {
   close(){if(!this.busy())this.dialog()?.nativeElement.close();}
   private async load(){this.loading.set(true);try{this.links.set((await this.api.list(this.boardId())).links);}catch(e){this.error.set(this.message(e));}finally{this.loading.set(false);}}
   async create(){if(this.busy())return;this.busy.set(true);this.error.set('');try{
-    const result=await this.api.create(this.boardId(),this.days(),this.audience(),this.expiresDays(),this.from(),this.to());
+    const result=await this.api.create(this.boardId(),this.days(),this.audience(),this.expiresDays(),this.from(),this.to(),this.channel());
     this.url.set(result.url);this.previewPath.set(result.path);this.copied.set(false);await this.load();
   }catch(e){this.error.set(this.message(e));}finally{this.busy.set(false);}}
   async revoke(id:string){if(this.busy())return;this.busy.set(true);this.error.set('');try{

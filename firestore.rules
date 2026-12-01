@@ -2496,6 +2496,8 @@ service cloud.firestore {
     match /board_tracking/{document=**} { allow read, write: if false; }
     match /analytics_report_shares/{document=**} { allow read, write: if false; }
     match /analytics_report_share_limits/{document=**} { allow read, write: if false; }
+    match /board_channel_settings/{document=**} { allow read, write: if false; }
+    match /board_channel_visits/{document=**} { allow read, write: if false; }
     match /card_analytics_conversations/{document=**} { allow read, write: if false; }
     match /card_analytics_questions/{document=**} { allow read, write: if false; }
     match /card_analytics_voice_sessions/{document=**} { allow read, write: if false; }

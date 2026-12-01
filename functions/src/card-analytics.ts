@@ -1,3 +1,7 @@
+import { channelFilter, channelTraffic, recordedChannel } from './sharing-channel-model';
+import { resolveSharingChannel } from './sharing-channels';
+import { activityForChannel, sharingChannelRows } from './sharing-channel-report';
+import { trafficVisitorCounts } from './analytics-traffic';
 import { trafficVisitors, trafficStartedAt } from './analytics-traffic';
 import { analyticsAudience, analyticsRange, includesAudience, readAnalyticsActivity } from './analytics-activity';
 import { recoverPicamoVoice } from './picamo-analytics';
@@ -54,11 +58,12 @@ async function authorized(request: Actor) {
   const atlasId = card.conversation?.provider === 'atlas' ? card.conversation.atlasId : '';
   const atlas = atlasId ? (await db.collection('atlases').doc(atlasId).get()).data() : null;
   const avatarAdmin = !!atlas && (atlas.user_id === uid || atlas.admin_user_ids?.includes(uid));
+  const teamAccess=!!board.team_id && await isActiveTeamMember(String(board.team_id),uid);
   const boardAccess = board.owner_user_id === uid || isLinkReadableVisibility(board.visibility);
-  if (profile?.role !== 'admin' && board.owner_user_id !== uid && !(avatarAdmin && boardAccess)) {
+  if (profile?.role !== 'admin' && board.owner_user_id !== uid && !teamAccess && !(avatarAdmin && boardAccess)) {
     throw new HttpsError('permission-denied', 'Only authorized card administrators can view analytics.');
   }
-  return { boardId, cardId, board, card, atlasId, canViewBoardAnalytics: board.owner_user_id === uid || profile?.role === 'admin', canReadTranscripts: !!avatarAdmin && boardAccess };
+  return { boardId, cardId, board, card, atlasId, canViewBoardAnalytics: teamAccess || board.owner_user_id === uid || profile?.role === 'admin', canReadTranscripts: !!avatarAdmin && boardAccess };
 }
 export async function allAnalyticsDocs(query: Query<DocumentData>) {
   const result: Array<{ id: string; data: () => Data }> = [];
@@ -114,10 +119,11 @@ export async function beginCardText(request: Actor, atlas: Data, eventHistory = 
   const now = Timestamp.now();
   const question = String(request.data.visitorQuestion || request.data.question || '').trim();
   if (!question || question.length > 30000) throw new HttpsError('invalid-argument', 'The visitor question is invalid.');
+  const attribution = await resolveSharingChannel(boardId, board, request.data, String(request.data.analyticsVisitorId || ''), !!actor.internal);
   const state = await db.runTransaction(async tx => {
     const coverageRef = trackingRef(boardId);
     const [existing, oldTurn, coverage] = await Promise.all([tx.get(ref), tx.get(turn), tx.get(coverageRef)]);
-    if (!coverage.exists) tx.create(coverageRef, { started_at: now });
+    if (!coverage.data()?.started_at) tx.set(coverageRef, { started_at: now },{merge:true});
     if (oldTurn.exists) throw new HttpsError('already-exists', 'This question has already been submitted.');
     const previous = existing.data();
     if (previous && now.toMillis() - previous.last_activity_at.toMillis() > 30 * 60000) throw new HttpsError('failed-precondition', 'This conversation expired. Close it and start a new conversation.');
@@ -125,7 +131,7 @@ export async function beginCardText(request: Actor, atlas: Data, eventHistory = 
     tx.set(ref, {
       ...actor, board_id: boardId, card_id: cardId, card_title:card.title||'', atlas_id: atlas.id, mode: 'text',
       ...(eventHistory ? { event_history: true } : {}),
-      ...(previous ? {} : { started_at: now, day: now.toDate().toISOString().slice(0,10), first_question: question.slice(0,1000), duration_kind: 'estimated' }),
+      ...(previous ? {} : { ...attribution, started_at: now, day: now.toDate().toISOString().slice(0,10), first_question: question.slice(0,1000), duration_kind: 'estimated' }),
       last_activity_at: now, status: 'active', questions: FieldValue.increment(1),
       duration_seconds: FieldValue.increment(elapsed), expires_at: expires(),
     }, { merge: true });
@@ -210,8 +216,9 @@ export async function issueCardVoice(request: Actor, atlas: Data, agentId: strin
   if (card.conversation?.atlasId !== atlas.id) throw new HttpsError('permission-denied', 'This avatar does not belong to this card.');
   const actor = await actorBinding(request, board, atlas, true);
   if (!actor) return null;
+  const attribution = await resolveSharingChannel(String(request.data.boardId), board, request.data, String(request.data.analyticsVisitorId || ''), !!actor.internal);
   const nonce = trusted?.sessionId || `card_${randomUUID()}`;
-  await jobs.doc(nonce).create({ ...actor, board_id: String(request.data.boardId), card_id: String(request.data.cardId), card_title:card.title||'', atlas_id: atlas.id, agent_id: agentId,
+  await jobs.doc(nonce).create({ ...actor, ...attribution, board_id: String(request.data.boardId), card_id: String(request.data.cardId), card_title:card.title||'', atlas_id: atlas.id, agent_id: agentId,
     ...(eventHistory ? { event_history: true } : {}),
     day: new Date().toISOString().slice(0,10), issued_at: Timestamp.now(), next_sync_at: Timestamp.fromMillis(Date.now() + 30000), status: 'waiting', expires_at: expires(), attempts: 0 });
   return nonce;
@@ -240,7 +247,7 @@ async function syncVoice(id: string, apiKey: string, verifiedDetails?: Data) {
       created_at: Timestamp.fromMillis(started*1000 + Math.max(0, Number(m.time_in_call_secs)||0)*1000), expires_at: expires(),
     }));
     await writer.close();
-    await conversation.set({ board_id: job.board_id, card_id: job.card_id, atlas_id: job.atlas_id,
+    await conversation.set({ sharingChannel:recordedChannel(job.sharingChannel),channelAttribution:job.channelAttribution || 'unknown', board_id: job.board_id, card_id: job.card_id, atlas_id: job.atlas_id,
       owner_id:job.owner_id||'', team_id:job.team_id||'', owner_key:job.owner_key||'', board_title:job.board_title||'', card_title:job.card_title||'', provider_conversation_id:job.conversation_id,
       actor_hash: job.actor_hash, visitor_hash: job.visitor_hash, mode:'voice', started_at:start, day:start.toDate().toISOString().slice(0,10),
       ...(job.participant ? { participant: job.participant } : {}),
@@ -320,7 +327,7 @@ export const recoverCardVoiceAnalytics = onSchedule({ schedule:'every 1 minutes'
   if (new Date().getUTCMinutes()%5===0) await recoverPicamoVoice(key.value());
 });
 function serializedConversation(id: string, data: Data) {
-  return { id, mode:data.mode, startedAt:data.started_at.toDate().toISOString(), visitor:`Visitor ${data.visitor_hash.slice(0,8)}`,
+  return { id, sharingChannel:recordedChannel(data.sharingChannel),channelAttribution:data.channelAttribution || 'unknown', mode:data.mode, startedAt:data.started_at.toDate().toISOString(), visitor:`Visitor ${data.visitor_hash.slice(0,8)}`,
     visitorKey:data.visitor_hash, durationSeconds:typeof data.duration_seconds === 'number' ? data.duration_seconds : null,
     durationKind:data.duration_kind, status:data.mode === 'text' && Date.now()-data.last_activity_at.toMillis()>30*60000 ? 'completed' : data.status,
     questions:data.questions||0, knowledgeGaps:data.knowledge_gaps||0, failedAnswers:data.failed_answers||0, firstQuestion:data.first_question||'' };
@@ -330,11 +337,14 @@ export const getCardAnalytics = onCall({ region:'us-central1', cors:true, timeou
   const range = analyticsRange(request.data);
   const {days, from} = range;
   const audience = analyticsAudience(request.data.audience);
-  const [visitors, rows, tracking, traffic, questionDocs] = await Promise.all([
-    uniqueAnalyticsVisitors(target.boardId,from,target.cardId,audience,range.to), readAnalyticsActivity(target.boardId,range,audience,target.cardId,target.canReadTranscripts ? target.atlasId : undefined), trackingRef(target.boardId).get(),
+  const channel = channelFilter(request.data.channel);
+  const [identities, allRows, tracking, traffic, questionDocs] = await Promise.all([
+    trafficVisitorCounts(target.boardId,from,range.to,audience,target.cardId,channel), readAnalyticsActivity(target.boardId,range,audience,target.cardId,target.canReadTranscripts ? target.atlasId : undefined), trackingRef(target.boardId).get(),
     allAnalyticsDocs(db.collection('board_analytics_daily_shards').where('board_id','==',target.boardId).where('day','>=',from).orderBy('day')),
     target.canReadTranscripts && audience !== 'internal' ? allAnalyticsDocs(questionsCollection.where('board_id','==',target.boardId).where('card_id','==',target.cardId).where('day','>=',from).orderBy('day')) : Promise.resolve([]),
   ]);
+  const rows = activityForChannel(allRows,channel,range);
+  const visitors = identities.visitors;
   const conversations = rows.conversations.filter(row=>row.startedAt.slice(0,10)>=from).map(row=>({
     ...row, visitor: row.visitorKey ? `Visitor ${row.visitorKey.slice(0,8)}` : row.participantKey ? `Participant ${row.participantKey.slice(0,8)}` : 'Not attributed',
     canReadTranscript: !!row.transcriptId && target.canReadTranscripts && row.atlasId === target.atlasId,
@@ -342,10 +352,12 @@ export const getCardAnalytics = onCall({ region:'us-central1', cors:true, timeou
   const questionCounts = new Map<string, { question:string; count:number }>();
   for (const doc of questionDocs) { const q=doc.data(); if(q.card_id!==target.cardId || q.atlas_id!==target.atlasId)continue; const previous=questionCounts.get(q.question_key); questionCounts.set(q.question_key,{question:q.question,count:(previous?.count||0)+(Number(q.count)||0)}); }
   const chatting = rows.audienceVisitors;
-  const scopedTraffic = traffic.filter(doc=>includesAudience(audience,doc.data().internal===true) && doc.data().day<=range.to);
+  const audienceTraffic = traffic.filter(doc=>includesAudience(audience,doc.data().internal===true) && doc.data().day<=range.to);
+  const scopedTraffic = audienceTraffic.map(doc=>({data:()=>channelTraffic(doc.data(),channel)}));
+  const channels = sharingChannelRows(audienceTraffic.map(doc=>doc.data()),allRows,identities.channels,range,target.cardId);
   const cardVisitors = new Set([...visitors,...chatting]);
-  return { audience, activity: {totals:rows.totals,daily:rows.daily,knownParticipants:rows.knownParticipants.size,unverifiedVoice:rows.unverifiedVoice,verifiedAt:rows.verifiedAt}, board:{id:target.boardId,title:target.board.title||'Untitled board',customSlug:target.board.custom_slug||''}, card:{id:target.cardId,title:target.card.title||'Untitled card', talking:!!target.atlasId},
-    popularQuestions:[...questionCounts.values()].sort((a,b)=>b.count-a.count || a.question.localeCompare(b.question)).slice(0,10),
+  return { audience, channel, channels, channelTotalVisitors:new Set([...identities.channels.values()].flatMap(ids=>[...ids]).concat([...allRows.audienceVisitors])).size, channelTrackingStartedAt:tracking.data()?.channel_started_at?.toDate().toISOString() || null, activity: {totals:rows.totals,daily:rows.daily,knownParticipants:rows.knownParticipants.size,unverifiedVoice:rows.unverifiedVoice,verifiedAt:rows.verifiedAt}, board:{id:target.boardId,title:target.board.title||'Untitled board',customSlug:target.board.custom_slug||''}, card:{id:target.cardId,title:target.card.title||'Untitled card', talking:!!target.atlasId},
+    popularQuestions:channel !== 'all' ? [] : [...questionCounts.values()].sort((a,b)=>b.count-a.count || a.question.localeCompare(b.question)).slice(0,10),
     range:{days,from,to:range.to}, trackingStartedAt:trafficStartedAt(tracking.data(),audience),internalTrackingStartedAt:tracking.data()?.internal_started_at?.toDate().toISOString()||null,
     opens:scopedTraffic.reduce((sum,d)=>{const c=d.data().cards?.[target.cardId];return sum+(Number(c?.card_opens)||0)+(Number(c?.talking_card_opens)||0);},0),
     outboundClicks:scopedTraffic.reduce((sum,d)=>sum+(Number(d.data().cards?.[target.cardId]?.outbound_clicks)||0),0),

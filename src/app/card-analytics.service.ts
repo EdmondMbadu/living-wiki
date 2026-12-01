@@ -1,3 +1,4 @@
+import type { ChannelFilter, ChannelRow, RecordedChannel, ChannelAttribution } from '../../functions/src/sharing-channel-model';
 import { BoardAnalyticsService } from './board-analytics.service';
 import type { AnalyticsAudience, AnalyticsActivity } from './analytics-activity';
 import { isPlatformBrowser } from '@angular/common';
@@ -6,6 +7,7 @@ import { httpsCallable } from 'firebase/functions';
 import { getFirebaseFunctions } from './firebase.client';
 
 export type AnalyticsConversation = {
+  sharingChannel?:RecordedChannel; channelAttribution?:ChannelAttribution;
   internal?: boolean;
   canReadTranscript?: boolean;
   id: string; mode: 'text' | 'voice'; startedAt: string; visitor: string;
@@ -14,6 +16,7 @@ export type AnalyticsConversation = {
   status: string; questions: number; knowledgeGaps: number; failedAnswers: number; firstQuestion: string;
 };
 export type CardAnalyticsReport = {
+  channel?:ChannelFilter; channels?:ChannelRow[]; channelTotalVisitors?:number;channelTrackingStartedAt?:string|null;
   audience?: AnalyticsAudience; activity?: AnalyticsActivity;
   board: { id: string; title: string; customSlug?: string }; card: { id: string; title: string; talking: boolean };
   range: { days: number; from: string; to: string }; trackingStartedAt: string | null; internalTrackingStartedAt?: string | null;
@@ -32,9 +35,9 @@ export class CardAnalyticsService {
     if (!this.functions) throw new Error('Analytics are available in your browser.');
     return (await httpsCallable<object, T>(this.functions, name)(data)).data;
   }
-  async report(boardId: string, cardId: string, days: number, audience:AnalyticsAudience='all'): Promise<CardAnalyticsReport> {
+  async report(boardId: string, cardId: string, days: number, audience:AnalyticsAudience='all',channel:ChannelFilter='all'): Promise<CardAnalyticsReport> {
     await this.traffic.flush();
-    return this.call('getCardAnalytics', { boardId, cardId, days, audience });
+    return this.call('getCardAnalytics', { boardId, cardId, days, audience, channel });
   }
   conversation(boardId: string, cardId: string, conversationId: string, cursor?: string | null): Promise<ConversationPage> {
     return this.call('getCardConversation', { boardId, cardId, conversationId, cursor });

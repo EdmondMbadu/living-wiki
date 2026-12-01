@@ -33,6 +33,7 @@
     "test:visit-email-sandbox": "npm run build && node scripts/test-visit-email-sandbox.cjs",
     "test:board-share-email": "npm run build && node scripts/test-board-share-email.cjs",
     "test:custom-public-routes": "npm run build && node scripts/test-custom-public-routes.cjs",
+    "test:sharing-channels": "npm run build && node --test scripts/test-sharing-channels.cjs",
     "test:board-analytics": "npm run build && node scripts/test-board-analytics.cjs",
     "test:board-likes": "npm run build && node scripts/test-board-likes.cjs",
     "test:city-place-search": "npm run build && node scripts/test-city-place-search.cjs",

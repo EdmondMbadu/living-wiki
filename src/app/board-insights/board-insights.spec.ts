@@ -74,7 +74,7 @@ describe('BoardInsightsComponent', () => {
     await fixture.componentInstance['load']();
     fixture.detectChanges();
 
-    expect(analytics.getInsights).toHaveBeenCalledWith('board-1', 30, 'all');
+    expect(analytics.getInsights).toHaveBeenCalledWith('board-1', 30, 'all', 'all');
     expect(fixture.nativeElement.textContent).toContain('Cape May Gems');
     expect(fixture.nativeElement.textContent).toContain('120');
     expect(fixture.nativeElement.textContent).toContain('Facebook');
@@ -85,13 +85,13 @@ describe('BoardInsightsComponent', () => {
     expect(fixture.nativeElement.querySelector('.insights-bar').getAttribute('aria-label')).toContain('120 views');
     expect(fixture.nativeElement.querySelector('.insights-bar__tooltip').textContent).toContain('120 views');
     expect(fixture.nativeElement.querySelector('textarea[aria-label="Tracked board URL"]').value)
-      .toContain('/boards/cape-may-gems?utm_source=facebook&utm_medium=social');
-    expect(fixture.nativeElement.textContent).toContain('Choose where you will share it');
+      .toContain('/boards/cape-may-gems?lw_channel=online&utm_source=facebook&utm_medium=social');
+    expect(fixture.nativeElement.textContent).toContain('Choose a traffic source');
     expect(fixture.nativeElement.textContent).toContain('Campaign results');
   });
 
   it('uses the saved slug in the visible board URL and reloads the selected activity scope',async()=>{
-    const f=TestBed.createComponent(BoardInsightsComponent);await f.componentInstance['load']();f.detectChanges();expect(f.componentInstance.publicUrl()).toContain('/boards/cape-may-gems');expect(f.nativeElement.querySelector('.canonical-board-url')?.textContent||f.nativeElement.textContent).toContain('/boards/cape-may-gems');f.componentInstance.selectAudience('internal');await f.whenStable();expect(analytics.getInsights.calls.mostRecent().args).toEqual(['board-1',30,'internal']);f.destroy();
+    const f=TestBed.createComponent(BoardInsightsComponent);await f.componentInstance['load']();f.detectChanges();expect(f.componentInstance.publicUrl()).toContain('/boards/cape-may-gems');expect(f.nativeElement.querySelector('.canonical-board-url')?.textContent||f.nativeElement.textContent).toContain('/boards/cape-may-gems');f.componentInstance.selectAudience('internal');await f.whenStable();expect(analytics.getInsights.calls.mostRecent().args).toEqual(['board-1',30,'internal','all']);f.destroy();
   });
   it('updates the attribution medium when the share source changes', async () => {
     const fixture = TestBed.createComponent(BoardInsightsComponent);

@@ -1,3 +1,4 @@
+import type { SharingContext } from '../../../functions/src/sharing-channel-model';
 import { formatVoiceSeconds, VoiceCreditsService } from '../voice-credits.service';
 import { normalizeSponsorship, type Sponsorship } from '../../../functions/src/talking-card-sponsorship';
 import { GuestTermsService } from '../guest-terms/guest-terms.service';
@@ -174,6 +175,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   private readonly trafficAnalytics = inject(BoardAnalyticsService);
   private readonly cardAnalytics = inject(CardAnalyticsService);
   private analyticsSessionId = '';
+  private sharingContext:SharingContext = {};
   private lastTextActivityAt = 0;
   private voiceAnalyticsSessionId = '';
   private voiceAnalyticsSyncRun=0;
@@ -342,6 +344,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   });
 
   async ngOnInit(): Promise<void> {
+    this.sharingContext=this.trafficAnalytics.sharingContext(this.boardId());
     const opening = this.openingMessage().trim();
     if (this.eventGuide() && typeof window !== 'undefined') {
       try { this.eventVoiceConsent.set(sessionStorage.getItem(this.eventVoiceConsentKey()) === 'yes'); } catch { /* Browser storage is optional. */ }
@@ -400,7 +403,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
         const analyticsSessionId = this.analyticsSessionId;
         const result = await this.events.ask(this.eventTarget(), question, language, {
           analyticsSessionId, analyticsRequestId: crypto.randomUUID(),
-          analyticsVisitorId: this.trafficAnalytics.visitorId(), anonymousVisitorId: this.anonymousVisitorId(),
+          ...this.sharingContext,analyticsVisitorId: this.trafficAnalytics.visitorId(), anonymousVisitorId: this.anonymousVisitorId(),
         });
         if (result.historySaved && !this.recapTextSessions().includes(analyticsSessionId)) {
           this.recapTextSessions.update(sessions => [...sessions.slice(-7), analyticsSessionId]);
@@ -413,9 +416,9 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       }
       const contextualQuestion = talkingCardScopedQuestion(question, this.boardContext(), this.activeLanguage());
       const response = this.atlasService.canAdminAtlas(atlas)
-        ? await this.chatService.askScoped(contextualQuestion, atlas.id, this.threadId, {boardId:this.boardId(),cardId:this.cardId(),analyticsSessionId:this.analyticsSessionId,analyticsRequestId:crypto.randomUUID()})
+        ? await this.chatService.askScoped(contextualQuestion, atlas.id, this.threadId, {...this.sharingContext,analyticsVisitorId:this.trafficAnalytics.visitorId(),boardId:this.boardId(),cardId:this.cardId(),analyticsSessionId:this.analyticsSessionId,analyticsRequestId:crypto.randomUUID()})
         : await this.chatService.askPublic(contextualQuestion, atlas.id, {
-            analyticsVisitorId: this.trafficAnalytics.visitorId(),
+            ...this.sharingContext,analyticsVisitorId: this.trafficAnalytics.visitorId(),
             analyticsSessionId: this.analyticsSessionId,
             analyticsRequestId: crypto.randomUUID(),
             visitorQuestion: question,
@@ -512,7 +515,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       const languagePreference = contentLanguageVoicePreference(language);
       const [session, client] = await Promise.all([
         this.chatService.createElevenLabsVoiceSession({
-          analyticsVisitorId: this.trafficAnalytics.visitorId(),
+          ...this.sharingContext,analyticsVisitorId: this.trafficAnalytics.visitorId(),
           experience: this.eventGuide() ? 'event-talking-card' : 'talking-card',
           ...(this.eventGuide() ? { eventVoiceHistoryVersion: EVENT_VOICE_HISTORY_VERSION } : {}),
           ...(paid ? { voiceCreditMode: 'paid' as const } : {}),
@@ -1202,6 +1205,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     try {
       sessionStorage.setItem(`voice-credit-resume:${this.boardId()}:${this.cardId()}`, JSON.stringify({
         expires: Date.now() + 3_600_000,
+        sharingContext:this.sharingContext,
         messages: this.messages().slice(-30).map((item) => ({ ...item, text: item.text.slice(0, 2000) })),
       }));
     } catch { /* The board link remains usable without browser storage. */ }
@@ -1212,7 +1216,10 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     try {
       const record = JSON.parse(sessionStorage.getItem(key) || 'null');
       sessionStorage.removeItem(key);
-      if (record?.expires > Date.now() && Array.isArray(record.messages)) this.messages.set(record.messages);
+      if (record?.expires > Date.now() && Array.isArray(record.messages)){
+        this.messages.set(record.messages);
+        if(/^[A-Za-z0-9_-]{12,100}$/.test(record.sharingContext?.channelVisitId || ''))this.sharingContext=record.sharingContext;
+      }
     } catch { /* The conversation can start without a stored transcript. */ }
     this.creditPrompt.set('continue');
     const url = new URL(location.href);

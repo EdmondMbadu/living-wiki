@@ -1,3 +1,4 @@
+import { sharingChannel, type SharingContext, type ChannelFilter, type ChannelRow } from '../../functions/src/sharing-channel-model';
 import type { AnalyticsAudience, AnalyticsActivity } from './analytics-activity';
 import { isLinkReadableVisibility, type BoardVisibility } from './board-visibility';
 import { isPlatformBrowser } from '@angular/common';
@@ -21,6 +22,8 @@ export type BoardAnalyticsEventType =
 export type BoardInsightsRange = 7 | 30 | 90;
 
 export type BoardInsights = {
+  canShareReport?:boolean;
+  channel?:ChannelFilter; channels?:ChannelRow[]; channelTotalVisitors?:number; channelTrackingStartedAt?:string|null;
   audience?:AnalyticsAudience;
   activity?:AnalyticsActivity;
   board: {
@@ -78,7 +81,8 @@ export type BoardInsights = {
   definitions: { uniqueVisitors: string; engagedVisits: string };
 };
 
-type BoardAnalyticsContext = {
+type BoardAnalyticsContext = SharingContext & {
+  visibility:BoardVisibility; requestedRouteKey:string;
   boardId: string;
   boardTitle: string;
   customSlug: string;
@@ -154,12 +158,13 @@ export class BoardAnalyticsService {
       this.stopBoardSession();
       return;
     }
-    if (this.current?.boardId === input.boardId) return;
+    const query = new URL(window.location.href).searchParams;
+    const incomingChannel = sharingChannel(query.get('lw_channel'));
+    if (this.current?.boardId === input.boardId && (!incomingChannel || incomingChannel === this.current.sharingChannel)) return;
     this.stopBoardSession();
 
     const visitorId = this.visitorId();
     const sessionId = this.clientId('sessionStorage', 'lw_board_analytics_session');
-    const query = new URL(window.location.href).searchParams;
     const requested = input.requestedRouteKey.trim().toLowerCase();
     const currentSlug = input.customSlug.trim().toLowerCase();
     const entryRoute = requested === currentSlug && !!currentSlug
@@ -169,6 +174,7 @@ export class BoardAnalyticsService {
         : 'previous-alias';
     this.current = {
       ...input,
+      ...{sharingChannel:incomingChannel || 'unknown' as const,channelEntryCardId:query.get('card') || '',channelVisitId:this.randomId()},
       entryRoute,
       visitorId,
       sessionId,
@@ -181,6 +187,14 @@ export class BoardAnalyticsService {
 
     this.record('board_view');
     this.engagementTimer = setTimeout(() => this.recordEngagementOnce(), 10_000);
+  }
+
+  /** Query-only navigation can arrive through another channel without changing boards. */
+  refreshSharingEntry(): void { if(this.current)this.startBoardSession(this.current); }
+
+  sharingContext(boardId?:string): SharingContext {
+    const current=this.current;
+    return current && (!boardId || current.boardId===boardId) ? {sharingChannel:current.sharingChannel,channelEntryCardId:current.channelEntryCardId,channelVisitId:current.channelVisitId} : {};
   }
 
   stopBoardSession(): void {
@@ -226,14 +240,14 @@ export class BoardAnalyticsService {
     finally {if(timer)clearTimeout(timer);}
   }
 
-  async getInsights(boardId: string, days: BoardInsightsRange, audience:AnalyticsAudience='all'): Promise<BoardInsights> {
+  async getInsights(boardId: string, days: BoardInsightsRange, audience:AnalyticsAudience='all', channel:ChannelFilter='all'): Promise<BoardInsights> {
     if (!this.functions) throw new Error('Board insights are not available on this device.');
     await this.flush();
-    const callable = httpsCallable<{ boardId: string; days: number; audience:AnalyticsAudience }, BoardInsights>(
+    const callable = httpsCallable<{ boardId: string; days: number; audience:AnalyticsAudience; channel:ChannelFilter }, BoardInsights>(
       this.functions,
       'getBoardInsights',
     );
-    return (await callable({ boardId, days, audience })).data;
+    return (await callable({ boardId, days, audience, channel })).data;
   }
 
   private recordEngagementOnce(): void {
@@ -254,6 +268,7 @@ export class BoardAnalyticsService {
     const eventId = this.randomId();
     const payload = {
       boardId: context.boardId,
+      ...this.sharingContext(context.boardId),
       eventId,
       visitorId: context.visitorId,
       sessionId: context.sessionId,
@@ -265,12 +280,12 @@ export class BoardAnalyticsService {
       referrer: context.referrer,
       ...extra,
     };
-    const callable = httpsCallable<typeof payload, { accepted?: boolean; internal?: boolean }>(this.functions,'recordBoardAnalyticsEvent');
+    const callable = httpsCallable<typeof payload, { accepted?: boolean; internal?: boolean; sharingChannel?:string }>(this.functions,'recordBoardAnalyticsEvent');
     const write=callable(payload).then(async result=>{
       if(!mirror || !result.data.accepted || result.data.internal)return;
       const analytics=await getFirebaseAnalytics();
       if(analytics)logEvent(analytics,eventType,{board_id:context.boardId,board_slug:context.customSlug,entry_route:context.entryRoute,
-        card_id:extra.cardId??'',traffic_source:context.utmSource||'referral',campaign:context.utmCampaign,
+        card_id:extra.cardId??'',sharing_channel:result.data.sharingChannel || context.sharingChannel,traffic_source:context.utmSource||'referral',campaign:context.utmCampaign,
         traffic_audience:result.data.internal?'internal':'visitors'});
     });
     this.pendingWrites.add(write);

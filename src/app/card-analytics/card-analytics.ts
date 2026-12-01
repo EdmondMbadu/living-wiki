@@ -1,3 +1,6 @@
+import { SharingChannelAnalyticsComponent } from '../sharing-channel-analytics';
+import { sharingChannelLabel } from '../sharing-channels';
+import { channelFilter, type ChannelFilter } from '../../../functions/src/sharing-channel-model';
 import { analyticsAudiences, type AnalyticsAudience } from '../analytics-activity';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
@@ -24,7 +27,7 @@ export function analyticsCsv(rows: unknown[][]): string {
 }
 @Component({
   selector: 'app-card-analytics',
-  imports: [DatePipe, DecimalPipe, RouterLink, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent],
+  imports: [SharingChannelAnalyticsComponent,DatePipe, DecimalPipe, RouterLink, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent],
   templateUrl: './card-analytics.html', styleUrl: './card-analytics.css',
 })
 export class CardAnalyticsComponent {
@@ -35,6 +38,8 @@ export class CardAnalyticsComponent {
   private readonly destroyRef = inject(DestroyRef);
   readonly drawer = viewChild<ElementRef<HTMLDialogElement>>('drawer');
   readonly audience = signal<AnalyticsAudience>('all');
+  readonly channel=signal<ChannelFilter>(channelFilter(this.route.snapshot?.queryParamMap?.get('channel')));readonly channelLabel=sharingChannelLabel;
+  selectChannel(channel:ChannelFilter):void{this.closeDetails();this.channel.set(channel);void this.load();}
   readonly audiences = analyticsAudiences;
   readonly boardId = signal(''); readonly cardId = signal(''); readonly days = signal(30);
   readonly report = signal<CardAnalyticsReport | null>(null);
@@ -98,7 +103,7 @@ export class CardAnalyticsComponent {
   }
   async load(): Promise<void> {
     const sequence=++this.loadSequence; this.report() ? this.refreshing.set(true) : this.loading.set(true); this.error.set('');
-    try { await this.auth.waitForReady(); const data=await this.api.report(this.boardId(),this.cardId(),this.days(),this.audience());
+    try { await this.auth.waitForReady(); const data=await this.api.report(this.boardId(),this.cardId(),this.days(),this.audience(),this.channel());
       if(sequence!==this.loadSequence)return; this.report.set(data);this.page.set(1);this.title.setTitle(`${data.card.title} · Card analytics | LivingWiki`);
     } catch(e){if(sequence===this.loadSequence)this.error.set(this.friendlyError(e));}
     finally{if(sequence===this.loadSequence){this.loading.set(false);this.refreshing.set(false);}}
@@ -152,8 +157,8 @@ export class CardAnalyticsComponent {
     this.audioError.set('');
   }
   downloadCsv():void{
-    const rows=this.rows(); const headings=[$localize`Activity audience`,$localize`Internal`,$localize`Started (UTC)`,$localize`Visitor`,$localize`Mode`,$localize`Duration (seconds)`,$localize`Duration type`,$localize`Questions`,$localize`Status`,$localize`First question`];
-    this.download(`card-analytics-${this.cardId()}-${this.days()}days.csv`,analyticsCsv([headings,...rows.map(c=>[this.audience(),c.internal===true,c.startedAt,c.visitor,c.mode,c.durationSeconds,c.durationKind,c.questions,c.status,c.firstQuestion])]),'text/csv;charset=utf-8');
+    const rows=this.rows(); const headings=[$localize`Activity audience`,$localize`Sharing channel`,$localize`Channel attribution`,$localize`Internal`,$localize`Started (UTC)`,$localize`Visitor`,$localize`Mode`,$localize`Duration (seconds)`,$localize`Duration type`,$localize`Questions`,$localize`Status`,$localize`First question`];
+    this.download(`card-analytics-${this.cardId()}-${this.days()}days.csv`,analyticsCsv([headings,...rows.map(c=>[this.audience(),this.channelLabel(c.sharingChannel||'unknown'),c.channelAttribution||'unknown',c.internal===true,c.startedAt,c.visitor,c.mode,c.durationSeconds,c.durationKind,c.questions,c.status,c.firstQuestion])]),'text/csv;charset=utf-8');
   }
   async downloadTranscript():Promise<void>{
     const row=this.selected();if(!row||this.downloading())return;this.downloading.set(true);

@@ -766,6 +766,7 @@
       "ttl": true,
       "indexes": []
     },
+    {"collectionGroup": "board_channel_visits", "fieldPath": "expires_at", "ttl": true, "indexes": []},
     {"collectionGroup": "card_analytics_conversations", "fieldPath": "expires_at", "ttl": true, "indexes": []},
     {"collectionGroup": "card_analytics_voice_sessions", "fieldPath": "expires_at", "ttl": true, "indexes": []},
     {"collectionGroup": "analytics_turns", "fieldPath": "expires_at", "ttl": true, "indexes": []},

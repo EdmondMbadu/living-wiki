@@ -558,8 +558,8 @@ describe('TeamsComponent', () => {
       ...listing, visibility: 'private', teamId: 'team-a', teamDraft: true,
     } as any));
     expect(download.href).toBe(image.src);
-    expect(download.download).toBe(`${listing.id}-qr.svg`);
-    expect(dialog.querySelector('a[target="_blank"]')?.getAttribute('href')).toBe(publicBoardQrUrl(listing.id));
+    expect(download.download).toBe(`${listing.id}-online-qr.svg`);
+    expect(dialog.querySelector('a[target="_blank"]')?.getAttribute('href')).toBe(publicBoardQrUrl(listing.id,'online'));
     expect(dialog.textContent).not.toContain('Preparing QR code');
     expect(canvas).not.toHaveBeenCalled();
 
@@ -588,7 +588,7 @@ describe('TeamsComponent', () => {
     const clipboard = spyOn(navigator.clipboard, 'writeText').and.resolveTo();
     await page.copyLink(data.listings[1]);
     expect(clipboard).toHaveBeenCalledOnceWith(
-      'https://www.livingwiki.com/boards/listing-1',
+      'https://www.livingwiki.com/boards/listing-1?lw_channel=online',
     );
   });
 

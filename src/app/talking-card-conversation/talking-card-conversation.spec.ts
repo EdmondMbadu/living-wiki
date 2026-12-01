@@ -101,7 +101,7 @@ describe('TalkingCardConversationComponent', () => {
       providers: [
         provideZonelessChangeDetection(),
         { provide: GuestTermsService, useValue: { requestConversation: async () => true } },
-        { provide: BoardAnalyticsService, useValue: { visitorId: () => 'fixture_browser_12345678' } },
+        { provide: BoardAnalyticsService, useValue: { visitorId: () => 'fixture_browser_12345678',sharingContext:()=>({}) } },
         { provide: CardAnalyticsService, useValue: { endText: jasmine.createSpy('endText').and.resolveTo({ accepted: true }), syncVoice: jasmine.createSpy('syncVoice').and.resolveTo({ pending: true }) } },
         { provide: AtlasService, useValue: atlasService },
         { provide: AuthService, useValue: authService },

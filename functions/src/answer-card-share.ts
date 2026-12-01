@@ -1,3 +1,4 @@
+import { sharingChannel } from './sharing-channel-model';
 import { isContentLanguage, type ContentLanguage } from './content-language';
 import { isLinkReadableVisibility } from './board-visibility';
 import chromium from '@sparticuz/chromium';
@@ -227,6 +228,7 @@ export async function handleBoardShare(req: Request, res: Response): Promise<voi
             parsed.quiz,
             parsed.uiLanguage,
             parsed.contentLanguage,
+            new URL(req.originalUrl || req.url, appUrl).searchParams,
           ));
 }
 
@@ -841,12 +843,13 @@ function buildTravelSharePageHtml(share: TravelCardShare): string {
 </html>`;
 }
 
-function buildBoardSharePageHtml(
+export function buildBoardSharePageHtml(
   board: BoardShare,
   stack: boolean,
   quiz: boolean,
   uiLanguage: ContentLanguage = 'en',
   contentLanguage: ContentLanguage | null = null,
+  tracking = new URLSearchParams(),
 ): string {
   const sharedQuiz = quiz ? board.quiz : null;
   const title = sharedQuiz?.title || board.title;
@@ -867,6 +870,9 @@ function buildBoardSharePageHtml(
   } else if (sharedQuiz) {
     shareQuery.set('learn', 'quiz');
     appQuery.set('learn', 'quiz');
+  }
+  for(const key of ['lw_channel','utm_source','utm_medium','utm_campaign']){
+    const value=tracking.get(key);if(value && value.length<=80 && (key!=='lw_channel'||sharingChannel(value))){shareQuery.set(key,value);appQuery.set(key,value);}
   }
   const localePrefix = uiLanguage === 'en' ? '' : `/${uiLanguage}`;
   const shareUrl = `${appUrl}/share/board/${encodeURIComponent(board.id)}?${shareQuery.toString()}`;

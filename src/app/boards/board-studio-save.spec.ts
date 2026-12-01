@@ -13,6 +13,7 @@ function harness(): any {
   const c = Object.create(BoardsComponent.prototype);
   Object.assign(c, {
     isBrowser: true,
+    boardQrUrl:()=> 'https://www.livingwiki.com/boards/published-board?lw_channel=online',
     boards: signal([board]), stackBoard: () => c.boards()[0], canEditBoard: () => true,
     boardsSyncError: signal(null),
     stackCoverSaving: signal(false), stackCoverImageUploading: signal(false), stackScriptSaving: signal(false),

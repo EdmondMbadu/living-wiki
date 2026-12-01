@@ -1,3 +1,4 @@
+import { SharingChannelAnalyticsComponent } from '../sharing-channel-analytics';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
@@ -8,7 +9,7 @@ import { analyticsAudiences } from '../analytics-activity';
 import { LanguageSwitcherComponent } from '../language-switcher/language-switcher';
 import { ThemeToggleComponent } from '../theme-toggle/theme-toggle';
 
-@Component({selector:'app-shared-analytics',imports:[DatePipe,DecimalPipe,ThemeToggleComponent,LanguageSwitcherComponent],templateUrl:'./shared-analytics.html',styleUrl:'./shared-analytics.css'})
+@Component({selector:'app-shared-analytics',imports:[SharingChannelAnalyticsComponent,DatePipe,DecimalPipe,ThemeToggleComponent,LanguageSwitcherComponent],templateUrl:'./shared-analytics.html',styleUrl:'./shared-analytics.css'})
 export class SharedAnalyticsComponent {
   private readonly api=inject(AnalyticsSharingService);private readonly route=inject(ActivatedRoute);
   private readonly destroy=inject(DestroyRef);private readonly meta=inject(Meta);private readonly title=inject(Title);

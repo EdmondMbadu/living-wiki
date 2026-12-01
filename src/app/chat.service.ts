@@ -1,3 +1,4 @@
+import type { SharingContext } from '../../functions/src/sharing-channel-model';
 import { PicamoTrackingService, type PicamoTracking } from './picamo-tracking.service';
 import { isPlatformBrowser } from '@angular/common';
 import { effect, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
@@ -283,14 +284,14 @@ export class ChatService {
     question: string,
     atlasId: string,
     threadId?: string | null,
-    context?: {boardId:string;cardId:string;analyticsSessionId:string;analyticsRequestId:string},
+    context?: SharingContext & {boardId:string;cardId:string;analyticsSessionId:string;analyticsRequestId:string;analyticsVisitorId?:string},
   ): Promise<AskAtlasResponse | null> {
     if (!this.functions || !atlasId.trim()) return null;
     this.isSubmitting.set(true);
     this.submitError.set(null);
     try {
       const askAtlas = httpsCallable<
-        { question: string; threadId?: string | null; atlasId: string; answerMode: 'wiki'; boardId?:string;cardId?:string;analyticsSessionId?:string;analyticsRequestId?:string },
+        SharingContext & { question: string; threadId?: string | null; atlasId: string; answerMode: 'wiki'; boardId?:string;cardId?:string;analyticsVisitorId?:string;analyticsSessionId?:string;analyticsRequestId?:string },
         AskAtlasResponse
       >(this.functions, 'askAtlas');
       const { data } = await askAtlas({
@@ -557,7 +558,7 @@ export class ChatService {
   async askPublic(
     question: string,
     atlasId: string,
-    options?: {
+    options?: SharingContext & {
       analyticsVisitorId?: string;
       analyticsSessionId?: string;
       analyticsRequestId?: string;
@@ -582,6 +583,7 @@ export class ChatService {
     try {
       const askPublicAtlas = httpsCallable<
         {
+          sharingChannel?: SharingContext['sharingChannel']; channelEntryCardId?:string;channelVisitId?:string;
           picamoTracking?: PicamoTracking;
           question: string;
           atlasId: string;
@@ -604,6 +606,7 @@ export class ChatService {
         picamoTracking,
         question,
         atlasId,
+        sharingChannel:options?.sharingChannel,channelEntryCardId:options?.channelEntryCardId,channelVisitId:options?.channelVisitId,
         analyticsVisitorId: options?.analyticsVisitorId,
         analyticsSessionId: options?.analyticsSessionId,
         analyticsRequestId: options?.analyticsRequestId,
@@ -662,7 +665,7 @@ export class ChatService {
     return data;
   }
 
-  async createElevenLabsVoiceSession(options: {
+  async createElevenLabsVoiceSession(options: SharingContext & {
     analyticsVisitorId?: string;
     experience?: 'talking-card' | 'event-talking-card';
     eventVoiceHistoryVersion?: number;
@@ -684,7 +687,7 @@ export class ChatService {
     }
 
     const createVoiceSession = httpsCallable<
-      {
+      SharingContext & {
         analyticsVisitorId?: string;
         experience?: 'talking-card' | 'event-talking-card';
         eventVoiceHistoryVersion?: number;
@@ -705,6 +708,7 @@ export class ChatService {
     >(this.functions, 'createElevenLabsVoiceSession');
 
     const { data } = await createVoiceSession({
+      sharingChannel:options.sharingChannel,channelEntryCardId:options.channelEntryCardId,channelVisitId:options.channelVisitId,
       analyticsVisitorId: options.analyticsVisitorId,
       experience: options.experience,
       ...(options.eventVoiceHistoryVersion === undefined ? {} : { eventVoiceHistoryVersion: options.eventVoiceHistoryVersion }),

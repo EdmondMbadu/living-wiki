@@ -1,3 +1,4 @@
+import { visitorChannelDays, SHARING_CHANNELS, type ChannelFilter, type RecordedChannel } from './sharing-channel-model';
 import { AggregateField, type Query } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import * as logger from 'firebase-functions/logger';
@@ -25,7 +26,7 @@ export async function trafficDocs(query: Query, maximum = 20000) {
     cursor = page.docs.at(-1);
   }
 }
-export async function trafficVisitorCounts(boardId: string, from: string, to: string, audience: AnalyticsAudience, cardId?: string) {
+export async function trafficVisitorCounts(boardId: string, from: string, to: string, audience: AnalyticsAudience, cardId?: string, channel: ChannelFilter = 'all') {
   const scopes = audience === 'all' ? [false, true] : [audience === 'internal'];
   const groups = await Promise.all(scopes.map(async internal => {
     const root = trafficVisitorRoot(boardId, internal);
@@ -33,17 +34,20 @@ export async function trafficVisitorCounts(boardId: string, from: string, to: st
     return trafficDocs(target.collection('visitors').where('last_day', '>=', from).orderBy('last_day'));
   }));
   const visitors = new Set<string>();
+  const channels = new Map<RecordedChannel, Set<string>>([...SHARING_CHANNELS, 'unknown' as const].map(name => [name, new Set<string>()]));
+  const dailyVisitors = new Map<string, Set<string>>();
   const viewDays=groups.map(group=>{const days=new Map<string,Set<string>>();for(const doc of group){
-    if(doc.data().days?.some((day:string)=>day>=from&&day<=to))visitors.add(doc.id);
-    for(const day of doc.data().view_days||[]){if(day<from||day>to)continue;const ids=days.get(day)||new Set<string>();ids.add(doc.id);days.set(day,ids);}
+    if(visitorChannelDays(doc.data(),channel).some(day=>day>=from&&day<=to))visitors.add(doc.id);
+    for(const [name,ids] of channels)if(visitorChannelDays(doc.data(),name).some(day=>day>=from&&day<=to))ids.add(doc.id);
+    for(const day of visitorChannelDays(doc.data(),channel,true)){if(day<from||day>to)continue;const ids=days.get(day)||new Set<string>();ids.add(doc.id);days.set(day,ids);const all=dailyVisitors.get(day)||new Set<string>();all.add(doc.id);dailyVisitors.set(day,all);}
   }return days;});
   const overlapByDay=new Map<string,number>();
   if(viewDays.length===2)for(const [day,ids] of viewDays[0])overlapByDay.set(day,[...ids].filter(id=>viewDays[1].get(day)?.has(id)).length);
-  return {visitors,overlapByDay};
+  return {visitors,overlapByDay,channels,dailyVisitors};
 }
 
-export async function trafficVisitors(boardId:string,from:string,to:string,audience:AnalyticsAudience,cardId?:string){
-  return (await trafficVisitorCounts(boardId,from,to,audience,cardId)).visitors;
+export async function trafficVisitors(boardId:string,from:string,to:string,audience:AnalyticsAudience,cardId?:string,channel:ChannelFilter='all'){
+  return (await trafficVisitorCounts(boardId,from,to,audience,cardId,channel)).visitors;
 }
 
 /** Separate sums preserve legacy shards that omit one or more counter fields.

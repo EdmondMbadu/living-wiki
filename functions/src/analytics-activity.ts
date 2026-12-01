@@ -1,3 +1,4 @@
+import { channelAttributionFrom, recordedChannel, type RecordedChannel, type ChannelAttribution } from './sharing-channel-model';
 import { createHash } from 'node:crypto';
 import { type Query } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
@@ -65,6 +66,7 @@ export type ActivityConversation = {
   durationSeconds: number | null; durationKind: 'recorded' | 'estimated'; questions: number;
   failedAnswers: number; knowledgeGaps: number; status: string; visitorKey: string; participantKey: string;
   firstQuestion: string; atlasId: string; transcriptId: string | null; verifiedAt: string | null;
+  sharingChannel?: RecordedChannel; channelAttribution?: ChannelAttribution;
   participant?: CardParticipant;
 };
 export const emptyActivity = () => ({conversations: 0, voice: 0, text: 0, seconds: 0, questions: 0,
@@ -115,6 +117,7 @@ export async function readAnalyticsActivity(boardId: string, range: ReturnType<t
     const job = value.providerId ? jobByProvider.get(value.providerId)?.data() : null;
     const visitorKey = value.visitorKey || job?.visitor_hash || '';
     const row: ActivityConversation = {
+      ...channelAttributionFrom(value,job),
       id: doc.id, cardId: value.cardId, internal: value.internal === true, mode: value.mode,
       startedAt: iso(value.startedAt)!, durationSeconds: value.mode === 'voice' && typeof value.seconds === 'number' && value.seconds >= 0 && value.seconds <= 7 * 86400 ? value.seconds : null,
       durationKind: 'recorded', questions: number(value.questions), failedAnswers: number(value.failedAnswers), knowledgeGaps: 0,
@@ -135,6 +138,7 @@ export async function readAnalyticsActivity(boardId: string, range: ReturnType<t
     const key = provider ? `voice:${provider}` : `source:${hash(`card:${doc.id}`)}`;
     const prior = records.get(key);
     const row: ActivityConversation = {
+      ...channelAttributionFrom(prior,data,job),
       id: doc.id, cardId: data.card_id, internal: prior?.internal ?? (data.internal === true || job?.internal === true), mode: prior?.mode || data.mode, startedAt: prior?.startedAt || stamp,
       durationSeconds: typeof data.duration_seconds === 'number' && data.duration_seconds >= 0 && data.duration_seconds <= 7*86400 && (data.mode!=='voice'||data.duration_kind==='recorded') ? data.duration_seconds : null,
       durationKind: data.duration_kind === 'estimated' ? 'estimated' : 'recorded', questions: number(data.questions),
@@ -171,6 +175,7 @@ export async function readAnalyticsActivity(boardId: string, range: ReturnType<t
   const unverifiedVoice = pending.length - pendingVoice;
   const verifiedAt = conversations.map(row => row.verifiedAt).filter((v): v is string => !!v).sort().at(-1) || null;
   return {audience, conversations, daily, totals, pendingVoice, unverifiedVoice, verifiedAt,
+    pendingChannels:pending.map(doc=>({channel:recordedChannel(doc.data().sharingChannel),pending:doc.data().status !== 'unavailable' && doc.data().issued_at.toMillis() > Date.now()-DAY})),
     knownVisitors: new Set(visitorConversations.map(c => c.visitorKey).filter(Boolean)),
     audienceVisitors: new Set(conversations.filter(c=>c.startedAt.slice(0,10)>=range.from).map(c=>c.visitorKey).filter(Boolean)),
     knownParticipants: new Set(conversations.map(c => c.participantKey).filter(Boolean))};

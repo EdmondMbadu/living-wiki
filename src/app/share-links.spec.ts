@@ -1,3 +1,6 @@
+import { provideRouter } from '@angular/router';
+import { SharingChannelsService } from './sharing-channels';
+import { channelLink } from '../../functions/src/sharing-channel-model';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { configureQrLinks, prepareQrContent } from './qr-links';
@@ -31,7 +34,7 @@ describe('public sharing with permanent short links', () => {
   });
 
   function cardDialog(visibility: 'public' | 'private' = 'public') {
-    TestBed.configureTestingModule({ imports: [CardShareDialogComponent], providers: [provideZonelessChangeDetection()] });
+    TestBed.configureTestingModule({ imports: [CardShareDialogComponent], providers: [provideZonelessChangeDetection(),provideRouter([]),{provide:SharingChannelsService,useValue:{load:async()=>({canManage:false,defaults:{}})}}] });
     const fixture = TestBed.createComponent(CardShareDialogComponent);
     fixture.componentRef.setInput('boards', [{ id: boardId, visibility, cards: [{ id: cardId, title: 'Kitchen', notes: 'Welcome.' }] }]);
     fixture.componentRef.setInput('target', { boardId, cardId });
@@ -44,7 +47,7 @@ describe('public sharing with permanent short links', () => {
     const resolve = jasmine.createSpy('resolve').and.resolveTo(short);
     configureQrLinks(resolve);
     const fixture = cardDialog();
-    const destination = publicCardUrl(boardId, cardId, 'fr');
+    const destination = channelLink(publicCardUrl(boardId, cardId, 'fr'),'online');
     await prepareShareLink(destination);
     fixture.detectChanges();
     const field = fixture.nativeElement.querySelector('input') as HTMLInputElement;
@@ -73,7 +76,7 @@ describe('public sharing with permanent short links', () => {
     const fixture = cardDialog();
     await fixture.componentInstance.copyUrl();
     fixture.detectChanges();
-    const destination = publicCardUrl(boardId, cardId, 'fr');
+    const destination = channelLink(publicCardUrl(boardId, cardId, 'fr'),'online');
     expect(clipboard).toHaveBeenCalledOnceWith(destination);
     expect(fixture.nativeElement.querySelector('input').value).toBe(destination);
   });
@@ -136,10 +139,10 @@ describe('public sharing with permanent short links', () => {
 
   it('copies the same short team-listing URL used by the preview', async () => {
     configureQrLinks(async () => short);
-    const page = { notice: signal(''), modalError: signal('') };
+    const page = { notice: signal(''), modalError: signal(''),modal:()=>null,qrChannel:()=> 'online' };
     await TeamsComponent.prototype.copyLink.call(page as any, { id: boardId } as any);
     expect(clipboard).toHaveBeenCalledOnceWith(short);
-    expect(TeamsComponent.prototype.publicShareUrl({ id: boardId } as any)).toBe(short);
+    expect(TeamsComponent.prototype.publicShareUrl.call(page as any,{ id: boardId } as any)).toBe(short);
   });
 
   it('shortens ordinary collection links and preserves custom collection links', async () => {

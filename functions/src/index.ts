@@ -1,3 +1,4 @@
+export { manageSharingChannels } from './sharing-channels';
 import { CityWeeklyUpdates, cityUpdatePages, cityUpdateWeek, publicCity } from './city-weekly-updates';
 export { createQrLink, qrLinkRedirect } from './qr-links';
 import { normalizeSponsorship, resolveSponsorship, type Sponsorship } from './talking-card-sponsorship';
@@ -3715,7 +3716,7 @@ export const shareBoardByEmail = onCall(
       boardTitle: typeof board.title === 'string' ? board.title.slice(0, 120) : 'LivingWiki board',
       boardDescription: typeof board.description === 'string' ? board.description.slice(0, 600) : '',
       boardCoverImageUrl: safeBoardShareImageUrl(board.imageUrl),
-      boardUrl: `${publicAppUrl}/boards/${encodeURIComponent(boardRouteKey)}`,
+      boardUrl: `${publicAppUrl}/boards/${encodeURIComponent(boardRouteKey)}?lw_channel=online&utm_source=email`,
     });
     await sendBoardFriendEmail({ recipientEmail, ...email });
     logger.info('Public board shared by email.', { boardId, senderUserId });

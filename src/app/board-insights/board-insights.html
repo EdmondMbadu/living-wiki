@@ -50,8 +50,9 @@
       <section class="board-report-links" aria-label="Board and report links" i18n-aria-label>
         <div><small i18n>Board URL</small><a [href]="publicSharingUrl()" class="canonical-board-url">{{publicSharingUrl()}}</a></div>
         <button type="button" (click)="copyBoardLink()">{{boardLinkCopied() ? templateText.message1 : copyBoardLabel}}</button>
-        <app-analytics-report-sharing [boardId]="boardId()" [days]="range()" [audience]="audience()" [from]="report.range.from" [to]="report.range.to" />
+        @if(report.canShareReport!==false){<app-analytics-report-sharing [boardId]="boardId()" [days]="range()" [audience]="audience()" [channel]="channel()" [from]="report.range.from" [to]="report.range.to" />}
       </section>
+      @if(report.channels){<app-sharing-channel-analytics [rows]="report.channels" [title]="report.board.title" [from]="report.range.from" [to]="report.range.to" [audience]="audience()" [selected]="channel()" [totalVisitors]="report.channelTotalVisitors ?? report.totals.uniqueVisitors" [board]="true" [startedAt]="report.channelTrackingStartedAt ?? null" (changed)="selectChannel($event)" />}
       <section class="conversation-activity-controls"><label><span i18n>Activity audience</span><select [value]="audience()" (change)="selectAudience($any($event.target).value)">@for(option of audiences;track option.value){<option [value]="option.value">{{option.label}}</option>}</select></label>
         <button type="button" [disabled]="recovering()" (click)="reconcile()" i18n>Reconcile verified calls</button>
       </section>
@@ -148,8 +149,9 @@
           <header><div><small i18n>Attribution</small><h2 i18n>Create a tracked link</h2><p class="insights-panel__subtitle" i18n>Make a unique link for each post, group, newsletter, QR code, or partner.</p></div><span class="insights-panel__badge" i18n><span class="material-symbols-outlined">verified</span> Custom-URL safe</span></header>
           <div class="campaign-builder">
             <div class="campaign-builder__controls">
-              <div class="campaign-step"><b>1</b><span><strong i18n>Choose where you will share it</strong><small i18n>This becomes the traffic source in your dashboard.</small></span></div>
-              <label class="campaign-field"><span i18n>Source</span><select [value]="source()" (change)="setSource($any($event.target).value)">@for (option of trackingSources; track option.value) { <option [value]="option.value">{{ option.label }}</option> }</select><small>{{ selectedTrackingSource().description }}</small></label>
+              <app-sharing-channel-picker [value]="shareChannel()" (selected)="setShareChannel($event)" />
+              <div class="campaign-step"><b>1</b><span><strong i18n>Choose a traffic source</strong><small i18n>Sharing channels and referral sources are tracked separately.</small></span></div>
+              <label class="campaign-field"><span i18n>Traffic source</span><select [value]="source()" (change)="setSource($any($event.target).value)">@for (option of trackingSources; track option.value) { <option [value]="option.value">{{ option.label }}</option> }</select><small>{{ selectedTrackingSource().description }}</small></label>
               <div class="campaign-step"><b>2</b><span><strong i18n>Name this specific promotion</strong><small i18n>Use a recognizable name, such as the group, audience, or placement.</small></span></div>
               <label class="campaign-field"><span i18n>Campaign name</span><input type="text" maxlength="80" [value]="campaign()" (input)="setCampaign($any($event.target).value)" placeholder="Example: Cape May Facebook group"  i18n-placeholder/><small i18n>The name is normalized in the URL and grouped in campaign results.</small></label>
             </div>
@@ -179,7 +181,7 @@
         <header><div><small i18n>Content</small><h2 i18n>Card performance</h2><p i18n>Open a card’s analytics for its visitors and conversations.</p></div></header>
         <div class="analytics-table-wrap"><table><thead><tr><th i18n>Card</th><th i18n>Opens</th><th i18n>Clicks</th><th i18n>Conversations</th><th><span class="sr-only" i18n>Actions</span></th></tr></thead><tbody>
           @for (card of report.cards; track card.cardId) {
-            <tr><th>{{ card.title }}</th><td>{{ card.opens + (card.talkingCardOpens || 0) | number }}</td><td>{{ card.outboundClicks | number }}</td><td>{{ card.conversations || 0 | number }}</td><td><a [routerLink]="['/manage/boards', boardId(), 'cards', card.cardId, 'analytics']" i18n>Card analytics →</a></td></tr>
+            <tr><th>{{ card.title }}</th><td>{{ card.opens + (card.talkingCardOpens || 0) | number }}</td><td>{{ card.outboundClicks | number }}</td><td>{{ card.conversations || 0 | number }}</td><td><a [routerLink]="['/manage/boards', boardId(), 'cards', card.cardId, 'analytics']" [queryParams]="{channel:channel()}" i18n>Card analytics →</a></td></tr>
           } @empty { <tr><td colspan="5" i18n>No cards on this board yet.</td></tr> }
         </tbody></table></div>
       </section>

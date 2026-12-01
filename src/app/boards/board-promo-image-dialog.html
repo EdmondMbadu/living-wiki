@@ -57,6 +57,7 @@
           </span>
         </div>
 
+        <app-sharing-channel-picker [value]="channel()" (selected)="setChannel($event)" />
         <fieldset [disabled]="rendering()">
           <legend i18n>Included in the image</legend>
           <label>

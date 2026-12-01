@@ -1,3 +1,6 @@
+import { channelFilter, channelTraffic, channelVisitorPatch } from './sharing-channel-model';
+import { resolveSharingChannel } from './sharing-channels';
+import { activityForChannel, sharingChannelRows } from './sharing-channel-report';
 import { analyticsAudience, analyticsRange, readAnalyticsActivity } from './analytics-activity';
 import { isLinkReadableVisibility } from './board-visibility';
 import { createHash } from 'node:crypto';
@@ -223,6 +226,8 @@ export const recordBoardAnalyticsEvent = onCall(
     const visitorRef = visitorRoot.collection('visitors').doc(visitorKey);
     const cardVisitorRef = cardKey ? visitorRoot.collection('cards').doc(cardKey).collection('visitors').doc(visitorKey) : null;
 
+    let acceptedChannel = 'unknown';
+    let acceptedAttribution = 'unknown';
     const transactionResult = await db.runTransaction(async (transaction) => {
       const receiptSnapshot = await transaction.get(receiptReference);
       if (receiptSnapshot.exists) return 'duplicate';
@@ -232,6 +237,8 @@ export const recordBoardAnalyticsEvent = onCall(
         type === 'board_view' ? transaction.get(uniqueReference) : Promise.resolve(null),
       ]);
       if (numeric(rateSnapshot.data()?.['count']) >= 500) return 'rate_limited';
+      const attribution = await resolveSharingChannel(boardId, board, request.data || {}, visitorId, internal);
+      acceptedChannel = attribution.sharingChannel;acceptedAttribution=attribution.channelAttribution;
 
       const [ledgerSnapshot, visitorSnapshot, cardVisitorSnapshot] = await Promise.all([transaction.get(ledger), transaction.get(visitorRef), cardVisitorRef ? transaction.get(cardVisitorRef) : Promise.resolve(null)]);
       if (teamId && !internal) await recordTeamActivity(transaction, { teamId, boardId, visitorId, sessionId, type, day });
@@ -240,9 +247,10 @@ export const recordBoardAnalyticsEvent = onCall(
       const visitorDays = (old: unknown) => [...new Set([...(Array.isArray(old) ? old.filter(d => typeof d === 'string' && d >= oldestDay) : []), day])];
       const startField = internal ? 'internal_started_at' : 'started_at';
       if (!ledgerSnapshot.data()?.[startField]) transaction.set(ledger, {[startField]: now}, {merge:true});
-      transaction.set(visitorRef, { days: visitorDays(visitorSnapshot.data()?.['days']),
+      if (!ledgerSnapshot.data()?.channel_started_at) transaction.set(ledger, {channel_started_at:now}, {merge:true});
+      transaction.set(visitorRef, { ...channelVisitorPatch(visitorSnapshot.data() || {}, attribution.sharingChannel, day, oldestDay, type === 'board_view'), days: visitorDays(visitorSnapshot.data()?.['days']),
         ...(type==='board_view'?{view_days:visitorDays(visitorSnapshot.data()?.view_days)}:Array.isArray(visitorSnapshot.data()?.view_days)?{view_days:visitorSnapshot.data()!.view_days}:{}),last_day: day, expires_at: Timestamp.fromMillis(now.toMillis()+91*86400000) });
-      if (cardVisitorRef && cardVisitorSnapshot) transaction.set(cardVisitorRef, { days: visitorDays(cardVisitorSnapshot.data()?.['days']), last_day: day, expires_at: Timestamp.fromMillis(now.toMillis()+91*86400000) });
+      if (cardVisitorRef && cardVisitorSnapshot) transaction.set(cardVisitorRef, { ...channelVisitorPatch(cardVisitorSnapshot.data() || {}, attribution.sharingChannel, day, oldestDay, false), days: visitorDays(cardVisitorSnapshot.data()?.['days']), last_day: day, expires_at: Timestamp.fromMillis(now.toMillis()+91*86400000) });
       transaction.set(rateReference, {
         board_id: boardId,
         day,
@@ -252,6 +260,7 @@ export const recordBoardAnalyticsEvent = onCall(
       transaction.create(receiptReference, {
         board_id: boardId,
         event_type: type,
+        ...attribution,
         created_at: now,
         expires_at: Timestamp.fromMillis(now.toMillis() + 3 * 86_400_000),
       });
@@ -283,11 +292,12 @@ export const recordBoardAnalyticsEvent = onCall(
           : {},
         updated_at: now,
       };
+      shardUpdate['channels'] = {[attribution.sharingChannel]:{counts:shardUpdate['counts'],sources:shardUpdate['sources'],campaigns:shardUpdate['campaigns'],campaign_labels:shardUpdate['campaign_labels'],cards:shardUpdate['cards']}};
       transaction.set(shardReference, shardUpdate, { merge: true });
       return 'accepted';
     });
 
-    return { accepted: transactionResult === 'accepted', reason: transactionResult, internal };
+    return { accepted: transactionResult === 'accepted', reason: transactionResult, internal, sharingChannel:acceptedChannel, channelAttribution:acceptedAttribution };
   },
 );
 
@@ -307,12 +317,14 @@ export async function buildBoardInsights(request: {auth?: {uid: string}; data?: 
     if (!boardSnapshot.exists) throw new HttpsError('not-found', 'The board could not be found.');
     const board = boardSnapshot.data() as Record<string, unknown>;
     const isAdmin = profileSnapshot.data()?.['role'] === 'admin';
-    if (!isAdmin && board['owner_user_id'] !== userId) {
+    const teamAccess = !!board['team_id'] && await isActiveTeamMember(String(board['team_id']),userId);
+    if (!isAdmin && board['owner_user_id'] !== userId && !teamAccess) {
       throw new HttpsError('permission-denied', 'Only the board owner can view these insights.');
     }
 
     const selectedRange = analyticsRange(request.data || {});
     const audience = analyticsAudience(request.data?.audience);
+    const channel = channelFilter(request.data?.channel);
     const dateKeys = selectedRange.dates;
     const scopes = audience === 'all' ? [false, true] : [audience === 'internal'];
     const references = dateKeys.flatMap(day => scopes.flatMap(internal =>
@@ -347,7 +359,8 @@ export async function buildBoardInsights(request: {auth?: {uid: string}; data?: 
 
     for (const snapshot of snapshots) {
       if (!snapshot.exists) continue;
-      const value = snapshot.data() as Record<string, unknown>;
+      const rawValue = snapshot.data() as Record<string, unknown>;
+      const value = {...rawValue,...channelTraffic(rawValue,channel)};
       const day = cleanText(value['day'], 10);
       const row = daily.get(day);
       if (!row) continue;
@@ -422,9 +435,12 @@ export async function buildBoardInsights(request: {auth?: {uid: string}; data?: 
       talkingCardVoiceEnds: 0,
     });
     const boardCards = flattenAnalyticsCards(board['cards'], true);
-    const [trafficIdentities, conversations, tracking] = await Promise.all([trafficVisitorCounts(boardId, dateKeys[0], selectedRange.to, audience), readAnalyticsActivity(boardId, selectedRange, audience), trackingRef(boardId).get()]);
+    const [trafficIdentities, allConversations, tracking] = await Promise.all([trafficVisitorCounts(boardId, dateKeys[0], selectedRange.to, audience, undefined, channel), readAnalyticsActivity(boardId, selectedRange, audience), trackingRef(boardId).get()]);
+    const conversations = activityForChannel(allConversations,channel,selectedRange);
+    const channels = sharingChannelRows(snapshots.filter(snapshot=>snapshot.exists).map(snapshot=>snapshot.data()!),allConversations,trafficIdentities.channels,selectedRange);
+    if(channel !== 'all')for(const [day,row] of daily)row.uniqueVisitors=trafficIdentities.dailyVisitors.get(day)?.size || 0;
     const visitors=trafficIdentities.visitors;
-    for(const [day,duplicates] of trafficIdentities.overlapByDay){const value=daily.get(day);if(value)value.uniqueVisitors=Math.max(0,value.uniqueVisitors-duplicates);}
+    for(const [day,duplicates] of channel === 'all' ? trafficIdentities.overlapByDay : []){const value=daily.get(day);if(value)value.uniqueVisitors=Math.max(0,value.uniqueVisitors-duplicates);}
     for (const visitor of conversations.audienceVisitors) visitors.add(visitor);
     totals.uniqueVisitors = visitors.size;
     const conversationCounts = new Map<string, number>();
@@ -439,17 +455,18 @@ export async function buildBoardInsights(request: {auth?: {uid: string}; data?: 
         customSlug: cleanText(board['custom_slug'], 60),
         visibility: board['visibility'] === 'unlisted' ? 'unlisted' : board['visibility'] === 'public' ? 'public' : 'private',
       },
+      canShareReport:isAdmin || board['owner_user_id'] === userId,
       range: { days:selectedRange.days, from: dateKeys[0], to: dateKeys.at(-1)! },
-      audience,
+      audience, channel, channels, channelTotalVisitors:new Set([...trafficIdentities.channels.values()].flatMap(ids=>[...ids]).concat([...allConversations.audienceVisitors])).size, channelTrackingStartedAt:tracking.data()?.channel_started_at?.toDate().toISOString() || null,
       activity: {totals:conversations.totals,daily:conversations.daily,pendingVoice:conversations.pendingVoice,unverifiedVoice:conversations.unverifiedVoice,knownParticipants:conversations.knownParticipants.size,verifiedAt:conversations.verifiedAt},
       totals: { ...totals, conversations: conversations.totals.conversations },
       trackingStartedAt: trafficStartedAt(tracking.data(), audience),
       internalTrackingStartedAt: tracking.data()?.internal_started_at?.toDate().toISOString() || null,
       daily: [...daily.values()],
-      sources: Object.entries(sources)
+      sources: Object.entries(sources).filter(([,views])=>views>0)
         .map(([source, views]) => ({ source, views }))
         .sort((left, right) => right.views - left.views),
-      campaigns: Object.entries(campaigns)
+      campaigns: Object.entries(campaigns).filter(([,views])=>views>0)
         .map(([campaign, views]) => ({ campaign, views }))
         .sort((left, right) => right.views - left.views)
         .slice(0, 20),

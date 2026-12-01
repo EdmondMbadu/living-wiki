@@ -1,3 +1,4 @@
+import type { SharingContext } from '../../../functions/src/sharing-channel-model';
 import { isPlatformBrowser } from '@angular/common';
 import { inject, Injectable, PLATFORM_ID } from '@angular/core';
 import { httpsCallable } from 'firebase/functions';
@@ -17,7 +18,7 @@ export interface EventRecapSessions {
   textSessions: readonly string[];
   anonymousVisitorId: string | null;
 }
-export interface EventTextSession {
+export interface EventTextSession extends SharingContext {
   analyticsSessionId: string;
   analyticsRequestId: string;
   analyticsVisitorId: string;

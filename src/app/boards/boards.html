@@ -1968,6 +1968,7 @@
 
             @if (sharePanelOpen()) {
               <div class="board-share-panel" aria-label="Share board" i18n-aria-label>
+                <button type="button" class="board-share-video-primary" (click)="openBoardChannelShare(board,$event)"><span class="material-symbols-outlined">qr_code_2</span><span><strong i18n>Channel links & QR codes</strong><small i18n>Track Flyer, Mug, Online, Postcard, and Marker separately</small></span></button>
                 <button type="button" class="board-share-video-primary" (click)="openStackShareDialog(board, $event)">
                   <span class="material-symbols-outlined">smart_display</span>
                   <span>

@@ -19,6 +19,7 @@ export type ShareableCard = {
 };
 
 export type ShareableBoard = {
+  title?:string;
   id: string;
   visibility: BoardVisibility;
   teamDraft?: boolean;

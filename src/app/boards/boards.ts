@@ -2423,7 +2423,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   readonly requestedCardId = signal<string | null>(null);
   private cardLiveRouteKey = '';
   readonly stackNarrationNeedsGesture = signal(false);
-  readonly cardShareTarget = signal<{ boardId: string; cardId: string } | null>(null);
+  readonly cardShareTarget = signal<{ boardId: string; cardId?: string } | null>(null);
   readonly publicOwnerKey = signal<string | null>(null);
   readonly publicOwnerUid = signal<string | null>(null);
   readonly publicOwnerSlug = signal<string | null>(null);
@@ -2485,7 +2485,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   readonly talkingCardEditingCardId = signal<string | null>(null);
   readonly eventTalkingCardSetup = signal(false);
   readonly listingTalkingCardSetup = signal<{ boardId: string; placeholderCardId: string } | null>(null);
-  readonly listingIntroEditorTarget = signal<{ boardId: string; cardId: string } | null>(null);
+  readonly listingIntroEditorTarget = signal<{ boardId: string; cardId?: string } | null>(null);
   readonly listingIntroMessage = signal('');
   readonly listingIntroSaving = signal(false);
   readonly listingIntroError = signal<string | null>(null);
@@ -4183,6 +4183,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       untracked(() => this.openTalkingCardConversation(card));
     });
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      this.boardAnalytics.refreshSharingEntry();
       this.requestedVoiceCreditCard.set(params.get('voiceCard'));
       this.requestedCardId.set(params.get('card'));
       const view = params.get('view') ?? params.get('stack');
@@ -15797,6 +15798,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     const publicQuery = new URLSearchParams({
       v: board.updatedAt || board.id,
       ui: supportedLocale(this.localeId).language,
+      lw_channel:'online',
     });
     const translation = this.boardTranslationResult();
     if (this.boardTranslationReady()
@@ -17996,9 +17998,11 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     if (this.boardTranslationReady() && this.boardTranslationResult()?.boardId === board.id
       && isLinkReadableVisibility(board.visibility)) return this.boardShareUrl(board);
     return isLinkReadableVisibility(board.visibility) || !!board.teamId
-      ? publicBoardQrUrl(board.id)
+      ? publicBoardQrUrl(board.id,'online')
       : this.stackShareUrl(board);
   }
+
+  openBoardChannelShare(board:Board,event?:Event):void{event?.preventDefault();event?.stopPropagation();this.cardShareTarget.set({boardId:board.id});}
 
   openCardShare(card: Pick<BoardCard, 'id'>, board: Board, event?: Event): void {
     event?.preventDefault();
@@ -19823,7 +19827,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     }
     this.stackFrameIndex.set(frameIndex);
     this.stackCardPhotoIndex.set(0);
-    this.boardAnalytics.trackCardOpen(card.id);
+    if(!card.conversation?.event)this.boardAnalytics.trackCardOpen(card.id);
     if (this.isTalkingCard(card)) {
       this.stackTourNarrationConsent.set(false);
       this.stackNarrationNeedsGesture.set(false);

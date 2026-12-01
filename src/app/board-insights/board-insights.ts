@@ -1,3 +1,7 @@
+import { channelLink, channelFilter, type SharingChannel } from '../../../functions/src/sharing-channel-model';
+import { SharingChannelPickerComponent } from '../sharing-channels';
+import { SharingChannelAnalyticsComponent } from '../sharing-channel-analytics';
+import type { ChannelFilter } from '../../../functions/src/sharing-channel-model';
 import { analyticsAudiences, type AnalyticsAudience } from '../analytics-activity';
 import { AnalyticsReportSharingComponent } from '../analytics-report-sharing/analytics-report-sharing';
 import { AnalyticsSharingService } from '../analytics-sharing.service';
@@ -27,7 +31,7 @@ type TrackingSourceOption = {
 
 @Component({
   selector: 'app-board-insights',
-  imports: [RouterLink, DatePipe, DecimalPipe, ThemeToggleComponent, WorkspaceSidebarComponent, MobileMenuComponent, AnalyticsReportSharingComponent],
+  imports: [SharingChannelPickerComponent,SharingChannelAnalyticsComponent,RouterLink, DatePipe, DecimalPipe, ThemeToggleComponent, WorkspaceSidebarComponent, MobileMenuComponent, AnalyticsReportSharingComponent],
   templateUrl: './board-insights.html',
   styleUrl: './board-insights.css',
 })
@@ -59,6 +63,10 @@ export class BoardInsightsComponent {
   readonly error = signal<string | null>(null);
   readonly insights = signal<BoardInsights | null>(null);
   readonly source = signal('facebook');
+  readonly channel=signal<ChannelFilter>(channelFilter(this.route.snapshot?.queryParamMap?.get('channel')));
+  readonly shareChannel=signal<SharingChannel>('online');
+  setShareChannel(channel:SharingChannel):void{this.shareChannel.set(channel);this.copied.set(false);this.copyError.set('');this.boardLinkCopied.set(false);}
+  selectChannel(channel:ChannelFilter):void{this.channel.set(channel);void this.load();}
   readonly campaign = signal('');
   readonly copied = signal(false);
   readonly copyError = signal('');
@@ -87,11 +95,11 @@ export class BoardInsightsComponent {
     if (!this.isBrowser) return this.publicPath();
     return `${getPublicAppUrl() || window.location.origin}${this.publicPath()}`;
   });
-  readonly publicSharingUrl = computed(() => shareLinkUrl(this.publicUrl(), !!this.insights()?.board.customSlug));
+  readonly publicSharingUrl = computed(() => shareLinkUrl(channelLink(this.publicUrl(),this.shareChannel()), !!this.insights()?.board.customSlug));
   readonly trackedUrl = computed(() => {
     const base = this.publicUrl();
     if (!base) return '';
-    return buildTrackedBoardUrl(base, this.source(), this.campaign() || this.insights()?.board.title || 'board-share');
+    return buildTrackedBoardUrl(channelLink(base,this.shareChannel()), this.source(), this.campaign() || this.insights()?.board.title || 'board-share');
   });
   readonly trackedSharingUrl = computed(() => shareLinkUrl(this.trackedUrl()));
   readonly selectedTrackingSource = computed(() =>
@@ -141,7 +149,7 @@ export class BoardInsightsComponent {
   }
 
   selectAudience(value:AnalyticsAudience):void{this.audience.set(value);void this.load();}
-  async copyBoardLink(){try{await navigator.clipboard.writeText(await prepareShareLink(this.publicUrl(), !!this.insights()?.board.customSlug));this.boardLinkCopied.set(true);}catch{this.copyError.set($localize`Copy the board URL shown above.`);}}
+  async copyBoardLink(){try{await navigator.clipboard.writeText(await prepareShareLink(channelLink(this.publicUrl(),this.shareChannel()), !!this.insights()?.board.customSlug));this.boardLinkCopied.set(true);}catch{this.copyError.set($localize`Copy the board URL shown above.`);}}
   async reconcile(){if(this.recovering())return;this.recovering.set(true);this.recoveryNotice.set('');
     let cursor:string|null=null,processed=0,unavailable=0;
     try{do{const result=await this.sharing.reconcile(this.boardId(),cursor);processed+=result.processed;unavailable+=result.unavailable;cursor=result.nextCursor;}while(cursor);
@@ -277,7 +285,7 @@ export class BoardInsightsComponent {
     this.error.set(null);
     try {
       await this.authService.waitForReady();
-      const insights = await this.analytics.getInsights(boardId, this.range(), this.audience());
+      const insights = await this.analytics.getInsights(boardId, this.range(), this.audience(), this.channel());
       if (loadSequence !== this.loadSequence) return;
       this.insights.set(insights);
       if (!this.campaign()) this.campaign.set(`${insights.board.title} launch`);

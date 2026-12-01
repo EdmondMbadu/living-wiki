@@ -1867,6 +1867,7 @@
           </section>
         }
       } @else if (modal() === 'qr' && selectedListing(); as listing) {
+        <app-sharing-channel-picker [value]="qrChannel()" [disabled]="qrDownloading()" (selected)="setQrChannel($event)" />
         <p i18n>
           Print this QR code or share the link. The address stays the same when you update the
           published listing.
@@ -1880,7 +1881,7 @@
         }
         <div class="management-actions">
           @if (qrUrl()) {
-            <a class="button button--primary" [href]="qrUrl()" [download]="listing.id + '-qr.svg'" (click)="downloadQrSvg($event, listing)"
+            <a class="button button--primary" [href]="qrUrl()" [download]="listing.id + '-' + qrChannel() + '-qr.svg'" (click)="downloadQrSvg($event, listing)"
                i18n>Download QR code</a
             >
           }

@@ -1,3 +1,5 @@
+import { SharingChannelPickerComponent } from '../sharing-channels';
+import type { SharingChannel } from '../../../functions/src/sharing-channel-model';
 import { BoardVisibilityControlComponent } from '../board-visibility-control';
 import type { BoardVisibility } from '../board-visibility';
 import { DatePipe, DecimalPipe, NgTemplateOutlet, isPlatformBrowser } from '@angular/common';
@@ -58,6 +60,7 @@ import {
   selector: 'app-teams',
   imports: [
     BoardVisibilityControlComponent,
+    SharingChannelPickerComponent,
     RouterLink,
     FormsModule,
     DatePipe,
@@ -237,6 +240,8 @@ export class TeamsComponent {
   readonly selectedMember = signal<TeamMember | null>(null);
   readonly personalVoices = signal<PersonalVoice[]>([]);
   readonly qrUrl = signal('');
+  readonly qrChannel=signal<SharingChannel>('online');readonly qrDownloading=signal(false);
+  setQrChannel(channel:SharingChannel):void{this.qrChannel.set(channel);const listing=this.selectedListing();if(listing)this.makeQr(listing);}
   readonly invitationPreview = signal<{
     teamName: string;
     role: string;
@@ -739,7 +744,7 @@ export class TeamsComponent {
     return `/boards/${encodeURIComponent(listing.id)}`;
   }
   publicShareUrl(listing: TeamListing): string {
-    return shareLinkUrl(publicBoardQrUrl(listing.id));
+    return shareLinkUrl(publicBoardQrUrl(listing.id,this.modal()==='qr'?this.qrChannel():'online'));
   }
   async switchTeam(value: string): Promise<void> {
     if (value) await this.router.navigate(['/teams', value]);
@@ -796,7 +801,7 @@ export class TeamsComponent {
       this.conversationsCursor.set(null);
       if (this.mayPublish(listing)) void this.loadContacts(listing);
     }
-    if (kind === 'qr' && listing) this.makeQr(listing);
+    if (kind === 'qr' && listing) {this.qrChannel.set('online');this.makeQr(listing);}
     if (kind === 'voice') {
       this.selectedVoiceId = '';
       void this.loadVoices();
@@ -1165,12 +1170,13 @@ export class TeamsComponent {
     this.modalError.set('');
     this.qrUrl.set('');
     try {
-      this.qrUrl.set(publicBoardQrImageUrl(listing.id));
+      this.qrUrl.set(publicBoardQrImageUrl(listing.id,this.qrChannel()));
       // Refresh this one-time signal once the mapping is durable. Keep the
       // immediate, offline-capable preview and ignore a closed/switched dialog.
-      void prepareQrContent(publicBoardQrUrl(listing.id)).then(() => {
-        if (this.modal() === 'qr' && this.selectedListing()?.id === listing.id) {
-          this.qrUrl.set(publicBoardQrImageUrl(listing.id));
+      const channel=this.qrChannel();
+      void prepareQrContent(publicBoardQrUrl(listing.id,channel)).then(() => {
+        if (this.modal() === 'qr' && this.selectedListing()?.id === listing.id && this.qrChannel()===channel) {
+          this.qrUrl.set(publicBoardQrImageUrl(listing.id,this.qrChannel()));
         }
       });
     } catch {
@@ -1178,13 +1184,13 @@ export class TeamsComponent {
     }
   }
 
-  downloadQrSvg(event: MouseEvent, listing: TeamListing): Promise<void> {
-    return downloadPreparedQrSvg(event, publicBoardQrUrl(listing.id),
-      () => publicBoardQrImageUrl(listing.id), `${listing.id}-qr.svg`);
+  async downloadQrSvg(event: MouseEvent, listing: TeamListing): Promise<void> {
+    const channel=this.qrChannel();this.qrDownloading.set(true);
+    try{await downloadPreparedQrSvg(event,publicBoardQrUrl(listing.id,channel),()=>publicBoardQrImageUrl(listing.id,channel),`${listing.id}-${channel}-qr.svg`);}finally{this.qrDownloading.set(false);}
   }
   async copyLink(listing: TeamListing): Promise<void> {
     try {
-      await navigator.clipboard.writeText(await prepareShareLink(publicBoardQrUrl(listing.id)));
+      await navigator.clipboard.writeText(await prepareShareLink(publicBoardQrUrl(listing.id,this.modal()==='qr'?this.qrChannel():'online')));
       this.notice.set('Listing link copied.');
     } catch {
       this.modalError.set($localize`Could not copy automatically. Use the View listing link.`);

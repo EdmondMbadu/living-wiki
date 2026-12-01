@@ -1,5 +1,8 @@
+import { RouterLink } from '@angular/router';
+import { channelLink, type SharingChannel } from '../../../functions/src/sharing-channel-model';
+import { SharingChannelPickerComponent, SharingChannelsService, sharingChannelLabel } from '../sharing-channels';
 import type { BoardTranslationLanguage } from './board-translation';
-import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, ViewChild, computed, input, output, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, ViewChild, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { generateQrSvg, generateQrSvgDataUrl } from '../qr-code';
 import { prepareQrContent } from '../qr-links';
 import { prepareShareLink, shareLinkUrl } from '../share-links';
@@ -9,31 +12,59 @@ import { trapCardDialogFocus } from './card-dialog-focus';
 @Component({
   selector: 'app-card-share-dialog',
   templateUrl: './card-share-dialog.html',
+  imports:[SharingChannelPickerComponent,RouterLink],
 })
 export class CardShareDialogComponent implements AfterViewInit, OnDestroy {
   readonly boards = input.required<readonly ShareableBoard[]>();
-  readonly target = input.required<{ boardId: string; cardId: string }>();
+  readonly target = input.required<{ boardId: string; cardId?: string }>();
   readonly contentLanguage = input<BoardTranslationLanguage | null>(null);
   readonly closed = output<void>();
   readonly feedback = signal<string | null>(null);
+  private readonly channels=inject(SharingChannelsService);
+  readonly channel=signal<SharingChannel>('online');readonly defaultChannel=signal<SharingChannel|null>(null);
+  readonly canManage=signal(false);readonly saving=signal(false);readonly settingsLoading=signal(true);readonly settingsError=signal('');readonly busy=signal(false);
+  readonly channelLabel=sharingChannelLabel;
+  private readonly previousFocus=typeof document==='undefined'?null:document.activeElement as HTMLElement|null;
+  private destroyed=false;private settingsSequence=0;private channelTouched=false;
+  constructor(){effect(()=>{const target=this.target();untracked(()=>{this.channelTouched=false;this.channel.set('online');this.defaultChannel.set(null);this.canManage.set(false);void this.loadSettings(target);});});}
+  async loadSettings(target=this.target()):Promise<void>{
+    const sequence=++this.settingsSequence;this.settingsLoading.set(true);this.settingsError.set('');
+    try{const settings=await this.channels.load(target.boardId);if(sequence!==this.settingsSequence)return;
+      this.canManage.set(settings.canManage);const value=settings.defaults[target.cardId || '']||null;this.defaultChannel.set(value);
+      if(!this.channelTouched)this.channel.set(value||'online');
+    }catch{if(sequence===this.settingsSequence)this.settingsError.set($localize`Channel defaults could not be loaded. You can still share a selected channel link.`);}
+    finally{if(sequence===this.settingsSequence)this.settingsLoading.set(false);}
+  }
+  selectChannel(channel:SharingChannel):void{this.channelTouched=true;this.channel.set(channel);this.feedback.set(null);}
+  async saveDefault(clear=false):Promise<void>{
+    if(this.saving() || !this.target().cardId)return;const target=this.target(),value=clear?null:this.channel();this.saving.set(true);this.settingsError.set('');
+    try{const settings=await this.channels.saveDefault(target.boardId,target.cardId!,value);if(this.target()!==target)return;this.defaultChannel.set(settings.defaults[target.cardId || '']||null);this.feedback.set($localize`Sharing default saved. Earlier activity is unchanged.`);}
+    catch(e){this.settingsError.set(e instanceof Error?e.message:$localize`Could not save the sharing default.`);}finally{this.saving.set(false);}
+  }
   readonly board = computed(() => this.boards().find((board) => board.id === this.target().boardId) ?? null);
   readonly path = computed(() => {
     const board = this.board();
-    return board ? findCardPath(board.cards, this.target().cardId) : null;
+    return board ? findCardPath(board.cards, this.target().cardId || '') : null;
   });
-  readonly title = computed(() => this.path()?.card.title || 'card');
+  readonly title = computed(() => this.target().cardId ? this.path()?.card.title || 'card' : this.board()?.title || $localize`Board`);
+  readonly view=signal<'board'|'stack'>('board');
+  readonly analyticsPath=computed(()=>this.target().cardId ? ['/manage/boards',this.target().boardId,'cards',this.target().cardId!,'analytics'] : ['/manage/boards',this.target().boardId,'analytics']);
   readonly opensTalkingCard = computed(() => this.opensLive() && !!this.path()?.card.conversation?.atlasId);
   readonly opensLive = computed(() => {
     const board = this.board();
-    return !!board && !!directLiveCard(board.cards, this.target().cardId);
+    return !!board && !!directLiveCard(board.cards, this.target().cardId || '');
   });
   readonly allowed = computed(() => {
     const board = this.board();
     const path = this.path();
-    return !!board && !!path && canShareCardPublicly(board.visibility, board.teamDraft, path.authorOnly);
+    return !!board && (!this.target().cardId || !!path) && canShareCardPublicly(board.visibility, board.teamDraft, path?.authorOnly || false);
   });
-  readonly destination = computed(() => this.allowed()
-    ? publicCardUrl(this.target().boardId, this.target().cardId, this.contentLanguage()) : '');
+  readonly destination = computed(() => {
+    if(!this.allowed())return '';
+    const url=new URL(publicCardUrl(this.target().boardId,this.target().cardId || '',this.contentLanguage()));
+    if(!this.target().cardId){url.searchParams.delete('card');if(this.view()==='stack')url.searchParams.set('view','stack');}
+    return channelLink(url.toString(),this.channel());
+  });
   readonly url = computed(() => shareLinkUrl(this.destination()));
   readonly qrImage = computed(() => this.url() ? generateQrSvgDataUrl(this.url()) : '');
   @ViewChild('closeButton') private closeButton?: ElementRef<HTMLButtonElement>;
@@ -43,9 +74,11 @@ export class CardShareDialogComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed=true;++this.settingsSequence;
     if (typeof window === 'undefined') return;
     const cardId = this.target().cardId;
     window.setTimeout(() => {
+      if(!cardId && this.previousFocus?.isConnected){this.previousFocus.focus();return;}
       (document.querySelector<HTMLButtonElement>('.card-focus-dialog__close')
         ?? document.getElementById(`card-action-trigger-card:${cardId}`)
         ?? document.querySelector<HTMLButtonElement>('.stack-viewer-actions button'))?.focus();
@@ -89,13 +122,13 @@ export class CardShareDialogComponent implements AfterViewInit, OnDestroy {
     this.feedback.set(copied ? $localize`Card link copied.` : $localize`Copy failed. You can select the link above.`);
   }
 
-  private downloadBlob(blob: Blob, extension: 'svg' | 'png'): void {
+  private downloadBlob(blob: Blob, extension: 'svg' | 'png', channel:SharingChannel): void {
     const filename = this.title().toLowerCase().normalize('NFKD')
       .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'card';
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `${filename}-qr.${extension}`;
+    anchor.download = `${filename}-${channel}-qr.${extension}`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
@@ -103,29 +136,23 @@ export class CardShareDialogComponent implements AfterViewInit, OnDestroy {
   }
 
   async download(format: 'svg' | 'png'): Promise<void> {
-    const url = this.url();
-    if (!url) return;
-    const svg = generateQrSvg(await prepareQrContent(url));
-    if (format === 'svg') {
-      this.downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), 'svg');
-      return;
-    }
+    if(this.busy())return;
+    const destination=this.destination(), channel=this.channel();
+    if(!destination)return;
+    this.busy.set(true);this.feedback.set(null);
     try {
-      const image = new Image();
-      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = 1200;
-      canvas.height = 1200;
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('Canvas unavailable');
-      context.imageSmoothingEnabled = false;
-      context.drawImage(image, 0, 0, 1200, 1200);
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-      if (!blob) throw new Error('PNG unavailable');
-      this.downloadBlob(blob, 'png');
-    } catch {
-      this.feedback.set($localize`PNG download failed. Try the SVG download.`);
-    }
+      const url=await prepareShareLink(destination);
+      if(this.destroyed || this.destination()!==destination)return;
+      const svg=generateQrSvg(url);
+      if(format==='svg'){this.downloadBlob(new Blob([svg],{type:'image/svg+xml'}),'svg',channel);return;}
+      const image=new Image();image.src=`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;await image.decode();
+      if(this.destroyed || this.destination()!==destination)return;
+      const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=1200;
+      const context=canvas.getContext('2d');if(!context)throw Error('Canvas unavailable');
+      context.imageSmoothingEnabled=false;context.drawImage(image,0,0,1200,1200);
+      const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/png'));
+      if(!blob)throw Error('PNG unavailable');
+      if(!this.destroyed && this.destination()===destination)this.downloadBlob(blob,'png',channel);
+    }catch{this.feedback.set($localize`QR download failed. Please try again or choose SVG.`);}finally{this.busy.set(false);}
   }
 }
