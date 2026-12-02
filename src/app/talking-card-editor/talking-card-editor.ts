@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { normalizeSponsorship, resolveSponsorship, type Sponsorship, type SponsorshipChoice } from '../../../functions/src/talking-card-sponsorship';
-import { afterNextRender, Component, computed, effect, ElementRef, HostListener, inject, Injector, input, OnDestroy, OnInit, output, signal } from '@angular/core';
+import { afterNextRender, Component, computed, effect, ElementRef, HostListener, inject, Injector, input, OnDestroy, OnInit, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer } from '@angular/platform-browser';
 import { Router } from '@angular/router';
@@ -38,6 +38,7 @@ import { EVENT_MAX_DAYS, eventDate, eventDates, eventHttpsUrl, eventSettings, ev
 import { renderEventEmail } from '../../../functions/src/event-guide-email';
 import { EVENT_EMAIL_TEMPLATE_MAX_BYTES, prepareEventEmailTemplate } from '../../../functions/src/event-email-template';
 import { TalkingCardKnowledgeService } from './talking-card-knowledge.service';
+import { StudioVoiceDesigner } from '../boards/studio-voice-designer';
 
 type EditorMode = 'existing' | 'new';
 type VoiceChoice = 'default' | 'catalog' | 'personal' | 'saved';
@@ -59,7 +60,7 @@ function completeSponsorMessage(message: string): boolean {
 
 @Component({
   selector: 'app-talking-card-editor',
-  imports: [FormsModule, BackdropDismissDirective, NgTemplateOutlet, EventGuideSetup],
+  imports: [FormsModule, BackdropDismissDirective, NgTemplateOutlet, EventGuideSetup, StudioVoiceDesigner],
   templateUrl: './talking-card-editor.html',
   styleUrl: './talking-card-editor.css',
 })
@@ -67,6 +68,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly voiceDesigner = viewChild(StudioVoiceDesigner);
   readonly templateText = {
     message1: $localize`Edit Talking Card & avatar`,
     message2: $localize`Create your property guide`,
@@ -1808,7 +1810,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     }
   }
 
-  private applyPersonalVoiceLibrary(library: PersonalVoiceLibrary): void {
+  applyPersonalVoiceLibrary(library: PersonalVoiceLibrary): void {
     this.personalVoices.set(library.voices);
     this.personalVoiceDefaultId.set(library.defaultVoiceId);
     this.personalVoiceLimit.set(library.voiceLimit);
@@ -1981,7 +1983,8 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
       : null;
   }
 
-  private stopVoicePreview(): void {
+  stopVoicePreview(pauseDesignedPreviews = true): void {
+    if (pauseDesignedPreviews) this.voiceDesigner()?.pausePreviews();
     this.previewRun += 1;
     if (this.previewAudio) {
       this.previewAudio.pause();

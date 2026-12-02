@@ -100,6 +100,8 @@ describe('TalkingCardEditorComponent', () => {
     delete: jasmine.createSpy('delete').and.resolveTo(),
   };
   const personalVoiceService = {
+    designStudioVoice: jasmine.createSpy('designStudioVoice'),
+    saveStudioVoice: jasmine.createSpy('saveStudioVoice'),
     loadLibrary: jasmine.createSpy('loadLibrary').and.resolveTo(personalLibrary),
     createVoice: jasmine.createSpy('createVoice').and.resolveTo(personalLibrary),
     deleteVoice: jasmine.createSpy('deleteVoice').and.resolveTo({ ...personalLibrary, voices: [], voice: null }),
@@ -895,7 +897,72 @@ describe('TalkingCardEditorComponent', () => {
     expect(fixture.componentInstance.personalVoices()).toEqual(personalLibrary.voices);
     expect(fixture.nativeElement.querySelector('.talking-editor__personal-library').textContent).toContain('1 of 1');
     expect(fixture.nativeElement.querySelector('.talking-editor__personal-add').textContent).toContain('Upgrade');
+    const designer: HTMLElement = fixture.nativeElement.querySelector('app-studio-voice-designer');
+    expect(designer.querySelector('summary')?.textContent).toContain('Design your own voice');
+    expect(designer.querySelector<HTMLButtonElement>('.designer__generate')?.disabled).toBeTrue();
   });
+
+  for (const editing of [false, true]) {
+    it(`designs and applies a voice while ${editing ? 'editing' : 'creating'} an avatar`, async () => {
+      const designed = { ...personalLibrary.voice!, id: 'designed-guide', narratorVoiceId: 'personal-voice:designed-guide', name: 'Museum guide', source: 'designed' as const };
+      const library = { ...personalLibrary, voiceLimit: 4, canAddVoice: true };
+      personalVoiceService.loadLibrary.and.resolveTo(library);
+      personalVoiceService.designStudioVoice.and.resolveTo({
+        sessionId: 'guide-design', previewText: 'Welcome to the museum.',
+        previews: [0, 1, 2].map(index => ({ index, contentType: 'audio/mpeg', audioBase64: 'AAAA' })),
+      });
+      personalVoiceService.saveStudioVoice.and.resolveTo({ ...library, voice: designed, voices: [...library.voices, designed] });
+      try {
+        const fixture = TestBed.createComponent(TalkingCardEditorComponent);
+        if (editing) fixture.componentRef.setInput('editingCard', {
+          id: 'guide-card', title: 'George Washington', subtitle: '', imageUrl: '', placement: 'keep',
+          conversation: { version: 1, provider: 'atlas', atlasId: 'george', openingMessage: 'Ask me about history.' },
+        });
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const page = fixture.componentInstance;
+        if (editing) page.setEditorSection('voice');
+        else {
+          page.setMode('new');
+          page.name.set('Museum guide');
+          page.personaPrompt.set('Welcome visitors to the museum.');
+        }
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        const root: HTMLElement = fixture.nativeElement;
+        const button = (text: string) => Array.from(root.querySelectorAll<HTMLButtonElement>('app-studio-voice-designer button'))
+          .find(candidate => candidate.textContent?.trim() === text)!;
+        const designer = root.querySelector('app-studio-voice-designer')!;
+        expect(designer.querySelector('summary')?.textContent).toContain('Design your own voice');
+        expect(root.querySelector('.talking-editor__personal-add')?.textContent).toContain('Record or upload');
+        (designer.querySelector('summary') as HTMLElement).click();
+        button('Museum guide').click();
+        fixture.detectChanges();
+        button('Generate previews').click();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(designer.querySelectorAll('audio').length).toBe(3);
+        designer.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click();
+        fixture.detectChanges();
+        button('Save to My voices').click();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(personalVoiceService.saveStudioVoice).toHaveBeenCalledWith('guide-design', 1, 'Museum guide');
+        expect(root.querySelector('.talking-editor__personal-list')?.textContent).toContain('Museum guide');
+        expect(designer.textContent).not.toContain('Script tab');
+        expect(page.personalVoiceId()).not.toBe(designed.id);
+        button('Use this voice for the avatar').click();
+        fixture.detectChanges();
+        expect(page.personalVoiceId()).toBe(designed.id);
+        expect(page.voiceChoice()).toBe('personal');
+        await page.save();
+        expect(atlasService.selectAtlasPersonalVoice).toHaveBeenCalledWith(editing ? 'george' : 'new-avatar', designed.id);
+      } finally {
+        personalVoiceService.loadLibrary.and.resolveTo(personalLibrary);
+      }
+    });
+  }
 
   it('previews a personal voice through its authenticated narrator id', async () => {
     spyOn(HTMLMediaElement.prototype, 'play').and.resolveTo();

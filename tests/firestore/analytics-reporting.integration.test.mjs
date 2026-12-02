@@ -113,6 +113,29 @@ test('expired, guessed and ownership-transferred links do not disclose a report'
 const trafficApi=require('./lib/board-analytics');
 const trafficHelpers=require('./lib/analytics-traffic');
 let eventSerial=0;
+test('events sharing a shard preserve historical card counts and channel acquisition maps',async()=>{
+ const visitorId='collision-browser-12345';
+ const shardRef=db.doc(`board_analytics_daily_shards/${boardId}__${today()}__internal__0`);
+ await shardRef.set({board_id:boardId,day:today(),internal:true,counts:{card_opens:3},cards:{[cardId]:{card_opens:3}},sources:{facebook:2},campaigns:{legacy:2},campaign_labels:{legacy:'legacy'}});
+ let serial=0;
+ for(const eventType of ['card_open','board_view','board_engaged']){
+  let eventId;
+  do{eventId=`collision-event-${++serial}-12345`;}while(parseInt(createHash('sha256').update(`${visitorId}:${eventId}`).digest('hex').slice(0,8),16)%trafficApi.BOARD_ANALYTICS_SHARD_COUNT!==0);
+  const result=await trafficApi.recordBoardAnalyticsEvent.run(request({eventType,eventId,visitorId,sessionId:'collision-session-12345',cardId:eventType==='card_open'?cardId:null,sharingChannel:'mug',channelVisitId:'collision-channel-12345',utmSource:'email',utmCampaign:'museum'}));
+  assert.equal(result.accepted,true);
+ }
+ const report=await card.getCardAnalytics.run(request({audience:'all'}));
+ assert.equal(report.opens,4);
+ assert.equal(report.channels.find(row=>row.channel==='unknown').opens,3);
+ assert.equal(report.channels.find(row=>row.channel==='mug').opens,1);
+ const shard=(await shardRef.get()).data();
+ assert.equal(shard.sources.facebook,2);
+ assert.equal(shard.sources.email,1);
+ assert.equal(shard.campaigns.legacy,2);
+ assert.equal(shard.campaigns.museum,1);
+ assert.equal(shard.channels.mug.sources.email,1);
+ assert.equal(shard.channels.mug.campaigns.museum,1);
+});
 async function visit(type,uid,visitorId='traffic-browser-12345',extras={}){
  return trafficApi.recordBoardAnalyticsEvent.run({...request({eventType:type,eventId:`traffic-event-${++eventSerial}-12345`,visitorId,sessionId:'traffic-session-12345',...(type==='board_view'?{cardId:null}:{}),...extras},uid),rawRequest:{headers:{'user-agent':'Mozilla/5.0'},ip:'127.0.0.1'}});
 }

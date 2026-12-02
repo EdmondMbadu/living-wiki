@@ -13,6 +13,7 @@ export class StudioVoiceDesigner {
   private readonly players = viewChildren<ElementRef<HTMLAudioElement>>('player');
   readonly defaultLanguage = input<ContentLanguage>('en');
   readonly canAddVoice = input(true);
+  readonly usage = input<'board' | 'avatar'>('board');
   readonly voiceSaved = output<PersonalVoiceLibrary>();
   readonly useVoice = output<PersonalVoice>();
   readonly previewStarted = output<void>();
@@ -57,6 +58,10 @@ export class StudioVoiceDesigner {
     // The design endpoint requests MP3. Keep the playback type fixed.
     url: `data:audio/mpeg;base64,${preview.audioBase64}`,
   })) ?? []);
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.pausePreviews());
+  }
 
   setDescription(description: string): void {
     this.description.set(description);

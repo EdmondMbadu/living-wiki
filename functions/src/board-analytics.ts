@@ -284,15 +284,20 @@ export const recordBoardAnalyticsEvent = onCall(
           [counter]: FieldValue.increment(1),
           ...(isNewVisitor ? { unique_visitors: FieldValue.increment(1) } : {}),
         },
-        sources: type === 'board_view' ? mapIncrement(source) : {},
-        campaigns: type === 'board_view' && campaign ? mapIncrement(campaign) : {},
-        campaign_labels: type === 'board_view' && campaign ? { [campaign]: campaign } : {},
-        cards: cardKey && (type === 'card_open' || type === 'outbound_click' || type.startsWith('talking_card_'))
-          ? cardMapIncrement(cardKey, counter)
-          : {},
+        // Firestore merge writes replace an explicitly empty map. Omit maps
+        // untouched by this event so a shared shard retains earlier counters.
+        ...(type === 'board_view' ? { sources: mapIncrement(source) } : {}),
+        ...(type === 'board_view' && campaign ? {
+          campaigns: mapIncrement(campaign), campaign_labels: { [campaign]: campaign },
+        } : {}),
+        ...(cardKey && (type === 'card_open' || type === 'outbound_click' || type.startsWith('talking_card_'))
+          ? { cards: cardMapIncrement(cardKey, counter) } : {}),
         updated_at: now,
       };
-      shardUpdate['channels'] = {[attribution.sharingChannel]:{counts:shardUpdate['counts'],sources:shardUpdate['sources'],campaigns:shardUpdate['campaigns'],campaign_labels:shardUpdate['campaign_labels'],cards:shardUpdate['cards']}};
+      shardUpdate['channels'] = {[attribution.sharingChannel]:Object.fromEntries(
+        ['counts', 'sources', 'campaigns', 'campaign_labels', 'cards']
+          .filter(key => shardUpdate[key] !== undefined).map(key => [key, shardUpdate[key]]),
+      )};
       transaction.set(shardReference, shardUpdate, { merge: true });
       return 'accepted';
     });

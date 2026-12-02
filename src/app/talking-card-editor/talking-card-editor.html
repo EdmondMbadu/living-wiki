@@ -383,6 +383,14 @@
             @if (voiceConfigLoading()) { <span class="talking-editor__voice-loading" i18n><span class="material-symbols-outlined talking-editor__spin">progress_activity</span>Loading saved voice…</span> }
           </header>
 
+          <app-studio-voice-designer
+            usage="avatar"
+            [canAddVoice]="!personalVoiceLoading() && personalVoiceCanAdd()"
+            (voiceSaved)="applyPersonalVoiceLibrary($event)"
+            (useVoice)="selectPersonalVoice($event)"
+            (previewStarted)="stopVoicePreview(false)"
+          />
+
           @if (!voiceConfigLoading()) {
             <div class="talking-editor__voice-option" [class.is-selected]="voiceChoice() === 'default'">
               <button type="button" class="talking-editor__voice-select" (click)="selectDefaultVoice()">
@@ -427,7 +435,8 @@
                 } @else {
                   <button type="button" class="talking-editor__personal-add" (click)="openPersonalVoiceSetup()">
                     <span class="material-symbols-outlined">{{ personalVoiceCanAdd() ? 'add' : 'lock' }}</span>
-                    {{ personalVoices().length === 0 ? templateText.message21 : personalVoiceCanAdd() ? templateText.message22 : templateText.message23 }}
+                    @if (personalVoiceCanAdd()) { <span i18n>Record or upload</span> }
+                    @else { {{ templateText.message23 }} }
                   </button>
                 }
               </header>
@@ -454,7 +463,7 @@
                   }
                 </div>
               } @else if (!personalVoiceLoading()) {
-                <p class="talking-editor__personal-empty" i18n>Record or upload your own voice, then use it for this agent.</p>
+                <p class="talking-editor__personal-empty" i18n>Voices you design or record appear here, ready to use for your avatars and boards.</p>
               }
 
               @if (!personalVoiceCanAdd() && personalVoices().length) {

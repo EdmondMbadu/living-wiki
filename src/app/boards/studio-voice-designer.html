@@ -1,9 +1,14 @@
-<details class="designer" #designer (toggle)="!designer.open && pausePreviews()">
+<details class="designer" [class.designer--avatar]="usage() === 'avatar'" #designer (toggle)="!designer.open && pausePreviews()">
   <summary>
     <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
     <span>
-      <strong i18n>Design a voice</strong>
-      <small i18n>Describe a character, hear a few options, and save your favorite.</small>
+      @if (usage() === 'avatar') {
+        <strong i18n>Design your own voice</strong>
+        <small i18n>Describe how it should sound, preview options, and choose your favorite. No recording needed.</small>
+      } @else {
+        <strong i18n>Design a voice</strong>
+        <small i18n>Describe a character, hear a few options, and save your favorite.</small>
+      }
     </span>
   </summary>
   <div class="designer__body">
@@ -98,8 +103,13 @@
         <span class="designer__announcement" i18n>Saving your voice…</span>
       }
       @if (saved(); as voice) {
-        <p i18n><strong>{{ voice.name }}</strong> is saved in My voices. Choose it for this board or assign it to a card in the Script tab.</p>
-        <button type="button" (click)="useVoice.emit(voice)" i18n>Use as board voice</button>
+        @if (usage() === 'avatar') {
+          <p i18n><strong>{{ voice.name }}</strong> is saved in My voices. Select it below, then save the avatar to apply it.</p>
+          <button type="button" class="designer__primary" (click)="useVoice.emit(voice)" i18n>Use this voice for the avatar</button>
+        } @else {
+          <p i18n><strong>{{ voice.name }}</strong> is saved in My voices. Choose it for this board or assign it to a card in the Script tab.</p>
+          <button type="button" (click)="useVoice.emit(voice)" i18n>Use as board voice</button>
+        }
       }
     </div>
     @if (error()) { <p class="designer__error" role="alert">{{ error() }}</p> }

@@ -4775,6 +4775,10 @@
     "source": "URL",
     "file": "src/app/boards/boards.ts"
   },
+  "2375754800284139202": {
+    "source": "Design your own voice",
+    "file": "src/app/boards/studio-voice-designer.html"
+  },
   "237577239806903661": {
     "source": "Ask Picamo",
     "file": "src/app/kiwi/kiwi.html"
@@ -8999,6 +9003,10 @@
     "source": "Renaming your collection keeps its existing link.",
     "file": "src/app/board-collection-editor/board-collection-editor.html"
   },
+  "3550480296490232799": {
+    "source": "Use this voice for the avatar",
+    "file": "src/app/boards/studio-voice-designer.html"
+  },
   "3552395280200223605": {
     "source": "{$START_TAG_SPAN}▢{$CLOSE_TAG_SPAN} Their listing photos",
     "file": "src/app/talkthrus/talkthrus.html"
@@ -10454,6 +10462,10 @@
   "3974101423381281920": {
     "source": "Submit claim request",
     "file": "src/app/business-claim/business-claim.html"
+  },
+  "3974537433619404147": {
+    "source": "{$START_TAG_STRONG}{$INTERPOLATION}{$CLOSE_TAG_STRONG} is saved in My voices. Select it below, then save the avatar to apply it.",
+    "file": "src/app/boards/studio-voice-designer.html"
   },
   "3975259698791708574": {
     "source": "Upload Files",
@@ -12233,7 +12245,7 @@
   },
   "4477694780395699849": {
     "source": "Record or upload",
-    "file": "src/app/off-grids/off-grid-copy.ts"
+    "file": "src/app/talking-card-editor/talking-card-editor.html"
   },
   "4479295372299597142": {
     "source": "University collection unavailable",
@@ -23435,6 +23447,10 @@
     "source": "Loading your itinerary…",
     "file": "src/app/event-guide/event-itinerary-page.html"
   },
+  "7643054445732004506": {
+    "source": "Describe how it should sound, preview options, and choose your favorite. No recording needed.",
+    "file": "src/app/boards/studio-voice-designer.html"
+  },
   "7644584255987445630": {
     "source": "Finding and validating image...",
     "file": "src/app/atlas-manage/atlas-manage.ts"
@@ -25955,10 +25971,6 @@
     "source": "Search articles",
     "file": "src/app/wiki/wiki.html"
   },
-  "8379129957806982730": {
-    "source": "Record or upload your own voice, then use it for this agent.",
-    "file": "src/app/talking-card-editor/talking-card-editor.html"
-  },
   "838020635843275866": {
     "source": "Your First Weekend at [School]",
     "file": "src/app/bulk-board-admin/bulk-board-admin.ts"
@@ -26022,6 +26034,10 @@
   "8394368372463463863": {
     "source": "Expires {$INTERPOLATION} · Personal work stays private",
     "file": "src/app/notifications/notifications.html"
+  },
+  "8395006641012572767": {
+    "source": "Voices you design or record appear here, ready to use for your avatars and boards.",
+    "file": "src/app/talking-card-editor/talking-card-editor.html"
   },
   "8396464908757909108": {
     "source": "{$START_TAG_SPAN}link{$CLOSE_TAG_SPAN} Set custom URL ",
