@@ -546,16 +546,26 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   readonly selectedAtlas = computed<AtlasItem | null>(() =>
     this.availableAtlases().find((atlas) => atlas.id === this.selectedAtlasId()) ?? null,
   );
-  readonly catalogVoiceCount = STACK_STUDIO_NARRATOR_VOICES.length;
+  readonly availableCatalogVoiceIds = signal<string[] | null>(null);
+  readonly catalogVoicesLoading = signal(false);
+  readonly catalogVoicesError = signal<string | null>(null);
+  readonly availableCatalogVoices = computed(() => {
+    const ids = new Set(this.availableCatalogVoiceIds() ?? []);
+    return STACK_STUDIO_NARRATOR_VOICES.filter((voice) => ids.has(voice.id));
+  });
+  readonly catalogVoiceCount = computed(() => this.availableCatalogVoices().length);
+  readonly selectedCatalogVoiceUnavailable = computed(() => this.voiceChoice() === 'catalog'
+    && this.availableCatalogVoiceIds() !== null
+    && !this.availableCatalogVoiceIds()!.includes(this.catalogVoiceId()));
   readonly selectedCatalogVoice = computed(() => stackNarratorVoiceById(this.catalogVoiceId()));
   readonly selectedPersonalVoice = computed(() =>
     this.personalVoices().find((voice) => voice.id === this.personalVoiceId()) ?? null,
   );
   readonly displayedVoices = computed(() => {
     const query = this.voiceSearch().trim().toLocaleLowerCase();
-    if (!query) return STACK_STUDIO_NARRATOR_VOICES;
+    if (!query) return this.availableCatalogVoices();
     const terms = query.split(/\s+/).filter(Boolean);
-    return STACK_STUDIO_NARRATOR_VOICES.filter((voice) => {
+    return this.availableCatalogVoices().filter((voice) => {
       const searchable = [voice.name, voice.presentation, voice.accent, voice.style, voice.description]
         .join(' ')
         .toLocaleLowerCase();
@@ -606,6 +616,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     return null;
   });
   readonly canSave = computed(() => {
+    if (this.voiceChoice() === 'catalog' && (!this.availableCatalogVoiceIds()?.includes(this.catalogVoiceId()) || this.catalogVoicesLoading())) return false;
     if (this.isEventSetup()) {
       return !this.saving() && !this.eventBusyMessage() && !this.eventSetupIssue() && !this.eventAvatarIssue();
     }
@@ -643,7 +654,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
         await this.initializePreferredRealEstateAtlas(this.prefill()!.preferredAtlasId!.trim());
       }
     }
-    await Promise.all([this.restoreDraft(), this.loadPersonalVoices()]);
+    await Promise.all([this.restoreDraft(), this.loadPersonalVoices(), this.loadAvailableCatalogVoices()]);
     this.applyPreferredRealEstateVoice();
   }
 
@@ -889,6 +900,10 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   }
 
   selectCatalogVoice(voice: StackNarratorVoice): void {
+    if (!this.availableCatalogVoiceIds()?.includes(voice.id)) {
+      this.voiceErrorMessage.set($localize`That voice is unavailable. Choose a voice from the available voices below.`);
+      return;
+    }
     this.voiceSelectionTouched = true;
     this.stopVoicePreview();
     this.voiceChoice.set('catalog');
@@ -1494,6 +1509,13 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
       });
     } catch (error) {
       this.errorMessage.set(this.saveErrorMessage(error));
+      if (error && typeof error === 'object' && 'details' in error
+        && (error.details as { reason?: string } | undefined)?.reason === 'voice-unavailable') {
+        this.voiceErrorMessage.set(this.saveErrorMessage(error));
+        this.editorSection.set('voice');
+        this.voiceSearch.set('');
+        await this.loadAvailableCatalogVoices();
+      }
     } finally {
       if (!handedOffForPersistence) {
         this.saveStage.set('');
@@ -1908,6 +1930,20 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
       return error.message || fallback;
     }
     return fallback;
+  }
+
+  async loadAvailableCatalogVoices(): Promise<void> {
+    if (this.catalogVoicesLoading()) return;
+    this.catalogVoicesLoading.set(true);
+    this.catalogVoicesError.set(null);
+    try {
+      this.availableCatalogVoiceIds.set(await this.atlasService.getAvailableAtlasCatalogVoices());
+    } catch {
+      this.availableCatalogVoiceIds.set(null);
+      this.catalogVoicesError.set($localize`Available voices could not be loaded. Try again before choosing a voice.`);
+    } finally {
+      this.catalogVoicesLoading.set(false);
+    }
   }
 
   private async loadExistingVoiceConfig(atlasId: string): Promise<void> {

@@ -39,6 +39,9 @@ export function selectAtlasRealtimeVoice(options: {
     };
   }
 
+  // An explicitly saved voice must never silently become a different speaker.
+  if (options.wikiVoice.voiceId) return null;
+
   if (options.globalDefaultVoice.available && options.globalDefaultVoice.voiceId) {
     return {
       voiceId: options.globalDefaultVoice.voiceId,

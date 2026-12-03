@@ -8,6 +8,13 @@ const clearDefault = {
   available: true,
 };
 
+// A saved voice that disappears must not become a different speaker.
+assert.equal(selectAtlasRealtimeVoice({
+  overridesEnabled: true, accent: null,
+  wikiVoice: { voiceId: 'removed-jarnathan', name: 'Jarnathan', available: false },
+  globalDefaultVoice: clearDefault,
+}), null);
+
 // Regression: French event guides used to resolve Camille, then replace her
 // with the avatar's available English voice (Jessa).
 const frenchVoice = {

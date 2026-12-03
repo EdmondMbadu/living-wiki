@@ -1331,6 +1331,14 @@ export class AtlasService {
     return this.hydrateVoiceAgentConfig(data.config);
   }
 
+  async getAvailableAtlasCatalogVoices(): Promise<string[]> {
+    if (!this.functions) throw new Error('Functions unavailable.');
+    const callable = httpsCallable<Record<string, never>, { voiceIds: string[] }>(
+      this.functions, 'getAvailableAtlasCatalogVoices', { timeout: 60_000 },
+    );
+    return (await callable({})).data.voiceIds;
+  }
+
   async getAtlasSpeechVoiceConfig(atlasId: string): Promise<AtlasSpeechVoiceConfig> {
     if (!this.functions) throw new Error('Functions unavailable.');
     const callable = httpsCallable<{ atlasId: string }, AtlasSpeechVoiceConfigResponse>(

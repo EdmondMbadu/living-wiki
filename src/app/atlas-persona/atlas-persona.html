@@ -270,7 +270,13 @@
                   </div>
                 } @else if (voiceMode() === 'catalog') {
                   <div class="mt-5">
-                    <p class="mb-2 text-sm font-bold" i18n>Choose from {{ catalogVoiceCount }} voices</p>
+                    @if (selectedCatalogVoiceUnavailable()) {
+                      <p role="alert" class="mb-3 text-sm text-[var(--error-text)]" i18n>The selected voice is unavailable. Choose another voice below.</p>
+                    }
+                    @if (catalogVoicesError()) { <p role="alert" class="mb-3 text-sm text-[var(--error-text)]">{{ catalogVoicesError() }}</p> }
+                    <button type="button" class="mb-3 text-sm underline" [disabled]="catalogVoicesLoading()" (click)="loadAvailableCatalogVoices()" i18n>Refresh available voices</button>
+                    @if (catalogVoicesLoading()) { <p role="status" i18n>Checking available voices…</p> }
+                    <p class="mb-2 text-sm font-bold" i18n>Choose from {{ catalogVoiceCount() }} voices</p>
                     <label class="relative block">
                       <span class="material-symbols-outlined pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[1.1rem] text-[var(--muted)]">search</span>
                       <input type="search" class="theme-input w-full rounded-full py-2.5 pl-11 pr-4 text-sm" placeholder="Search voices, accents, or styles" i18n-placeholder aria-label="Search voices, accents, or styles" i18n-aria-label [ngModel]="librarySearch()" (ngModelChange)="librarySearch.set($event)" />

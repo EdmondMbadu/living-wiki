@@ -839,10 +839,6 @@
     "source": "Already have an account? Sign in",
     "file": "src/app/guest-terms/guest-terms.html"
   },
-  "124991802454941671": {
-    "source": "No voices match “{$INTERPOLATION}”.",
-    "file": "src/app/talking-card-editor/talking-card-editor.html"
-  },
   "1250680466969063058": {
     "source": "Learn what people are asking around your city so promotions, events, staffing, and inventory can follow actual demand.",
     "file": "src/app/business/business.ts"
@@ -4711,6 +4707,10 @@
     "source": "Speaks directly to the viewer and leads them through the board.",
     "file": "src/app/boards/board-narration-style.ts"
   },
+  "2348873020472180501": {
+    "source": "Refresh available voices",
+    "file": "src/app/atlas-persona/atlas-persona.html"
+  },
   "2349659425662209362": {
     "source": "Set custom URL",
     "file": "src/app/boards/boards.html"
@@ -7766,6 +7766,10 @@
   "3226559337496325513": {
     "source": "First board preview",
     "file": "src/app/bulk-board-admin/bulk-board-admin.html"
+  },
+  "3228267551395336832": {
+    "source": "Checking available voices…",
+    "file": "src/app/atlas-persona/atlas-persona.html"
   },
   "3228811828827738441": {
     "source": "Oceania",
@@ -14447,6 +14451,10 @@
     "source": "The Mental Health Knowledge Base",
     "file": "src/app/public-wiki-catalog.ts"
   },
+  "5105046962485333902": {
+    "source": "Available voices could not be loaded. Try again before choosing a voice.",
+    "file": "src/app/atlas-persona/atlas-persona.ts"
+  },
   "5105823860298732546": {
     "source": "Private and unlisted boards could not be loaded. Refresh and try again.",
     "file": "src/app/boards/boards.ts"
@@ -15762,6 +15770,10 @@
   "5488462662046026601": {
     "source": "Create a public share link",
     "file": "src/app/chat/chat.ts"
+  },
+  "5488773069400850019": {
+    "source": "No available voices found. Try another search or refresh.",
+    "file": "src/app/talking-card-editor/talking-card-editor.html"
   },
   "5489093035350146255": {
     "source": "Enter a valid YouTube watch, share, Shorts, Live, or embed URL.",
@@ -19366,6 +19378,10 @@
   "6447345334664456055": {
     "source": "Loading board analytics…",
     "file": "src/app/board-insights/board-insights.html"
+  },
+  "6448634089239161463": {
+    "source": "The selected voice is unavailable. Choose another voice below.",
+    "file": "src/app/atlas-persona/atlas-persona.html"
   },
   "6449242040584990151": {
     "source": "Choose from {$INTERPOLATION} voices",
@@ -28810,6 +28826,10 @@
   "916581608141208398": {
     "source": "This chat is unavailable",
     "file": "src/app/chat/chat.html"
+  },
+  "9165953475764817980": {
+    "source": "That voice is unavailable. Choose a voice from the available voices below.",
+    "file": "src/app/atlas-persona/atlas-persona.ts"
   },
   "9166605153904064833": {
     "source": "Planning needs",

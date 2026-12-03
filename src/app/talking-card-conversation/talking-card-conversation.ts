@@ -824,8 +824,11 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       } as const;
       const language = this.activeLanguage();
       const errorCode = error && typeof error === 'object' && 'code' in error ? error.code : null;
-      this.errorMessage.set(errorCode === 'functions/failed-precondition' && language !== 'en'
+      const voiceUnavailable = error && typeof error === 'object' && 'details' in error
+        && (error.details as { reason?: string } | undefined)?.reason === 'voice-unavailable';
+      this.errorMessage.set(errorCode === 'functions/failed-precondition' && language !== 'en' && !voiceUnavailable
         ? unavailableByLanguage[language]
+        : voiceUnavailable && error instanceof Error ? error.message
         : this.eventGuide()
           ? this.eventVoiceError(error)
           : error instanceof Error ? error.message : $localize`Voice mode could not start.`);

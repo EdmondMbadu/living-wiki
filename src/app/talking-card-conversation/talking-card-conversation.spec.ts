@@ -437,6 +437,26 @@ describe('TalkingCardConversationComponent', () => {
     });
   }
 
+  it('shows a missing saved voice error instead of a generic language error and leaves text usable', async () => {
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', 'atlas-1');
+    fixture.componentRef.setInput('contentLanguage', 'fr');
+    const start = spyOn(fixture.componentInstance, 'startVoice').and.resolveTo();
+    fixture.detectChanges(); await fixture.whenStable();
+    const message = 'The selected voice “Jarnathan” is unavailable. Choose an available voice. You can still use text.';
+    chatService.createElevenLabsVoiceSession.and.rejectWith(Object.assign(new Error(message), {
+      code: 'functions/failed-precondition', details: { reason: 'voice-unavailable' },
+    }));
+    start.and.callThrough();
+    await fixture.componentInstance.startVoice(); fixture.detectChanges();
+    expect(fixture.componentInstance.errorMessage()).toBe(message);
+    expect(fixture.componentInstance.voiceStatus()).toBe('error');
+    expect(fixture.nativeElement.textContent).toContain('Jarnathan');
+    await fixture.componentInstance.setConversationMode('text'); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('textarea')).not.toBeNull();
+    fixture.destroy();
+  });
+
   it('switches a simple call from its flag and uses that language for voice and the recap', async () => {
     const client = await import('@elevenlabs/client');
     const conversation = {

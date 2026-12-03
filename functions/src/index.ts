@@ -51,6 +51,7 @@ import stackNarratorVoiceCatalog from './stack-narrator-voices.json';
 import stackLibraryVoiceCatalog from './stack-library-voices.json';
 import stackLibraryVoicePreviews from './stack-library-voice-previews.json';
 import { selectAtlasRealtimeVoice } from './atlas-realtime-voice';
+import { VoiceAvailability } from './voice-availability';
 import { selectNativeVoice, tryNativeVoice, voiceGender } from './native-voice';
 import { agentNativeLanguageReadiness } from './agent-language';
 import {
@@ -448,7 +449,11 @@ const elevenLabsVoiceSearchDeadlineMs = 4000;
 const elevenLabsTokenRequestTimeoutMs = 5000;
 const elevenLabsVoiceDesignRequestTimeoutMs = 60_000;
 const elevenLabsVoiceCache = new Map<string, ElevenLabsVoiceCacheEntry>();
-const elevenLabsVoiceAvailabilityCache = new Map<string, { available: boolean; cachedAt: number }>();
+const atlasVoiceAvailability = new VoiceAvailability(async (url) => {
+  const apiKey = elevenLabsApiKey.value();
+  if (!apiKey) throw new Error('ElevenLabs is not configured.');
+  return fetchWithTimeout(url, { headers: { 'xi-api-key': apiKey } }, 5000);
+});
 const atlasSpeechVoiceDesignSessionCollection = 'atlas_voice_design_sessions';
 const atlasSpeechVoiceDesignRateCollection = 'atlas_voice_design_limits';
 const atlasSpeechVoiceDescriptionMinLength = 20;
@@ -16221,6 +16226,21 @@ export const saveAtlasDesignedVoice = onCall(
   },
 );
 
+export const getAvailableAtlasCatalogVoices = onCall(
+  { region: callableRegion, timeoutSeconds: 60, cors: true, secrets: [elevenLabsApiKey] },
+  async (request) => {
+    if (!request.auth?.uid) throw new HttpsError('unauthenticated', 'Authentication is required.');
+    try {
+      const catalog = [...stackNarratorVoices.entries(), ...stackLibraryVoices.entries()];
+      const available = await atlasVoiceAvailability.availableIds([...new Set(catalog.map(([, voice]) => voice.providerVoiceId))]);
+      return { voiceIds: catalog.filter(([, voice]) => available.has(voice.providerVoiceId)).map(([id]) => id) };
+    } catch (error) {
+      logger.warn('Available voice list failed.', { errorMessage: error instanceof Error ? error.message : String(error) });
+      throw new HttpsError('unavailable', 'Available voices could not be loaded. Please try again. Your saved voice has not been changed.');
+    }
+  },
+);
+
 export const selectAtlasCatalogVoice = onCall(
   { region: callableRegion, timeoutSeconds: 30, memory: '256MiB', cors: true, secrets: [elevenLabsApiKey] },
   async (request) => {
@@ -16239,6 +16259,7 @@ export const selectAtlasCatalogVoice = onCall(
     if (!catalogVoice) {
       throw new HttpsError('not-found', 'That included voice is not available.');
     }
+    await requireAvailableAtlasVoice(catalogVoice.providerVoiceId, catalogVoice.name);
     const saved = await replaceAtlasSpeechVoiceConfig(atlasId, request.auth.uid, {
       source: 'catalog',
       provider: 'elevenlabs',
@@ -16277,6 +16298,7 @@ export const selectAtlasPersonalVoice = onCall(
     if (!voiceSnapshot.exists || voice?.owner_user_id !== userId || voice.status !== 'ready' || !providerVoiceId) {
       throw new HttpsError('not-found', 'That personal voice is no longer available.');
     }
+    await requireAvailableAtlasVoice(providerVoiceId, String(voice.name || 'Your personal voice'));
     const saved = await replaceAtlasSpeechVoiceConfig(atlasId, userId, {
       source: 'personal',
       provider: 'elevenlabs',
@@ -16395,26 +16417,19 @@ function atlasRuntimePersonaInstruction(atlas: Record<string, unknown>): string 
   return [personaAndGuide, identityInstruction].filter(Boolean).join('\n\n');
 }
 
-async function elevenLabsVoiceIsAvailable(apiKey: string, voiceId: string): Promise<boolean> {
-  const cached = elevenLabsVoiceAvailabilityCache.get(voiceId);
-  if (cached && Date.now() - cached.cachedAt < elevenLabsVoiceCacheTtlMs) {
-    return cached.available;
-  }
-  let available = false;
+async function elevenLabsVoiceIsAvailable(voiceId: string, fresh = false): Promise<boolean> {
   try {
-    const response = await fetchWithTimeout(
-      `https://api.elevenlabs.io/v1/voices/${encodeURIComponent(voiceId)}`,
-      { headers: { 'xi-api-key': apiKey } },
-      2500,
-    );
-    available = response.ok;
-  } catch {
-    // A provider timeout should not prevent a conversation from starting. The
-    // agent default remains the safe fallback when availability is uncertain.
-    available = false;
+    return await atlasVoiceAvailability.check(voiceId, fresh);
+  } catch (error) {
+    logger.warn('Voice availability check failed.', { voiceId, errorMessage: error instanceof Error ? error.message : String(error) });
+    throw new HttpsError('unavailable', 'Voice availability could not be checked right now. Please try again. You can still use text.');
   }
-  elevenLabsVoiceAvailabilityCache.set(voiceId, { available, cachedAt: Date.now() });
-  return available;
+}
+
+async function requireAvailableAtlasVoice(voiceId: string, name: string): Promise<void> {
+  if (!await elevenLabsVoiceIsAvailable(voiceId, true)) {
+    throw new HttpsError('failed-precondition', `“${name}” is no longer available. Choose another voice from the available voices list. Your previous voice has not been changed.`, { reason: 'voice-unavailable' });
+  }
 }
 
 function eventVoiceAgentUnavailable(): HttpsError {
@@ -16535,15 +16550,20 @@ export const createElevenLabsVoiceSession = onCall(
           requireElevenLabsAgentNativeLanguage(apiKey, agentId, nativeLanguage),
         ])
       : [null];
-    // A failed native lookup must not add another metadata dependency before
-    // trying the saved voice. It can still speak the chosen language.
+    // Recheck saved voices before issuing credentials, even after a failed native lookup.
     const configuredVoiceAvailable = !nativeVoice && voiceOverrideEnabled
       && !!atlasVoice?.provider_voice_id
-      && (!!nativeLanguage || await elevenLabsVoiceIsAvailable(apiKey, atlasVoice.provider_voice_id));
+      && await elevenLabsVoiceIsAvailable(atlasVoice.provider_voice_id, true);
+    if (!nativeVoice && atlasVoice?.provider_voice_id && !configuredVoiceAvailable) {
+      logger.warn('Saved avatar voice is unavailable; conversation was not started with a substitute.', {
+        atlasId, voiceId: atlasVoice.provider_voice_id, voiceName: atlasVoice.name, voiceOverrideEnabled,
+      });
+      throw new HttpsError('failed-precondition', `The selected voice “${atlasVoice.name || 'Saved voice'}” is unavailable. The avatar owner needs to choose an available voice in Edit Talking Card → Voice. You can still use text.`, { reason: 'voice-unavailable' });
+    }
     const globalDefaultVoiceAvailable = !nativeVoice && voiceOverrideEnabled
       && !configuredVoiceAvailable
       && !!defaultAtlasRealtimeVoice?.providerVoiceId
-      && (!!nativeLanguage || await elevenLabsVoiceIsAvailable(apiKey, defaultAtlasRealtimeVoice.providerVoiceId));
+      && (!!nativeLanguage || await elevenLabsVoiceIsAvailable(defaultAtlasRealtimeVoice.providerVoiceId));
     const selectedVoice = selectAtlasRealtimeVoice({
       overridesEnabled: voiceOverrideEnabled,
       accent: voicePreference.accent,

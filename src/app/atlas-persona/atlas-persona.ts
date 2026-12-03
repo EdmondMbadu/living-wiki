@@ -101,9 +101,19 @@ export class AtlasPersonaComponent {
     const length = this.voiceDescription().trim().length;
     return length >= 20 && length <= VOICE_DESCRIPTION_LIMIT && !this.voiceGenerating();
   });
-  readonly catalogVoiceCount = STACK_STUDIO_NARRATOR_VOICES.length;
+  readonly availableCatalogVoiceIds = signal<string[] | null>(null);
+  readonly catalogVoicesLoading = signal(false);
+  readonly catalogVoicesError = signal<string | null>(null);
+  readonly availableCatalogVoices = computed(() => {
+    const ids = new Set(this.availableCatalogVoiceIds() ?? []);
+    return STACK_STUDIO_NARRATOR_VOICES.filter((voice) => ids.has(voice.id));
+  });
+  readonly catalogVoiceCount = computed(() => this.availableCatalogVoices().length);
+  readonly selectedCatalogVoiceUnavailable = computed(() => this.voiceMode() === 'catalog'
+    && this.availableCatalogVoiceIds() !== null
+    && !this.availableCatalogVoiceIds()!.includes(this.selectedCatalogVoiceId() || ''));
   readonly filteredCatalogVoices = computed(() =>
-    filterStackNarratorVoices(STACK_STUDIO_NARRATOR_VOICES, this.librarySearch(), 'All'),
+    filterStackNarratorVoices(this.availableCatalogVoices(), this.librarySearch(), 'All'),
   );
   readonly guideImageUrl = computed(() => {
     const atlas = this.atlas();
@@ -118,7 +128,8 @@ export class AtlasPersonaComponent {
   readonly canSaveSpokenVoice = computed(() => {
     if (this.voiceSaving() || this.voiceConfigLoading()) return false;
     if (this.voiceMode() === 'default') return this.speechVoiceConfig()?.source !== 'default';
-    if (this.voiceMode() === 'catalog') return !!this.selectedCatalogVoiceId();
+    if (this.voiceMode() === 'catalog') return !this.catalogVoicesLoading()
+      && !!this.availableCatalogVoiceIds()?.includes(this.selectedCatalogVoiceId() || '');
     if (this.voiceMode() === 'saved') return false;
     return !!this.designSessionId() && !!this.selectedDesignPreviewId();
   });
@@ -328,6 +339,10 @@ export class AtlasPersonaComponent {
   }
 
   selectCatalogVoice(voice: StackNarratorVoice): void {
+    if (!this.availableCatalogVoiceIds()?.includes(voice.id)) {
+      this.voiceErrorMessage.set($localize`That voice is unavailable. Choose a voice from the available voices below.`);
+      return;
+    }
     this.selectedCatalogVoiceId.set(voice.id);
     this.spokenSavedMessage.set(null);
   }
@@ -355,6 +370,11 @@ export class AtlasPersonaComponent {
       this.spokenSavedMessage.set($localize`Saved. New voice conversations and spoken answers will use this voice.`);
     } catch (error) {
       this.voiceErrorMessage.set(this.errorText(error, $localize`The conversation voice could not be saved.`));
+      if (error && typeof error === 'object' && 'details' in error
+        && (error.details as { reason?: string } | undefined)?.reason === 'voice-unavailable') {
+        this.librarySearch.set('');
+        await this.loadAvailableCatalogVoices();
+      }
     } finally {
       this.voiceSaving.set(false);
     }
@@ -434,7 +454,22 @@ export class AtlasPersonaComponent {
     void this.router.navigate(['/atlases']);
   }
 
+  async loadAvailableCatalogVoices(): Promise<void> {
+    if (this.catalogVoicesLoading()) return;
+    this.catalogVoicesLoading.set(true);
+    this.catalogVoicesError.set(null);
+    try {
+      this.availableCatalogVoiceIds.set(await this.atlasService.getAvailableAtlasCatalogVoices());
+    } catch {
+      this.availableCatalogVoiceIds.set(null);
+      this.catalogVoicesError.set($localize`Available voices could not be loaded. Try again before choosing a voice.`);
+    } finally {
+      this.catalogVoicesLoading.set(false);
+    }
+  }
+
   private async loadSpeechVoiceConfig(atlasId: string): Promise<void> {
+    void this.loadAvailableCatalogVoices();
     this.voiceConfigLoading.set(true);
     this.voiceErrorMessage.set(null);
     try {

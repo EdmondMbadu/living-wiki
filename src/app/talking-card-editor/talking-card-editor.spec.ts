@@ -65,6 +65,7 @@ describe('TalkingCardEditorComponent', () => {
     getAccessibleAtlasById: jasmine.createSpy('getAccessibleAtlasById').and.callFake(async (atlasId: string) =>
       [...atlases(), publicGlover].find((atlas) => atlas.id === atlasId) ?? null),
     listPublicAtlases: jasmine.createSpy('listPublicAtlases').and.resolveTo([publicGlover]),
+    getAvailableAtlasCatalogVoices: jasmine.createSpy('getAvailableAtlasCatalogVoices').and.resolveTo(STACK_STUDIO_NARRATOR_VOICES.map(voice => voice.id)),
     getAtlasSpeechVoiceConfig: jasmine.createSpy('getAtlasSpeechVoiceConfig').and.resolveTo({
       source: 'default', provider: 'elevenlabs', catalogVoiceId: null, personalVoiceId: null, name: 'Default voice',
       description: null, previewUrl: null, designModel: null, createdAt: null, updatedAt: null,
@@ -125,6 +126,7 @@ describe('TalkingCardEditorComponent', () => {
     talkingCardKnowledgeService.listOwnedAtlasDocuments.calls.reset();
     documentsService.uploadError.set(null);
     router.navigate.calls.reset();
+    atlasService.getAvailableAtlasCatalogVoices.and.resolveTo(STACK_STUDIO_NARRATOR_VOICES.map(voice => voice.id));
     atlasService.listPublicAtlases.and.resolveTo([publicGlover]);
     draftStore.load.and.resolveTo(null);
     await TestBed.configureTestingModule({
@@ -827,18 +829,81 @@ describe('TalkingCardEditorComponent', () => {
     expect(fixture.componentInstance.publicAtlases()).toEqual([publicGlover]);
   });
 
-  it('shows the full included voice catalog before the user searches', () => {
+  it('shows the available voice catalog before the user searches', async () => {
     const fixture = TestBed.createComponent(TalkingCardEditorComponent);
     fixture.detectChanges();
     fixture.componentInstance.setMode('new');
     fixture.detectChanges();
 
+    await fixture.whenStable();
+    fixture.detectChanges();
     const options = fixture.nativeElement.querySelectorAll('.talking-editor__voice-results [role="radio"]');
     const label = fixture.nativeElement.querySelector('.talking-editor__voice-library-label') as HTMLElement;
 
     expect(options.length).toBe(STACK_STUDIO_NARRATOR_VOICES.length);
     expect(options[options.length - 1].textContent).toContain(STACK_STUDIO_NARRATOR_VOICES.at(-1)!.name);
     expect(label.textContent).toContain(`All ${STACK_STUDIO_NARRATOR_VOICES.length} voices`);
+  });
+
+  it('shows only available choices and explains an unavailable saved voice', async () => {
+    const available = STACK_NARRATOR_VOICES.find(voice => voice.id === 'confident-narrator')!;
+    const missing = STACK_STUDIO_NARRATOR_VOICES.find(voice => voice.name === 'Jarnathan')!;
+    atlasService.getAvailableAtlasCatalogVoices.and.resolveTo([available.id]);
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    page.setMode('new');
+    // A previously saved selection can disappear while the editor is closed.
+    page.voiceChoice.set('catalog');
+    page.catalogVoiceId.set(missing.id);
+    fixture.detectChanges();
+    expect(page.displayedVoices().map(voice => voice.id)).toEqual([available.id]);
+    expect(fixture.nativeElement.textContent).toContain('The selected voice is unavailable');
+    expect(page.canSave()).toBeFalse();
+    page.selectCatalogVoice(available);
+    expect(page.selectedCatalogVoiceUnavailable()).toBeFalse();
+    expect(page.catalogVoiceId()).toBe(available.id);
+    page.selectCatalogVoice(missing);
+    expect(page.catalogVoiceId()).toBe(available.id);
+    expect(page.voiceErrorMessage()).toContain('unavailable');
+  });
+
+  it('does not offer unchecked voices when the provider fails and can retry', async () => {
+    atlasService.getAvailableAtlasCatalogVoices.and.rejectWith(new Error('timeout'));
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    expect(page.displayedVoices()).toEqual([]);
+    expect(page.catalogVoicesError()).toContain('could not be loaded');
+    atlasService.getAvailableAtlasCatalogVoices.and.resolveTo(['confident-narrator']);
+    await page.loadAvailableCatalogVoices();
+    expect(page.catalogVoicesError()).toBeNull();
+    expect(page.displayedVoices().map(voice => voice.id)).toEqual(['confident-narrator']);
+  });
+
+  it('refreshes alternatives and keeps the editor open if a voice disappears before saving', async () => {
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    page.selectExistingAtlas('george');
+    await fixture.whenStable();
+    const voice = STACK_NARRATOR_VOICES[0];
+    page.selectCatalogVoice(voice);
+    const saved = spyOn(page.saved, 'emit');
+    atlasService.selectAtlasCatalogVoice.and.rejectWith(Object.assign(new Error('This voice is no longer available.'), {
+      details: { reason: 'voice-unavailable' },
+    }));
+    atlasService.getAvailableAtlasCatalogVoices.and.resolveTo(['confident-narrator']);
+    await page.save();
+    expect(saved).not.toHaveBeenCalled();
+    expect(page.saving()).toBeFalse();
+    expect(page.voiceErrorMessage()).toContain('no longer available');
+    expect(page.displayedVoices().map(voice => voice.id)).toEqual(['confident-narrator']);
+    expect(page.editorSection()).toBe('voice');
+    atlasService.selectAtlasCatalogVoice.and.resolveTo({ source: 'catalog', provider: 'elevenlabs', catalogVoiceId: voice.id,
+      personalVoiceId: null, name: voice.name, description: null, previewUrl: null, designModel: null, createdAt: null, updatedAt: null });
   });
 
   it('previews an included voice without changing the avatar selection', async () => {

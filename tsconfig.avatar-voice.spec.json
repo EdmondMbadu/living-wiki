@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.spec.json",
+  "files": [
+    "src/app/talking-card-editor/talking-card-editor.spec.ts",
+    "src/app/talking-card-conversation/talking-card-conversation.spec.ts",
+    "src/app/atlas-persona/atlas-persona.spec.ts"
+  ],
+  "include": ["src/**/*.d.ts"]
+}

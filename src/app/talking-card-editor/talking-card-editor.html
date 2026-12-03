@@ -515,20 +515,26 @@
               <div class="talking-editor__selected-voice">
                 <span class="material-symbols-outlined">check_circle</span>
                 <span><small i18n>Selected included voice</small><strong>{{ selectedVoice.name }}</strong><em>{{ selectedVoice.accent }} · {{ selectedVoice.style }}</em></span>
-                <button type="button" [disabled]="!!voicePreviewLoadingKey() && voicePreviewLoadingKey() !== 'catalog:' + selectedVoice.id" (click)="toggleVoicePreview('catalog:' + selectedVoice.id, selectedVoice)">
+                <button type="button" [disabled]="selectedCatalogVoiceUnavailable() || (!!voicePreviewLoadingKey() && voicePreviewLoadingKey() !== 'catalog:' + selectedVoice.id)" (click)="toggleVoicePreview('catalog:' + selectedVoice.id, selectedVoice)">
                   <span class="material-symbols-outlined" [class.talking-editor__spin]="voicePreviewLoadingKey() === 'catalog:' + selectedVoice.id">{{ voicePreviewLoadingKey() === 'catalog:' + selectedVoice.id ? 'progress_activity' : voicePreviewPlayingKey() === 'catalog:' + selectedVoice.id ? 'stop' : 'play_arrow' }}</span>
                   {{ voicePreviewLoadingKey() === 'catalog:' + selectedVoice.id ? templateText.message20 : voicePreviewPlayingKey() === 'catalog:' + selectedVoice.id ? templateText.message11 : templateText.message12 }}
                 </button>
               </div>
             }
 
+            @if (selectedCatalogVoiceUnavailable()) {
+              <p class="talking-editor__error" role="alert" i18n>The selected voice is unavailable. Choose another voice below.</p>
+            }
+            @if (catalogVoicesError()) { <p class="talking-editor__error" role="alert">{{ catalogVoicesError() }}</p> }
+            <button type="button" [disabled]="catalogVoicesLoading()" (click)="loadAvailableCatalogVoices()" i18n>Refresh available voices</button>
+            @if (catalogVoicesLoading()) { <p role="status" i18n>Checking available voices…</p> }
             <div class="talking-editor__voice-library">
               <div class="talking-editor__voice-search">
                 <span class="material-symbols-outlined" aria-hidden="true">search</span>
-                <input type="search" autocomplete="off" [placeholder]="templateText.message53 + catalogVoiceCount + templateText.message54" [ngModel]="voiceSearch()" (ngModelChange)="voiceSearch.set($event)" />
+                <input type="search" autocomplete="off" [placeholder]="templateText.message53 + catalogVoiceCount() + templateText.message54" [ngModel]="voiceSearch()" (ngModelChange)="voiceSearch.set($event)" />
                 @if (voiceSearch()) { <button type="button" aria-label="Clear voice search" (click)="voiceSearch.set('')" i18n-aria-label><span class="material-symbols-outlined">close</span></button> }
               </div>
-              <small class="talking-editor__voice-library-label">{{ voiceSearch().trim() ? displayedVoices().length + templateText.message33 : templateText.message34 + catalogVoiceCount + templateText.message35 }}</small>
+              <small class="talking-editor__voice-library-label">{{ voiceSearch().trim() ? displayedVoices().length + templateText.message33 : templateText.message34 + catalogVoiceCount() + templateText.message35 }}</small>
               <div class="talking-editor__voice-results" role="radiogroup" aria-label="Included conversation voices" i18n-aria-label>
                 @for (voice of displayedVoices(); track voice.id) {
                   <div class="talking-editor__voice-option" [class.is-selected]="voiceChoice() === 'catalog' && catalogVoiceId() === voice.id">
@@ -546,7 +552,9 @@
                     ><span class="material-symbols-outlined" [class.talking-editor__spin]="voicePreviewLoadingKey() === 'catalog:' + voice.id">{{ voicePreviewLoadingKey() === 'catalog:' + voice.id ? 'progress_activity' : voicePreviewPlayingKey() === 'catalog:' + voice.id ? 'stop' : 'play_arrow' }}</span><span>{{ voicePreviewLoadingKey() === 'catalog:' + voice.id ? templateText.message20 : voicePreviewPlayingKey() === 'catalog:' + voice.id ? templateText.message11 : templateText.message12 }}</span></button>
                   </div>
                 } @empty {
-                  <p i18n>No voices match “{{ voiceSearch().trim() }}”.</p>
+                  @if (!catalogVoicesLoading() && !catalogVoicesError()) {
+                    <p i18n>No available voices found. Try another search or refresh.</p>
+                  }
                 }
               </div>
             </div>

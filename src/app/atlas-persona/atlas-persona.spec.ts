@@ -27,6 +27,7 @@ describe('AtlasPersonaComponent', () => {
     atlases,
     canAdminAtlas: jasmine.createSpy('canAdminAtlas').and.returnValue(true),
     displayName: jasmine.createSpy('displayName').and.callFake((atlas: AtlasItem) => atlas.name),
+    getAvailableAtlasCatalogVoices: jasmine.createSpy('getAvailableAtlasCatalogVoices').and.resolveTo(STACK_STUDIO_NARRATOR_VOICES.map(voice => voice.id)),
     getAtlasSpeechVoiceConfig: jasmine.createSpy('getAtlasSpeechVoiceConfig').and.resolveTo(defaultVoice),
     updatePersonaPrompt: jasmine.createSpy('updatePersonaPrompt').and.resolveTo(),
     updatePersonaSettings: jasmine.createSpy('updatePersonaSettings').and.resolveTo(),
@@ -76,6 +77,7 @@ describe('AtlasPersonaComponent', () => {
     Object.values(atlasService).forEach((value) => {
       if (jasmine.isSpy(value)) value.calls.reset();
     });
+    atlasService.getAvailableAtlasCatalogVoices.and.resolveTo(STACK_STUDIO_NARRATOR_VOICES.map(voice => voice.id));
     atlasService.canAdminAtlas.and.returnValue(true);
     atlasService.displayName.and.callFake((item: AtlasItem) => item.name);
     atlasService.getAtlasSpeechVoiceConfig.and.resolveTo(defaultVoice);
@@ -196,6 +198,22 @@ describe('AtlasPersonaComponent', () => {
 
     expect(atlasService.selectAtlasCatalogVoice).toHaveBeenCalledOnceWith('atlas-1', voice.id);
     expect(component.speechVoiceConfig()).toEqual(saved);
+  });
+
+  it('offers only available profile voices and explains an unavailable current selection', async () => {
+    atlasService.getAvailableAtlasCatalogVoices.and.resolveTo(['confident-narrator']);
+    const fixture = TestBed.createComponent(AtlasPersonaComponent);
+    fixture.detectChanges(); await fixture.whenStable();
+    const component = fixture.componentInstance;
+    component.setActiveStep('spoken');
+    component.setVoiceMode('catalog');
+    component.selectedCatalogVoiceId.set('shared-c6SfcYrb2t09NHXiT80T');
+    fixture.detectChanges();
+    expect(component.filteredCatalogVoices().map(voice => voice.id)).toEqual(['confident-narrator']);
+    expect(component.canSaveSpokenVoice()).toBeFalse();
+    expect(fixture.nativeElement.textContent).toContain('The selected voice is unavailable');
+    component.selectCatalogVoice(STACK_STUDIO_NARRATOR_VOICES.find(voice => voice.id === 'confident-narrator')!);
+    expect(component.canSaveSpokenVoice()).toBeTrue();
   });
 
   it('generates three previews and saves the selected designed voice', async () => {
