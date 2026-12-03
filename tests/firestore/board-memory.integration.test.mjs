@@ -215,3 +215,82 @@ test('replacing an avatar cannot attribute an old conversation to its replacemen
     assert.equal((await db.doc(`board_visitor_memories/${prepared.binding.memoryId}`).get()).data().encounters.length,0);
   }finally{await db.doc(`boards/${boardId}`).update({cards});}
 });
+
+test('seconds-long social and recall sessions do not erase a useful topic or lose an introduction',async()=>{
+  const req=request('teddy','brief-social-visitor'), prepared=await prepareBoardMemory(req);
+  const ref=db.doc(`board_visitor_memories/${prepared.binding.memoryId}`);
+  const encounter={cardId:'teddy',atlasId:'memory-teddy',avatarName:'Teddy',at:1,summary:'Discussed presidential terms.'};
+  await ref.update({encounters:[encounter]});
+  for(const [id,text] of [['social','Hello! My name is Alice. Thank you! Goodbye.'],['recall','What did we discuss last time?']]) {
+    await recordMemoryExchange(prepared.binding,id,[{role:'user',text}],true);
+    await summarizeMemorySession(prepared.binding.memoryId,hash(id),async()=>{throw new Error('Trivial conversation should not invoke a model');});
+    const row=(await ref.collection('board_memory_sessions').doc(hash(id)).get()).data();
+    assert.equal(row.processed_revision,row.revision);
+    assert.deepEqual((await ref.get()).data().encounters,[encounter]);
+  }
+  assert.equal((await prepareBoardMemory(req)).view.preferredName,'Alice');
+  assert.equal((await ref.collection('board_memory_episodes').get()).size,0);
+});
+test('semantic social classification preserves the old topic; a brief real question stores natural copy',async()=>{
+  const prepared=await prepareBoardMemory(request('teddy','brief-real-visitor'));
+  const ref=db.doc(`board_visitor_memories/${prepared.binding.memoryId}`);
+  const previous={cardId:'teddy',atlasId:'memory-teddy',avatarName:'Teddy',at:1,summary:'Discussed museum restoration.'};
+  await ref.update({encounters:[previous]});
+  await recordMemoryExchange(prepared.binding,'polite',[{role:'user',text:'You have been very helpful today.'}],true);
+  await summarizeMemorySession(prepared.binding.memoryId,hash('polite'),async()=>({summary:'Pleasant goodbye.',substantive:false,facts:[]}));
+  assert.deepEqual((await ref.get()).data().encounters,[previous]);
+  await recordMemoryExchange(prepared.binding,'question',[{role:'user',text:'Term limits?'}],true);
+  const opening={language:'en',self:'We were talking about presidential terms.',peer:'You were talking with Teddy about presidential terms.'};
+  await summarizeMemorySession(prepared.binding.memoryId,hash('question'),async(_turns,_summary,guideName)=>{
+    assert.equal(guideName,'Teddy'); return {summary:'Discussed presidential terms.',substantive:true,opening,facts:[]};
+  });
+  const view=(await prepareBoardMemory(request('clara','brief-real-visitor'))).view;
+  assert.equal(view.encounters.length,1);
+  assert.deepEqual(view.encounters[0].opening,{version:1,...opening});
+});
+
+const { refreshMemoryOpenings } = require('./lib/board-memory-openings');
+test('legacy mechanical notes are repaired from compact episodes in the background, once',async()=>{
+  const prepared=await prepareBoardMemory(request('teddy','legacy-openings-visitor'));
+  const ref=db.doc(`board_visitor_memories/${prepared.binding.memoryId}`);
+  await ref.update({encounters:[{cardId:'teddy',atlasId:'memory-teddy',avatarName:'Teddy',at:2,summary:'The visitor asked what they discussed previously.'}]});
+  await ref.collection('board_memory_episodes').doc('earlier').set({generation:prepared.binding.generation,cardId:'teddy',atlasId:'memory-teddy',at:1,summary:'Discussed presidential terms.'});
+  let calls=0;
+  await refreshMemoryOpenings(prepared.binding.memoryId,async rows=>{
+    calls++; assert.equal(rows[0].sources[1].summary,'Discussed presidential terms.');
+    return [{index:0,sourceIndex:1,substantive:true,language:'en',self:'We were talking about presidential terms.',peer:'You were talking with Teddy about presidential terms.'}];
+  });
+  const row=(await ref.get()).data();
+  assert.equal(row.encounters[0].opening.self,'We were talking about presidential terms.');
+  assert.equal(row.encounters[0].opening.sourceAt,1);
+  assert.equal(row.opening_refresh,undefined);
+  await refreshMemoryOpenings(prepared.binding.memoryId,async()=>{calls++;return [];});
+  assert.equal(calls,1);
+});
+test('in-flight opening repair cannot resurrect forgotten memories or overwrite a newer discussion',async()=>{
+  for(const forget of [true,false]) {
+    const req=request('teddy',`repair-race-${forget}`),prepared=await prepareBoardMemory(req);
+    const ref=db.doc(`board_visitor_memories/${prepared.binding.memoryId}`);
+    const old={cardId:'teddy',atlasId:'memory-teddy',avatarName:'Teddy',at:1,summary:'Old subject.'};
+    await ref.update({encounters:[old]});
+    let entered,release;const ready=new Promise(r=>entered=r),paused=new Promise(r=>release=r);
+    const running=refreshMemoryOpenings(prepared.binding.memoryId,async()=>{entered();await paused;return [{index:0,substantive:true,language:'en',self:'We were talking about old toys.',peer:'You spoke with Teddy about old toys.'}];});
+    await ready;
+    if(forget) await manageBoardConversationMemory.run({...req,data:{...req.data,action:'forget'}});
+    else await ref.update({encounters:[{...old,at:2,summary:'A newer subject.'}]});
+    release();await running;
+    const row=(await ref.get()).data();
+    if(forget) assert.equal(row.encounters.length,0);
+    else {assert.equal(row.encounters[0].at,2);assert.equal(row.encounters[0].opening,undefined);}
+  }
+});
+test('legacy social-only memories receive a skip marker; rejected spoken copy is never cached',async()=>{
+  const prepared=await prepareBoardMemory(request('teddy','legacy-social'));
+  const ref=db.doc(`board_visitor_memories/${prepared.binding.memoryId}`);
+  await ref.update({encounters:[{cardId:'teddy',atlasId:'memory-teddy',avatarName:'Teddy',at:1,summary:'Exchanged greetings.'}]});
+  await assert.rejects(refreshMemoryOpenings(prepared.binding.memoryId,async()=>[{index:0,substantive:true,language:'en',self:'The visitor asked what they discussed.',peer:'You spoke with Teddy.'}]),/unsuitable/);
+  assert.equal((await ref.get()).data().encounters[0].opening,undefined);
+  await refreshMemoryOpenings(prepared.binding.memoryId,async()=>[{index:0,substantive:false}]);
+  assert.equal((await ref.get()).data().encounters[0].opening.skipped,true);
+  await refreshMemoryOpenings(prepared.binding.memoryId,async()=>{throw new Error('Should not regenerate skipped entries');});
+});

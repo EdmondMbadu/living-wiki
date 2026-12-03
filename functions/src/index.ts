@@ -139,6 +139,7 @@ export { reconcileBoardAnalytics, getCardAnalytics, getCardConversation, getEven
 import { beginCardText, finishCardText, issueCardVoice } from './card-analytics';
 import { tryBoardMemory, recordMemoryExchange, memoryContext } from './board-memory';
 export { getBoardConversationMemory, manageBoardConversationMemory, finishBoardConversationMemory, summarizeBoardConversationMemory, purgeBoardConversationMemory } from './board-memory';
+export { refreshBoardConversationOpenings } from './board-memory-openings';
 export { getPlatformAnalytics, getPlatformInventory, startPlatformAnalyticsSync, platformAnalyticsWorker, reconcilePlatformAnalytics, syncPlatformBoardInventory, syncPlatformTeamInventory, syncPlatformConversationUsage, syncPlatformTeamUsage, syncPlatformVoiceStatus, syncPlatformInternalTextUsage } from './platform-analytics';
 import { withPlatformTextUsage } from './platform-analytics';
 export { teamCommand, getPublicTeamPage, getTeamInvitationPreview } from './teams';

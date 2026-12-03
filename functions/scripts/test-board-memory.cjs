@@ -55,3 +55,21 @@ test('an unavailable optional memory read has a hard latency ceiling', async () 
   assert.ok(performance.now()-start<250);
   assert.equal(await withinMemoryBudget(Promise.resolve('ready'),20),'ready');
 });
+
+const { hasSubstantiveMemoryTurn, cleanSpokenMemoryLine, cachedMemoryOpening, usableMemoryOpening } = require('../lib/board-memory-opening');
+test('social and recall-only turns preserve real topics, while brief genuine questions still count', () => {
+  for (const text of ['Hello! Thank you. Goodbye.', 'My name is Edmond Mbadu.', 'Call me Ed.', 'What did we discuss last time?', 'Can you remind me what our previous conversation was about?', 'It was great talking to you.']) {
+    assert.equal(hasSubstantiveMemoryTurn([{role:'user',text},{role:'assistant',text:'Presidential terms.'}]),false,text);
+  }
+  for (const text of ['Why Washington?', 'Term limits?', 'Why are presidential terms four years?', 'I prefer short stories.', 'What did we learn from the Constitution?', '任期は何年？']) {
+    assert.equal(hasSubstantiveMemoryTurn([{role:'user',text}]),true,text);
+  }
+});
+test('spoken cache rejects internal narration and overlong copy instead of truncating it', () => {
+  for (const text of ['The visitor asked what they discussed previously.', 'Last time: presidential terms.', 'We were talking about presidential…', 'A very long internal conversation summary. '.repeat(20)]) assert.equal(cleanSpokenMemoryLine(text),'');
+  const opening=cachedMemoryOpening({language:'en',self:'We were talking about presidential terms.',peer:'You were talking with George about presidential terms.'});
+  assert.ok(usableMemoryOpening(opening,'en'));
+  assert.equal(usableMemoryOpening(opening,'fr'),false);
+  assert.deepEqual(cachedMemoryOpening({substantive:false}),{version:1,skipped:true});
+  assert.equal(cachedMemoryOpening({language:'en',self:'The visitor asked what they discussed.',peer:'You spoke with George.'}),null);
+});
