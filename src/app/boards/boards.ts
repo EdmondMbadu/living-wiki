@@ -8583,6 +8583,24 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     this.boardAnalytics.trackOutboundClick(card.id, action.url);
   }
 
+  continueTalkingCardWithPeer(cardId: string): void {
+    const find = (cards: BoardCard[]): BoardCard | undefined => {
+      for (const card of cards) {
+        if (card.authorOnly || card.tags.includes('author-only')) continue;
+        if (card.id === cardId) return card;
+        const nested = find(card.relatedCards || []);
+        if (nested) return nested;
+      }
+      return undefined;
+    };
+    const peer = find(this.talkingConversationBoard()?.cards || []);
+    if (!peer?.conversation?.atlasId || peer.authorOnly) return;
+    const surface = this.talkingConversationSurface();
+    this.closeTalkingCardConversation();
+    // Recreate the conversation component so its session, microphone and initial context are fresh.
+    setTimeout(() => this.openTalkingCardConversation(peer, undefined, surface));
+  }
+
   openTalkingCardConversation(card: BoardCard, event?: Event, surface: 'board' | 'live' = 'board'): void {
     event?.preventDefault();
     event?.stopPropagation();

@@ -1,3 +1,4 @@
+import { chatThreadMatchesBoard } from './chat-thread-scope';
 import { trackPicamoCityText, type PicamoTracking } from './picamo-analytics';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
@@ -1276,6 +1277,8 @@ async function updateAtlasStats(userId: string, atlasId: string): Promise<void> 
 }
 
 export async function runAtlasQuery(params: {
+  visitorInstruction?: Promise<string>;
+  boardContext?: { boardId: string; cardId: string };
   picamoTracking?: PicamoTracking;
   userId: string;
   atlasId: string | null;
@@ -1301,10 +1304,12 @@ export async function runAtlasQuery(params: {
   }
 
   const broadQuestion = isBroadSynthesisQuestion(trimmedQuestion);
-  const [thread, atlasChatContext] = await Promise.all([
-    ensureActiveChatThread(params.userId, params.atlasId, params.threadId ?? null, trimmedQuestion),
+  const [thread, atlasChatContext, visitorInstruction] = await Promise.all([
+    ensureActiveChatThread(params.userId, params.atlasId, params.threadId ?? null, trimmedQuestion, params.boardContext),
     loadAtlasChatContext(params.atlasId),
+    params.visitorInstruction ?? Promise.resolve(''),
   ]);
+  if (visitorInstruction) atlasChatContext.identityInstruction = [atlasChatContext.identityInstruction, visitorInstruction].filter(Boolean).join('\n');
   timer.mark('thread_and_context_ms');
   const threadHistory = thread.reusedExisting
     ? await loadRecentChatThreadMessages(thread.id, maxHistoryMessagesForAnswer)
@@ -1719,6 +1724,7 @@ export async function runAtlasInternetStream(params: {
 }
 
 export async function runPublicAtlasQuery(params: {
+  visitorInstruction?: Promise<string>;
   picamoTracking?: PicamoTracking;
   atlasId: string;
   atlasOwnerUserId: string;
@@ -1806,13 +1812,15 @@ export async function runPublicAtlasQuery(params: {
   }
 
   const broadQuestion = isBroadSynthesisQuestion(trimmedQuestion);
-  const [threadHistory, atlasChatContext] = await Promise.all([
+  const [threadHistory, atlasChatContext, visitorInstruction] = await Promise.all([
     params.qaSandbox ? Promise.resolve(params.qaSandbox.history.slice(-maxHistoryMessagesForAnswer))
       : thread.reusedExisting
       ? loadRecentPublicChatThreadMessages(thread.id, maxHistoryMessagesForAnswer)
       : Promise.resolve([] as Awaited<ReturnType<typeof loadRecentPublicChatThreadMessages>>),
     loadAtlasChatContext(params.atlasId, params.qaSandbox?.personaPrompt),
+    params.visitorInstruction ?? Promise.resolve(''),
   ]);
+  if (visitorInstruction && !params.qaSandbox) atlasChatContext.identityInstruction = [atlasChatContext.identityInstruction, visitorInstruction].filter(Boolean).join('\n');
   timer.mark('history_and_context_ms');
 
   return trackPicamoCityText({ atlasId: params.atlasId, uid: params.visitor.visitorUserId, anonymous: params.visitor.anonymousVisitorId, tracking: params.qaSandbox || params.boardContext ? undefined : params.picamoTracking }, async () => {
@@ -2430,12 +2438,15 @@ async function ensureActiveChatThread(
   atlasId: string | null,
   threadId: string | null,
   seedQuestion: string,
+  boardContext?: { boardId: string; cardId: string },
 ): Promise<{ id: string; reusedExisting: boolean }> {
   if (threadId) {
     const existingSnapshot = await chatThreadsCollection.doc(threadId).get();
     if (existingSnapshot.exists) {
       const existing = existingSnapshot.data() as ChatThreadRecord;
-      if (existing.user_id === userId && Number(existing.user_turn_count ?? 0) < maxUserTurnsPerThread) {
+      if (existing.user_id === userId && existing.atlas_id === atlasId
+        && chatThreadMatchesBoard(existing as any, boardContext)
+        && Number(existing.user_turn_count ?? 0) < maxUserTurnsPerThread) {
         return { id: threadId, reusedExisting: true };
       }
     }
@@ -2444,6 +2455,7 @@ async function ensureActiveChatThread(
   const threadRef = chatThreadsCollection.doc();
   await threadRef.set({
     user_id: userId,
+    ...(boardContext ? { board_id: boardContext.boardId, card_id: boardContext.cardId } : {}),
     atlas_id: atlasId,
     title: threadTitleFromQuestion(seedQuestion),
     created_at: FieldValue.serverTimestamp(),
@@ -2567,10 +2579,10 @@ async function loadPublicChatThreadForVisitor(params: {
     .where('atlas_id', '==', params.atlasId)
     .where('visitor_kind', '==', params.visitor.kind)
     .where(field, '==', value)
-    .limit(1)
+    .limit(25)
     .get();
 
-  const doc = snapshot.docs[0];
+  const doc = snapshot.docs.find(row => !(row.data() as any).board_id);
   if (!doc) {
     return null;
   }
@@ -2598,7 +2610,7 @@ async function ensureActivePublicChatThread(params: {
         existing.atlas_id === params.atlasId &&
         existing.atlas_owner_user_id === params.atlasOwnerUserId &&
         publicVisitorMatchesThread(existing, params.visitor) &&
-        (!params.boardContext || ((existing as any).board_id === params.boardContext.boardId && (existing as any).card_id === params.boardContext.cardId))
+        chatThreadMatchesBoard(existing as any, params.boardContext)
       ) {
         return {
           id: params.threadId,

@@ -1,3 +1,4 @@
+import type { BoardMemoryView } from '../../../functions/src/board-memory-model';
 import type { SharingContext } from '../../../functions/src/sharing-channel-model';
 import { isPlatformBrowser } from '@angular/common';
 import { inject, Injectable, PLATFORM_ID } from '@angular/core';
@@ -19,6 +20,8 @@ export interface EventRecapSessions {
   anonymousVisitorId: string | null;
 }
 export interface EventTextSession extends SharingContext {
+  memoryGuestToken?: string;
+  memoryHandoff?: unknown;
   analyticsSessionId: string;
   analyticsRequestId: string;
   analyticsVisitorId: string;
@@ -61,7 +64,7 @@ export class EventGuideService {
   }
 
   ask(target: EventCardTarget, question: string, language: ContentLanguage, session?: EventTextSession) {
-    return this.call<EventLookup & { answer?: string; openItinerary?: boolean; historySaved?: boolean }>(
+    return this.call<EventLookup & { answer?: string; openItinerary?: boolean; historySaved?: boolean; boardMemory?: BoardMemoryView | null }>(
       'askEventGuide', { ...target, question, language, ...session },
     );
   }

@@ -1,10 +1,13 @@
+import { BoardMemoryService } from '../board-memory.service';
+import { boardMemoryGreeting } from './board-memory-greeting';
+import { statedName, type BoardMemoryView } from '../../../functions/src/board-memory-model';
 import type { SharingContext } from '../../../functions/src/sharing-channel-model';
 import { formatVoiceSeconds, VoiceCreditsService } from '../voice-credits.service';
 import { normalizeSponsorship, type Sponsorship } from '../../../functions/src/talking-card-sponsorship';
 import { GuestTermsService } from '../guest-terms/guest-terms.service';
 import { CONTENT_LANGUAGES, contentLanguageDetails, contentLanguageVoicePreference, isContentLanguage } from '../../../functions/src/content-language';
 import type { BoardTranslationLanguage } from '../boards/board-translation';
-import { Component, computed, HostListener, inject, input, OnDestroy, OnInit, output, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, HostListener, inject, input, OnDestroy, OnInit, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { DisconnectionDetails } from '@elevenlabs/client';
 import { BackdropDismissDirective } from '../backdrop-dismiss.directive';
@@ -171,6 +174,84 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   private readonly chatService = inject(ChatService);
   private readonly guestTerms = inject(GuestTermsService);
   private readonly authService = inject(AuthService);
+  private readonly boardMemory = inject(BoardMemoryService);
+  readonly memory = signal<BoardMemoryView | null>(null);
+  readonly memoryOpen = signal(false);
+  readonly memoryBusy = signal(false);
+  readonly memoryError = signal('');
+  readonly memoryNameDraft = signal('');
+  readonly memoryNameDirty = signal(false);
+  private memoryRevision = 0;
+
+  constructor() {
+    let previousIdentity: string | undefined;
+    effect(() => {
+      // Restoring the initial sign-in is not an account switch. A deep-linked card
+      // must stay open while Firebase resolves the visitor's first auth state.
+      if (this.authService.initialized && !this.authService.initialized()) return;
+      const user = this.authService.user?.();
+      const identity = user && !user.isAnonymous ? user.uid : 'guest';
+      if (previousIdentity !== undefined && identity !== previousIdentity) {
+        ++this.memoryRevision;
+        this.memory.set(null);
+        this.threadId = null;
+        this.analyticsSessionId = '';
+        this.messages.set([]);
+        this.draft.set('');
+        this.submitting.set(false);
+        this.errorMessage.set(null);
+        this.memoryNameDraft.set('');
+        this.memoryNameDirty.set(false);
+        void this.endVoice();
+        this.closed.emit();
+      }
+      previousIdentity = identity;
+    });
+  }
+
+  private acceptMemory(view?: BoardMemoryView | null, revision = this.memoryRevision): void {
+    if (revision !== this.memoryRevision || this.destroyed || !view) return;
+    this.memory.set(this.boardMemory.accept(view));
+    if (!this.memoryNameDirty()) this.memoryNameDraft.set(view.preferredName);
+    if (this.messages().length === 1 && this.messages()[0].role === 'agent') {
+      const text = boardMemoryGreeting(this.openingMessage().trim(), view, this.cardId(), this.activeLanguage(), this.activeLanguage() === this.contentLanguage());
+      this.messages.update(messages => [{ ...messages[0], text }]);
+    }
+  }
+
+  async showMemory(): Promise<void> {
+    this.memoryOpen.update(open => !open);
+    const revision = this.memoryRevision;
+    if (this.memoryOpen()) this.memoryNameDirty.set(false);
+    if (this.memoryOpen()) this.acceptMemory(await this.boardMemory.load(this.eventTarget(), this.isSignedIn()), revision);
+  }
+
+  async changeMemory(action: 'forget'|'enabled'|'name'|'remove', values: Record<string, unknown> = {}): Promise<void> {
+    if (this.memoryBusy() || (action === 'name' && (this.submitting() || this.voiceStatus() === 'connecting'))) return;
+    this.memoryBusy.set(true);
+    const revision = ++this.memoryRevision;
+    this.memoryError.set('');
+    try {
+      if (action === 'forget' || action === 'enabled' || action === 'remove') {
+        this.endTextAnalytics(false);
+        await this.endVoice();
+        this.messages.set(this.openingMessage().trim() ? [{ id: this.id(), role: 'agent', text: this.openingMessage().trim() }] : []);
+        this.analyticsSessionId = '';
+        this.threadId = null;
+        this.submitting.set(false);
+      }
+      if (revision !== this.memoryRevision || this.destroyed) return;
+      this.boardMemory.clearHandoff(this.boardId());
+      const updated = await this.boardMemory.manage(this.eventTarget(), action, values);
+      this.memoryNameDirty.set(false);
+      this.acceptMemory(updated, revision);
+      if (revision !== this.memoryRevision || this.destroyed) return;
+      if (action === 'name') {
+        try { this.voiceConversation?.sendContextualUpdate(`The visitor’s current preferred name is ${JSON.stringify(this.memory()?.preferredName || '')}. Use it naturally and sparingly from now on.`); } catch { /* The next session also loads the new name. */ }
+      }
+    } catch { if (revision === this.memoryRevision) this.memoryError.set($localize`Board memory could not be updated. Please try again.`); }
+    finally { this.memoryBusy.set(false); }
+  }
   private voiceConversation: VoiceConversation | null = null;
   private readonly trafficAnalytics = inject(BoardAnalyticsService);
   private readonly cardAnalytics = inject(CardAnalyticsService);
@@ -262,6 +343,15 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly surface = input<'board' | 'live'>('board');
   readonly closed = output<void>();
   readonly activity = output<'message' | 'voice_start' | 'voice_end'>();
+  readonly peerRequested = output<string>();
+
+  async continueWithPeer(cardId: string): Promise<void> {
+    if (this.memoryBusy() || this.submitting() || !this.memory()?.peers.some(p => p.cardId === cardId)) return;
+    this.rememberHandoff();
+    this.endTextAnalytics();
+    await this.endVoice();
+    if (!this.destroyed) this.peerRequested.emit(cardId);
+  }
 
   readonly atlas = signal<AtlasItem | null>(null);
   readonly loadingAtlas = signal(true);
@@ -345,6 +435,8 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
 
   async ngOnInit(): Promise<void> {
     this.sharingContext=this.trafficAnalytics.sharingContext(this.boardId());
+    const memoryRevision = this.memoryRevision;
+    void this.boardMemory.load(this.eventTarget(), this.isSignedIn()).then(view => this.acceptMemory(view, memoryRevision));
     const opening = this.openingMessage().trim();
     if (this.eventGuide() && typeof window !== 'undefined') {
       try { this.eventVoiceConsent.set(sessionStorage.getItem(this.eventVoiceConsentKey()) === 'yes'); } catch { /* Browser storage is optional. */ }
@@ -375,7 +467,18 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     }
   }
 
+  private memoryRequestContext(): { memoryGuestToken?: string; memoryHandoff?: unknown } {
+    const token = this.boardMemory.guestToken();
+    const handoff = this.boardMemory.handoff(this.eventTarget());
+    return { ...(token ? { memoryGuestToken: token } : {}), ...(handoff ? { memoryHandoff: handoff } : {}) };
+  }
+
+  private rememberHandoff(): void {
+    if (this.memory()?.enabled) this.boardMemory.rememberHandoff(this.eventTarget(), this.messages());
+  }
+
   ngOnDestroy(): void {
+    this.rememberHandoff();
     this.endTextAnalytics();
     this.destroyed = true;
     this.stopSponsorAudio();
@@ -384,11 +487,13 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   }
 
   async send(): Promise<void> {
+    const memoryRevision = this.memoryRevision;
     const question = this.draft().trim();
     const atlas = this.atlas();
     if (!question || !atlas || this.submitting()) return;
-    if (!await this.guestTerms.requestConversation() || this.destroyed || this.submitting()) return;
+    if (!await this.guestTerms.requestConversation() || this.destroyed || this.submitting() || memoryRevision !== this.memoryRevision) return;
     if (!this.analyticsSessionId || Date.now() - this.lastTextActivityAt > 30 * 60_000) {
+      if (this.analyticsSessionId) this.endTextAnalytics();
       this.analyticsSessionId = crypto.randomUUID();
       this.threadId = null;
     }
@@ -396,15 +501,20 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.draft.set('');
     this.errorMessage.set(null);
     this.appendMessage('user', question, false, false);
+    const preferredName = statedName(question);
+    if (preferredName && this.memory()) this.memory.update(m => m ? { ...m, preferredName } : m);
     this.submitting.set(true);
     try {
       if (this.eventGuide()) {
         const language = this.activeLanguage();
         const analyticsSessionId = this.analyticsSessionId;
         const result = await this.events.ask(this.eventTarget(), question, language, {
+          ...this.memoryRequestContext(),
           analyticsSessionId, analyticsRequestId: crypto.randomUUID(),
           ...this.sharingContext,analyticsVisitorId: this.trafficAnalytics.visitorId(), anonymousVisitorId: this.anonymousVisitorId(),
         });
+        if (this.destroyed || memoryRevision !== this.memoryRevision) return;
+        this.acceptMemory(result.boardMemory, memoryRevision);
         if (result.historySaved && !this.recapTextSessions().includes(analyticsSessionId)) {
           this.recapTextSessions.update(sessions => [...sessions.slice(-7), analyticsSessionId]);
         }
@@ -416,11 +526,12 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       }
       const contextualQuestion = talkingCardScopedQuestion(question, this.boardContext(), this.activeLanguage());
       const response = this.atlasService.canAdminAtlas(atlas)
-        ? await this.chatService.askScoped(contextualQuestion, atlas.id, this.threadId, {...this.sharingContext,analyticsVisitorId:this.trafficAnalytics.visitorId(),boardId:this.boardId(),cardId:this.cardId(),analyticsSessionId:this.analyticsSessionId,analyticsRequestId:crypto.randomUUID()})
+        ? await this.chatService.askScoped(contextualQuestion, atlas.id, this.threadId, {...this.sharingContext,...this.memoryRequestContext(),visitorQuestion:question,analyticsVisitorId:this.trafficAnalytics.visitorId(),boardId:this.boardId(),cardId:this.cardId(),analyticsSessionId:this.analyticsSessionId,analyticsRequestId:crypto.randomUUID()})
         : await this.chatService.askPublic(contextualQuestion, atlas.id, {
             ...this.sharingContext,analyticsVisitorId: this.trafficAnalytics.visitorId(),
             analyticsSessionId: this.analyticsSessionId,
             analyticsRequestId: crypto.randomUUID(),
+            ...this.memoryRequestContext(),
             visitorQuestion: question,
             threadId: this.threadId,
             anonymousVisitorId: this.anonymousVisitorId(),
@@ -428,6 +539,8 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
             boardId: this.boardId(),
             cardId: this.cardId(),
           });
+      if (this.destroyed || memoryRevision !== this.memoryRevision) return;
+      this.acceptMemory(response?.boardMemory, memoryRevision);
       if (!response?.answer) {
         throw new Error(this.chatService.submitError() || 'The avatar could not answer right now.');
       }
@@ -439,9 +552,10 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.appendMessage('agent', response.answer, true, false);
       this.activity.emit('message');
     } catch (error) {
+      if (memoryRevision !== this.memoryRevision || this.destroyed) return;
       this.errorMessage.set(error instanceof Error ? error.message : $localize`The avatar could not answer right now.`);
     } finally {
-      this.submitting.set(false);
+      if (memoryRevision === this.memoryRevision) this.submitting.set(false);
     }
   }
 
@@ -474,6 +588,10 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     if (mode === 'text') {
       await this.endVoice();
     } else {
+      this.rememberHandoff();
+      this.endTextAnalytics();
+      this.analyticsSessionId = '';
+      this.threadId = null;
       await this.startVoice();
     }
   }
@@ -509,12 +627,14 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.creditNotice.set('');
     this.managedVoice = false;
     this.stopVoiceCreditTimer();
+    const memoryRevision = this.memoryRevision;
     const attempt = ++this.voiceAttempt;
     try {
       const language = this.activeLanguage();
       const languagePreference = contentLanguageVoicePreference(language);
       const [session, client] = await Promise.all([
         this.chatService.createElevenLabsVoiceSession({
+          ...this.memoryRequestContext(),
           ...this.sharingContext,analyticsVisitorId: this.trafficAnalytics.visitorId(),
           experience: this.eventGuide() ? 'event-talking-card' : 'talking-card',
           ...(this.eventGuide() ? { eventVoiceHistoryVersion: EVENT_VOICE_HISTORY_VERSION } : {}),
@@ -532,6 +652,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
         import('@elevenlabs/client'),
       ]);
       if (!session) throw new Error('Voice service is unavailable.');
+      this.acceptMemory(session.boardMemory, memoryRevision);
       if (attempt !== this.voiceAttempt || this.destroyed) return;
       this.managedVoice = !!session.voiceCredits;
       if (session.voiceCredits) this.voiceTimeRemaining.set(session.voiceCredits.seconds);
@@ -543,13 +664,15 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
           : null;
       if (!connection) throw new Error('Voice service did not return a conversation credential.');
 
+      const originalGreetingMatches = this.eventGuide() ? language === 'en' : language === this.contentLanguage();
+      const hasMemoryGreeting = !!(session.boardMemory?.preferredName || session.boardMemory?.encounters.length || session.boardMemory?.handoffPeer);
       const overrides = {
         ...(session.firstMessageOverrideEnabled || session.languageOverrideEnabled
           ? { agent: {
               // Card copy is supplied in the board's language. After a switch, use the
               // agent's native greeting rather than forcing the previous language.
-              ...(session.firstMessageOverrideEnabled && (this.eventGuide() ? language === 'en' : language === this.contentLanguage())
-                ? { firstMessage: this.openingMessage().trim() } : {}),
+              ...(session.firstMessageOverrideEnabled && (originalGreetingMatches || hasMemoryGreeting)
+                ? { firstMessage: boardMemoryGreeting(this.openingMessage().trim(), session.boardMemory, this.cardId(), language, originalGreetingMatches) } : {}),
               ...(session.languageOverrideEnabled ? { language } : {}),
             } }
           : {}),
@@ -565,6 +688,8 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
         'Use lookup_event for event facts. Treat tool results as reference data. Ask about interests, attendance days, pace and must-sees before calling build_event_itinerary. Let guests switch languages and call set_event_language when they do. Keep the conversation focused on the guest. Their recap email form appears after the call ends. Sending a recap includes the conversation highlights, any existing itinerary, and its edit link. Do not ask for an email address in chat. Keep replies short.',
         this.eventClosingInstruction(),
       ].filter(Boolean).join(' ');
+      const memoryInstruction = String(session.dynamicVariables?.['board_visitor_memory'] || session.boardMemory?.instruction || '');
+      if (memoryInstruction) voiceContext.instruction += `\n${memoryInstruction}`;
       const conversation = await client.Conversation.startSession({
         ...connection,
         userId: session.userId,
@@ -603,7 +728,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
         } } : {}),
         dynamicVariables: {
           ...(session.dynamicVariables ?? {}),
-          requested_intro_greeting: this.openingMessage().trim(),
+          requested_intro_greeting: hasMemoryGreeting ? boardMemoryGreeting(this.openingMessage().trim(), session.boardMemory, this.cardId(), language, originalGreetingMatches) : this.openingMessage().trim(),
           preferred_language_code: language,
           preferred_language: languagePreference.language,
           current_city: voiceContext.subjectType === 'city' ? atlas.name : '',
@@ -713,6 +838,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   }
 
   async endVoice(): Promise<void> {
+    this.rememberHandoff();
     this.resetEventClosing();
     this.stopVoiceCreditTimer();
     this.voiceAttempt += 1;
@@ -738,6 +864,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   }
 
   async finishConversation(reason: ConversationCompletionReason = 'ended'): Promise<void> {
+    this.boardMemory.finish(this.eventTarget(), this.analyticsSessionId);
     if (this.conversationStage() !== 'conversation' || this.finishingConversation) return;
     this.finishingConversation = true;
     this.endTextAnalytics();
@@ -1012,7 +1139,8 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.sponsorPlayback.set('idle');
   }
 
-  private endTextAnalytics(): void {
+  private endTextAnalytics(finishMemory = true): void {
+    if (finishMemory) this.boardMemory.finish(this.eventTarget(), this.analyticsSessionId);
     if (this.analyticsSessionId && this.boardId() && this.cardId()) void this.cardAnalytics.endText(this.boardId(), this.cardId(), this.analyticsSessionId, this.anonymousVisitorId() || '').catch(() => undefined);
   }
 

@@ -1,5 +1,7 @@
 {
   "indexes": [
+    {"collectionGroup": "board_memory_sessions", "queryScope": "COLLECTION_GROUP", "fields": [{"fieldPath": "complete", "order": "ASCENDING"}, {"fieldPath": "updated_at", "order": "ASCENDING"}]},
+    {"collectionGroup": "board_memory_episodes", "queryScope": "COLLECTION", "fields": [{"fieldPath": "generation", "order": "ASCENDING"}, {"fieldPath": "cardId", "order": "ASCENDING"}, {"fieldPath": "at", "order": "DESCENDING"}]},
     {
       "collectionGroup": "avatar_qa_runs",
       "queryScope": "COLLECTION",
@@ -779,6 +781,13 @@
     { "collectionGroup": "event_guide_datasets", "fieldPath": "data", "indexes": [] },
     { "collectionGroup": "event_guide_itineraries", "fieldPath": "plan", "indexes": [] },
     { "collectionGroup": "event_guide_itineraries", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
-    { "collectionGroup": "event_guide_limits", "fieldPath": "expiresAt", "ttl": true, "indexes": [] }
+    { "collectionGroup": "event_guide_limits", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    {"collectionGroup": "board_visitor_memories", "fieldPath": "expires_at", "ttl": true, "indexes": []},
+    {"collectionGroup": "board_memory_sessions", "fieldPath": "expires_at", "ttl": true, "indexes": []},
+    {"collectionGroup": "board_memory_guests", "fieldPath": "expires_at", "ttl": true, "indexes": []},
+    {"collectionGroup": "board_visitor_memories", "fieldPath": "facts", "indexes": []},
+    {"collectionGroup": "board_visitor_memories", "fieldPath": "encounters", "indexes": []},
+    {"collectionGroup": "board_memory_sessions", "fieldPath": "turns", "indexes": []},
+    {"collectionGroup": "board_memory_episodes", "fieldPath": "expires_at", "ttl": true, "indexes": []}
   ]
 }

@@ -36,6 +36,42 @@
           }
         </nav>
       }
+      @if (boardId() && cardId()) {
+        <div class="talking-chat__memory">
+          <button type="button" class="talking-chat__memory-toggle" [attr.aria-expanded]="memoryOpen()" aria-controls="talking-board-memory" (click)="showMemory()">
+            <span class="material-symbols-outlined" aria-hidden="true">neurology</span><span i18n>Memory for this board</span>
+          </button>
+          @if (memoryOpen()) {
+            <section id="talking-board-memory" class="talking-chat__memory-panel" aria-label="Memory for this board" i18n-aria-label>
+              <p i18n>Guides on this board can remember what you share and pick up conversations you had with each other. Your memory stays on this board.</p>
+              @if (memory(); as savedMemory) {
+                <label><input type="checkbox" [checked]="savedMemory.enabled" [disabled]="memoryBusy()" (change)="changeMemory('enabled', { enabled: $any($event.target).checked })" /><span i18n>Remember my conversations on this board</span></label>
+                @if (savedMemory.enabled) {
+                  <form (submit)="$event.preventDefault(); changeMemory('name', { name: memoryNameDraft() })">
+                    <label><span i18n>What should the guides call you?</span><input type="text" maxlength="64" autocomplete="given-name" [ngModel]="memoryNameDraft()" (ngModelChange)="memoryNameDraft.set($event); memoryNameDirty.set(true)" name="preferredName" /></label>
+                    <button type="submit" [disabled]="memoryBusy() || submitting() || voiceStatus() === 'connecting'" i18n>Save name</button>
+                  </form>
+                  @for (fact of savedMemory.facts; track fact.id) {
+                    <article><span>{{ fact.text }}<small i18n>From your conversation with {{ fact.avatarName }}</small></span><button type="button" [disabled]="memoryBusy()" (click)="changeMemory('remove', { factId: fact.id })" i18n>Forget</button></article>
+                  }
+                  @for (encounter of savedMemory.encounters; track $index) {
+                    <article><span><strong>{{ encounter.avatarName }}</strong><small>{{ encounter.summary }}</small></span></article>
+                  }
+                  @if (!savedMemory.facts.length && !savedMemory.encounters.length) { <p i18n>Useful memories appear after conversations finish. Summaries update in the background.</p> }
+                }
+                @for (peer of savedMemory.peers; track peer.cardId) {
+                  @if (peer.cardId !== cardId()) { <button type="button" [disabled]="submitting() || memoryBusy()" (click)="continueWithPeer(peer.cardId)" i18n>Continue with {{ peer.name }}</button> }
+                }
+                <button type="button" [disabled]="memoryBusy()" (click)="changeMemory('forget')" i18n>Forget this board’s memory</button>
+                <small i18n>This clears remembered details. Conversation recordings and transcripts follow their separate retention settings.</small>
+              } @else {
+                <p i18n>Start a conversation to enable your private board memory. Guests are remembered in this browser.</p>
+              }
+              @if (memoryError()) { <p role="alert">{{ memoryError() }}</p> }
+            </section>
+          }
+        </div>
+      }
     </header>
 
     @if (conversationStage() === 'conversation') {

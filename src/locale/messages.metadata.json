@@ -4295,6 +4295,10 @@
     "source": "Get in touch",
     "file": "src/app/teams/teams.html"
   },
+  "2240088124134986172": {
+    "source": "From your conversation with {$INTERPOLATION}",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.html"
+  },
   "2241508602425256033": {
     "source": "First",
     "file": "src/app/boards/boards.html"
@@ -4410,6 +4414,10 @@
   "2276214313950636551": {
     "source": "TalkThru signups",
     "file": "src/app/admin-users/talkthru-interests-admin.html"
+  },
+  "2276677934323143376": {
+    "source": "What should the guides call you?",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.html"
   },
   "2277251651635106589": {
     "source": "{$START_TAG_SPAN}construction{$CLOSE_TAG_SPAN} Start building ",
@@ -5142,6 +5150,10 @@
   "2473528728074319344": {
     "source": "PinTalk",
     "file": "src/app/off-grids/off-grid-detail.html"
+  },
+  "2474175100059228504": {
+    "source": "Save name",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.html"
   },
   "2474241476626712936": {
     "source": "Collapse notes",
@@ -7306,6 +7318,10 @@
   "3127552806282514231": {
     "source": "Watch Picamo fill this board in. You can edit it while it works.",
     "file": "src/app/kiwi/kiwi.ts"
+  },
+  "3128248047222907230": {
+    "source": "Forget this board’s memory",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.html"
   },
   "3128911811072399567": {
     "source": " {$INTERPOLATION} ready/retry · {$INTERPOLATION_1} skipped/created ",
@@ -11775,6 +11791,10 @@
     "source": "Copy",
     "file": "src/app/boards/boards.html"
   },
+  "4324014649445417243": {
+    "source": "Forget",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.html"
+  },
   "4328638021908943937": {
     "source": "Who would you like to join?",
     "file": "src/app/boards/boards.html"
@@ -12590,6 +12610,10 @@
   "4562583252845827168": {
     "source": "Add admin",
     "file": "src/app/atlas-manage/atlas-manage.ts"
+  },
+  "4563954892654083415": {
+    "source": "This clears remembered details. Conversation recordings and transcripts follow their separate retention settings.",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.html"
   },
   "4563965495368336177": {
     "source": "Skip",
@@ -15171,6 +15195,10 @@
     "source": "This report link expires {$INTERPOLATION} UTC and can be revoked by its owner.",
     "file": "src/app/shared-analytics/shared-analytics.html"
   },
+  "5326104867232930215": {
+    "source": "Useful memories appear after conversations finish. Summaries update in the background.",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.html"
+  },
   "5327783398991797788": {
     "source": "No account needed. We use your email only for this plan and its updates.",
     "file": "src/app/boards/boards.html"
@@ -15454,6 +15482,10 @@
   "53974858342710350": {
     "source": "Video branding could not be loaded.",
     "file": "src/app/boards/boards.ts"
+  },
+  "5400837055424231104": {
+    "source": "Memory for this board",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.html"
   },
   "5401235049169008975": {
     "source": "Open source page",
@@ -16299,6 +16331,10 @@
     "source": "Keep at least three complete questions before previewing.",
     "file": "src/app/boards/boards.ts"
   },
+  "5634046187279178187": {
+    "source": "Continue with {$INTERPOLATION}",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.html"
+  },
   "5634165998551202725": {
     "source": "Filter by struggle",
     "file": "src/app/fence-line/fence-line.html"
@@ -16790,6 +16826,10 @@
   "5760998463382989325": {
     "source": "The Ozempic & GLP-1 Revolution",
     "file": "src/app/public-wiki-catalog.ts"
+  },
+  "5761193036819764178": {
+    "source": "Board memory could not be updated. Please try again.",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.ts"
   },
   "5761257821826591766": {
     "source": "You do not have an avatar yet. Choose “Create a new avatar” to make one here.",
@@ -24751,6 +24791,10 @@
     "source": "Picamo is still adding photos. Wait until the board draft is ready.",
     "file": "src/app/kiwi/kiwi.ts"
   },
+  "801513899136148096": {
+    "source": "Remember my conversations on this board",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.html"
+  },
   "8018560153410717088": {
     "source": "Tracking is ready",
     "file": "src/app/board-insights/board-insights.html"
@@ -27971,6 +28015,10 @@
     "source": "Collapse all",
     "file": "src/app/boards/boards.html"
   },
+  "8951583772140145964": {
+    "source": "Guides on this board can remember what you share and pick up conversations you had with each other. Your memory stays on this board.",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.html"
+  },
   "895173780236806523": {
     "source": "Open board",
     "file": "src/app/boards/boards.html"
@@ -28122,6 +28170,10 @@
   "8982689265809943191": {
     "source": "Voice time includes only provider-verified seconds within the selected UTC dates. Conversations are counted on their start date.",
     "file": "src/app/board-insights/board-insights.html"
+  },
+  "8983949723371725881": {
+    "source": "Start a conversation to enable your private board memory. Guests are remembered in this browser.",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.html"
   },
   "898415594139342999": {
     "source": "Michigan residents fought a giant incinerator for decades until it closed in 2019, proving fenceline organizing can win.",

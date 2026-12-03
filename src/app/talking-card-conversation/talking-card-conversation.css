@@ -451,3 +451,19 @@
 .talking-chat.has-recap:has(> .talking-chat__recap-privacy) { grid-template-rows: auto auto minmax(0, 1fr); }
 
 .talking-chat__message p, .talking-chat__transcript-line p { overflow-wrap: anywhere; }
+
+/* Keep the memory add-on inside the existing header; the conversation grid and voice controls retain their layout. */
+.talking-chat__memory { position: relative; flex: 1 0 100%; min-width: 0; margin-top: -6px; }
+.talking-chat__memory-toggle { display: inline-flex; align-items: center; gap: 5px; border: 0; padding: 3px 0; color: var(--muted); background: transparent; font: inherit; font-size: .7rem; cursor: pointer; }
+.talking-chat__memory-toggle .material-symbols-outlined { font-size: 1rem; color: var(--accent); }
+.talking-chat__memory-panel { position: absolute; z-index: 10; top: 100%; inset-inline: 0; box-shadow: 0 14px 38px rgba(0, 0, 0, .18); display: grid; gap: 10px; max-height: min(360px, 42dvh); overflow: auto; margin-top: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); font-size: .75rem; line-height: 1.5; }
+.talking-chat__memory-panel p { margin: 0; }
+.talking-chat__memory-panel label { display: flex; align-items: center; gap: 7px; }
+.talking-chat__memory-panel form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.talking-chat__memory-panel form label { display: grid; flex: 1; gap: 3px; min-width: 120px; }
+.talking-chat__memory-panel input[type=text] { min-width: 0; width: 100%; padding: 7px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: var(--surface); }
+.talking-chat__memory-panel article { display: flex; align-items: start; justify-content: space-between; gap: 8px; padding-block: 6px; border-top: 1px solid var(--line); }
+.talking-chat__memory-panel small { display: block; color: var(--muted); }
+.talking-chat__memory-panel button { width: fit-content; flex: none; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--accent); background: var(--soft-fill); font: inherit; cursor: pointer; }
+.talking-chat__memory-panel button:disabled { opacity: .5; cursor: wait; }
+.talking-chat__memory-toggle:focus-visible, .talking-chat__memory-panel button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

@@ -1,3 +1,4 @@
+import type { BoardMemoryView } from '../../functions/src/board-memory-model';
 import type { SharingContext } from '../../functions/src/sharing-channel-model';
 import { PicamoTrackingService, type PicamoTracking } from './picamo-tracking.service';
 import { isPlatformBrowser } from '@angular/common';
@@ -28,6 +29,7 @@ import { getFirebaseConfig } from './firebase.config';
 import { getFirebaseFirestore, getFirebaseFunctions } from './firebase.client';
 
 export type AskAtlasResponse = {
+  boardMemory?: BoardMemoryView | null;
   answer: string;
   citedEntryIds: string[];
   citedPassages: CitationPassage[];
@@ -48,6 +50,7 @@ type PublicChatStateResponse = {
 };
 
 export type AskPublicAtlasResponse = {
+  boardMemory?: BoardMemoryView | null;
   blocked: boolean;
   answer: string;
   citedEntryIds: string[];
@@ -88,6 +91,7 @@ type ChatAnswerSpeechResponse = {
 };
 
 export type ElevenLabsVoiceSessionResponse = {
+  boardMemory?: BoardMemoryView | null;
   voiceCredits?: { seconds: number; paid: boolean };
   conversationToken?: string | null;
   signedUrl?: string | null;
@@ -284,14 +288,14 @@ export class ChatService {
     question: string,
     atlasId: string,
     threadId?: string | null,
-    context?: SharingContext & {boardId:string;cardId:string;analyticsSessionId:string;analyticsRequestId:string;analyticsVisitorId?:string},
+    context?: SharingContext & {boardId:string;cardId:string;analyticsSessionId:string;analyticsRequestId:string;analyticsVisitorId?:string;memoryGuestToken?:string;memoryHandoff?:unknown;visitorQuestion?:string},
   ): Promise<AskAtlasResponse | null> {
     if (!this.functions || !atlasId.trim()) return null;
     this.isSubmitting.set(true);
     this.submitError.set(null);
     try {
       const askAtlas = httpsCallable<
-        SharingContext & { question: string; threadId?: string | null; atlasId: string; answerMode: 'wiki'; boardId?:string;cardId?:string;analyticsVisitorId?:string;analyticsSessionId?:string;analyticsRequestId?:string },
+        SharingContext & { question: string; threadId?: string | null; atlasId: string; answerMode: 'wiki'; boardId?:string;cardId?:string;analyticsVisitorId?:string;analyticsSessionId?:string;analyticsRequestId?:string; memoryGuestToken?:string;memoryHandoff?:unknown; visitorQuestion?:string },
         AskAtlasResponse
       >(this.functions, 'askAtlas');
       const { data } = await askAtlas({
@@ -567,6 +571,8 @@ export class ChatService {
       cardId?: string | null;
       threadId?: string | null;
       anonymousVisitorId?: string | null;
+      memoryGuestToken?: string;
+      memoryHandoff?: unknown;
       topicIds?: string[];
       answerMode?: 'wiki' | 'internet';
       startNewThread?: boolean;
@@ -595,6 +601,8 @@ export class ChatService {
           cardId?: string | null;
           threadId?: string | null;
           anonymousVisitorId?: string | null;
+          memoryGuestToken?: string;
+          memoryHandoff?: unknown;
           topicIds?: string[];
           answerMode?: 'wiki' | 'internet';
           startNewThread?: boolean;
@@ -614,6 +622,8 @@ export class ChatService {
         boardId: options?.boardId ?? null,
         cardId: options?.cardId ?? null,
         threadId: options?.threadId ?? null,
+        memoryGuestToken: options?.memoryGuestToken,
+        memoryHandoff: options?.memoryHandoff,
         anonymousVisitorId: options?.anonymousVisitorId ?? null,
         topicIds: options?.topicIds,
         answerMode: options?.answerMode === 'internet' ? 'internet' : 'wiki',
@@ -666,6 +676,8 @@ export class ChatService {
   }
 
   async createElevenLabsVoiceSession(options: SharingContext & {
+    memoryGuestToken?: string;
+    memoryHandoff?: unknown;
     analyticsVisitorId?: string;
     experience?: 'talking-card' | 'event-talking-card';
     eventVoiceHistoryVersion?: number;
@@ -688,6 +700,8 @@ export class ChatService {
 
     const createVoiceSession = httpsCallable<
       SharingContext & {
+        memoryGuestToken?: string;
+        memoryHandoff?: unknown;
         analyticsVisitorId?: string;
         experience?: 'talking-card' | 'event-talking-card';
         eventVoiceHistoryVersion?: number;
@@ -709,6 +723,8 @@ export class ChatService {
 
     const { data } = await createVoiceSession({
       sharingChannel:options.sharingChannel,channelEntryCardId:options.channelEntryCardId,channelVisitId:options.channelVisitId,
+      memoryGuestToken: options.memoryGuestToken,
+      memoryHandoff: options.memoryHandoff,
       analyticsVisitorId: options.analyticsVisitorId,
       experience: options.experience,
       ...(options.eventVoiceHistoryVersion === undefined ? {} : { eventVoiceHistoryVersion: options.eventVoiceHistoryVersion }),

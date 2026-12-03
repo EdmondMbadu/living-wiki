@@ -1,3 +1,6 @@
+import { BoardMemoryService } from '../board-memory.service';
+import { boardMemoryGreeting } from './board-memory-greeting';
+import type { BoardMemoryView } from '../../../functions/src/board-memory-model';
 import { GuestTermsService } from '../guest-terms/guest-terms.service';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -57,8 +60,11 @@ describe('TalkingCardConversationComponent', () => {
     sendVoiceConversationSummary: jasmine.createSpy('sendVoiceConversationSummary'),
     submitError: jasmine.createSpy('submitError').and.returnValue(null),
   };
+  const memoryService = { load: jasmine.createSpy('loadMemory').and.resolveTo(null), guestToken: () => undefined, handoff: () => undefined, rememberHandoff: jasmine.createSpy('rememberHandoff'), clearHandoff: jasmine.createSpy('clearHandoff'), accept: (view: BoardMemoryView) => view, finish: jasmine.createSpy('finishMemory'), manage: jasmine.createSpy('manageMemory') };
   const events = { ask: jasmine.createSpy('ask'), send: jasmine.createSpy('send'), plan: jasmine.createSpy('plan') };
   const signedIn = signal(false);
+  const authUser = signal<{uid: string; isAnonymous: boolean} | null>(null);
+  const authInitialized = signal(true);
   const userEmail = signal('');
   const userName = signal('');
   const voiceCredits = {
@@ -67,6 +73,8 @@ describe('TalkingCardConversationComponent', () => {
     quote: jasmine.createSpy('quoteVoiceCredits'),
   };
   const authService = {
+    initialized: authInitialized,
+    user: authUser,
     isAuthenticated: signedIn,
     email: userEmail,
     displayName: userName,
@@ -75,6 +83,12 @@ describe('TalkingCardConversationComponent', () => {
   };
 
   beforeEach(async () => {
+    authUser.set(null);
+    authInitialized.set(true);
+    memoryService.load.calls.reset(); memoryService.load.and.resolveTo(null);
+    memoryService.rememberHandoff.calls.reset(); memoryService.clearHandoff.calls.reset();
+    memoryService.rememberHandoff.and.stub(); memoryService.clearHandoff.and.stub();
+    memoryService.finish.calls.reset(); memoryService.manage.calls.reset();
     chatService.sponsorshipSpeech.calls.reset(); chatService.sponsorshipSpeech.and.resolveTo(null);
     atlasService.getTalkingCardAvatar.calls.reset();
     atlasService.getTalkingCardAvatar.and.resolveTo(atlas);
@@ -106,6 +120,7 @@ describe('TalkingCardConversationComponent', () => {
         { provide: AtlasService, useValue: atlasService },
         { provide: AuthService, useValue: authService },
         { provide: ChatService, useValue: chatService },
+        { provide: BoardMemoryService, useValue: memoryService },
         { provide: EventGuideService, useValue: events },
         { provide: VoiceCreditsService, useValue: voiceCredits },
       ],
@@ -1213,6 +1228,104 @@ describe('TalkingCardConversationComponent', () => {
     expect(fixture.componentInstance.recapError()).toBe('Enter a valid email address.');
     expect(chatService.sendVoiceConversationSummary).not.toHaveBeenCalled();
   });
+  it('keeps first-time greetings unchanged and attributes returning greetings to the right peer', () => {
+    const original = 'Hi! I’m Clara.';
+    expect(boardMemoryGreeting(original, null, 'clara', 'en')).toBe(original);
+    const view = { enabled: true, generation: 'g', instruction: '', preferredName: 'Ed', facts: [], peers: [], encounters: [
+      { cardId: 'teddy', atlasId: 'teddy-avatar', avatarName: 'Teddy', summary: 'Talked about his ear.', at: 1 },
+    ] } as BoardMemoryView;
+    expect(boardMemoryGreeting(original, view, 'clara', 'en')).toContain('You last spoke with Teddy');
+    expect(boardMemoryGreeting(original, view, 'teddy', 'en')).not.toContain('You last spoke with Teddy');
+    expect(boardMemoryGreeting(original, { ...view, enabled: false }, 'clara', 'en')).not.toContain('Teddy');
+  });
+
+  it('does not wait for memory before making the existing conversation available', async () => {
+    memoryService.load.and.returnValue(new Promise(() => {}));
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', atlas.id);
+    fixture.componentRef.setInput('boardId', 'event-board');
+    fixture.componentRef.setInput('cardId', 'event-card');
+    fixture.componentRef.setInput('eventGuide', eventGuide);
+    fixture.detectChanges(); await fixture.whenStable();
+    expect(fixture.componentInstance.loadingAtlas()).toBeFalse();
+    expect(fixture.componentInstance.unavailable()).toBeFalse();
+  });
+
+  it('exposes board-specific memory controls and retires the current text session after forgetting', async () => {
+    const view = { enabled: true, generation: 'g', instruction: '', preferredName: 'Ed', facts: [], peers: [], encounters: [] } as BoardMemoryView;
+    memoryService.load.and.resolveTo(view);
+    memoryService.manage.and.resolveTo({ ...view, generation: 'cleared', preferredName: '' });
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', atlas.id);
+    fixture.componentRef.setInput('boardId', 'event-board');
+    fixture.componentRef.setInput('cardId', 'event-card');
+    fixture.componentRef.setInput('eventGuide', eventGuide);
+    fixture.detectChanges(); await fixture.whenStable();
+    fixture.componentInstance.memoryOpen.set(true); fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#talking-board-memory input[type=text]')?.value).toBe('Ed');
+    await fixture.componentInstance.changeMemory('forget');
+    expect(memoryService.manage).toHaveBeenCalledWith({ boardId: 'event-board', cardId: 'event-card' }, 'forget', {});
+    expect(fixture.componentInstance.memory()?.generation).toBe('cleared');
+  });
+
+  it('rejects a late memory load after the visitor has forgotten the board', async () => {
+    const handoffActions: string[] = [];
+    memoryService.clearHandoff.and.callFake(() => { handoffActions.push('clear'); });
+    memoryService.rememberHandoff.and.callFake(() => { handoffActions.push('remember'); });
+    const view = { enabled: true, generation: 'old', instruction: '', preferredName: 'OldName', facts: [], peers: [], encounters: [] } as BoardMemoryView;
+    let resolveMemory!: (value: BoardMemoryView) => void;
+    memoryService.load.and.returnValue(new Promise(resolve => { resolveMemory = resolve; }));
+    memoryService.manage.and.resolveTo({ ...view, generation: 'new', preferredName: '' });
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', atlas.id);
+    fixture.componentRef.setInput('boardId', 'event-board');
+    fixture.componentRef.setInput('cardId', 'event-card');
+    fixture.componentRef.setInput('eventGuide', eventGuide);
+    fixture.detectChanges(); await fixture.whenStable();
+    fixture.componentInstance.memory.set(view);
+    fixture.componentInstance.messages.set([{ id: 'old', role: 'user', text: 'An old private detail.' }]);
+    await fixture.componentInstance.changeMemory('forget');
+    resolveMemory(view); await fixture.whenStable();
+    expect(fixture.componentInstance.memory()?.generation).toBe('new');
+    expect(fixture.componentInstance.memory()?.preferredName).toBe('');
+    expect(handoffActions.at(-1)).toBe('clear');
+  });
+
+  it('does not show a previous account’s memory when a management response arrives after an account switch', async () => {
+    const view = { enabled: true, generation: 'previous-account', instruction: '', preferredName: 'PrivateName', facts: [], peers: [], encounters: [] } as BoardMemoryView;
+    let resolveManage!: (value: BoardMemoryView) => void;
+    memoryService.manage.and.returnValue(new Promise(resolve => { resolveManage = resolve; }));
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', atlas.id);
+    fixture.componentRef.setInput('boardId', 'event-board');
+    fixture.componentRef.setInput('cardId', 'event-card');
+    fixture.componentRef.setInput('eventGuide', eventGuide);
+    fixture.detectChanges(); await fixture.whenStable();
+    const pending = fixture.componentInstance.changeMemory('name', { name: 'PrivateName' });
+    authUser.set({ uid: 'different-account', isAnonymous: false });
+    fixture.detectChanges(); await fixture.whenStable();
+    resolveManage(view); await pending;
+    expect(fixture.componentInstance.memory()).toBeNull();
+  });
+
+  it('keeps a deep-linked card open while the initial sign-in is restored', async () => {
+    authInitialized.set(false);
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', atlas.id);
+    fixture.componentRef.setInput('boardId', 'event-board');
+    fixture.componentRef.setInput('cardId', 'event-card');
+    const closed = jasmine.createSpy('closed');
+    fixture.componentInstance.closed.subscribe(closed);
+    fixture.detectChanges(); await fixture.whenStable();
+    authUser.set({uid:'restored-account',isAnonymous:false});
+    authInitialized.set(true);
+    fixture.detectChanges(); await fixture.whenStable();
+    expect(closed).not.toHaveBeenCalled();
+    authUser.set({uid:'next-account',isAnonymous:false});
+    fixture.detectChanges(); await fixture.whenStable();
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
 });
 
 describe('Event conversation closing policy', () => {
@@ -1237,4 +1350,5 @@ describe('Event conversation closing policy', () => {
     expect(unplanned).not.toContain('acknowledge the sponsor');
     expect(unplanned).toContain('highlights');
   });
+
 });

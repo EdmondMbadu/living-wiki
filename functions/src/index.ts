@@ -1,3 +1,4 @@
+import { withinMemoryBudget } from './board-memory-model';
 export { manageSharingChannels } from './sharing-channels';
 import { CityWeeklyUpdates, cityUpdatePages, cityUpdateWeek, publicCity } from './city-weekly-updates';
 export { createQrLink, qrLinkRedirect } from './qr-links';
@@ -136,6 +137,8 @@ export { getBoardInsights, recordBoardAnalyticsEvent } from './board-analytics';
 export { manageAnalyticsReportShares, getSharedAnalyticsReport } from './analytics-report-sharing';
 export { reconcileBoardAnalytics, getCardAnalytics, getCardConversation, getEventConversationAudio, endCardTextAnalytics, syncCardVoiceAnalytics, recoverCardVoiceAnalytics } from './card-analytics';
 import { beginCardText, finishCardText, issueCardVoice } from './card-analytics';
+import { tryBoardMemory, recordMemoryExchange, memoryContext } from './board-memory';
+export { getBoardConversationMemory, manageBoardConversationMemory, finishBoardConversationMemory, summarizeBoardConversationMemory, purgeBoardConversationMemory } from './board-memory';
 export { getPlatformAnalytics, getPlatformInventory, startPlatformAnalyticsSync, platformAnalyticsWorker, reconcilePlatformAnalytics, syncPlatformBoardInventory, syncPlatformTeamInventory, syncPlatformConversationUsage, syncPlatformTeamUsage, syncPlatformVoiceStatus, syncPlatformInternalTextUsage } from './platform-analytics';
 import { withPlatformTextUsage } from './platform-analytics';
 export { teamCommand, getPublicTeamPage, getTeamInvitationPreview } from './teams';
@@ -16436,6 +16439,7 @@ export const createElevenLabsVoiceSession = onCall(
 
     const atlasId = normalizeAtlasId(request.data?.atlasId);
     const anonymousVisitorId = normalizeAnonymousVisitorId(request.data?.anonymousVisitorId);
+    const boardMemoryPromise = tryBoardMemory(request, atlasId || undefined);
     const uid = request.auth?.uid ?? null;
     if (!uid && !anonymousVisitorId) {
       throw new HttpsError('unauthenticated', 'Authentication or anonymousVisitorId is required.');
@@ -16609,9 +16613,13 @@ export const createElevenLabsVoiceSession = onCall(
       throw new HttpsError('internal', 'ElevenLabs did not return a conversation credential.');
     }
     if (listingVoice) visitorId = await issueTeamVoiceSession(listingVoice, requestedTeamBoardId, agentId, visitorId, textValue(request.data?.cardId,180)||'');
+    const memoryWaitStarted = Date.now();
+    const boardMemory = await withinMemoryBudget(boardMemoryPromise);
+    timings.boardMemoryWaitMs = Date.now() - memoryWaitStarted;
+    if (boardMemory) boardMemory.view.instruction = memoryContext(boardMemory, '', request.data.memoryHandoff);
     if ((!eventVoice || recordEvent) && atlasRecord && atlasId && request.data?.boardId && request.data?.cardId) {
       try {
-        const analyticsSession = await issueCardVoice(request, { ...atlasRecord, id: atlasId }, agentId, listingVoice ? {sessionId:visitorId,board:listingVoice.board,internal:listingVoice.internal} : undefined, recordEvent);
+        const analyticsSession = await issueCardVoice(request, { ...atlasRecord, id: atlasId }, agentId, listingVoice ? {sessionId:visitorId,board:listingVoice.board,internal:listingVoice.internal} : undefined, recordEvent, boardMemory?.binding);
         if (analyticsSession) visitorId = analyticsSession;
       } catch (error) {
         if (error instanceof HttpsError || recordEvent) throw error;
@@ -16683,6 +16691,7 @@ export const createElevenLabsVoiceSession = onCall(
       }
     }
     return {
+      boardMemory: boardMemory?.view ?? null,
       conversationToken: reservation ? null : conversationToken || null,
       signedUrl: reservation?.signedUrl ?? (signedUrl || null),
       ...(reservation ? { voiceCredits: { seconds: reservation.seconds, paid: reservation.paid } } : {}),
@@ -16712,6 +16721,8 @@ export const createElevenLabsVoiceSession = onCall(
         preferred_accent: selectedVoice?.accent ?? voicePreference.accent ?? '',
         selected_voice_id: selectedVoice?.voiceId ?? '',
         selected_voice_name: selectedVoice?.name ?? '',
+        board_visitor_memory: boardMemory?.view.instruction || '',
+        visitor_preferred_name: boardMemory?.view.preferredName || '',
         atlas_persona_instruction: runtimePersonaInstruction,
         atlas_identity_instruction: runtimeIdentity?.instruction ?? '',
         atlas_subject_type: runtimeIdentity?.wikiType ?? 'topic',
@@ -19585,7 +19596,10 @@ export const askAtlas = onCall(
     }
 
     try {
-      return await runAtlasQuery({
+      const memory = tryBoardMemory(request, atlasId || undefined);
+      const result = await runAtlasQuery({
+        boardContext: request.data?.boardId && request.data?.cardId ? { boardId: String(request.data.boardId), cardId: String(request.data.cardId) } : undefined,
+        visitorInstruction: withinMemoryBudget(memory).then(m => memoryContext(m, request.data.visitorQuestion || question, request.data.memoryHandoff)),
         userId: request.auth.uid,
         atlasId,
         answerMode,
@@ -19594,6 +19608,9 @@ export const askAtlas = onCall(
         picamoTracking: request.data?.boardId || request.data?.cardId ? undefined : request.data?.picamoTracking,
         threadId,
       });
+      const prepared = await withinMemoryBudget(memory, 50);
+      if (request.data?.analyticsSessionId) await withinMemoryBudget(recordMemoryExchange(prepared?.binding, `text:${request.data.cardId}:${request.data.analyticsSessionId}`, [{ role: 'user', text: request.data.visitorQuestion || question }, { role: 'assistant', text: result.answer }], false, request.data.analyticsRequestId || '').catch(error => logger.warn('Board memory write skipped', { error: String(error) })), 120);
+      return { ...result, boardMemory: prepared?.view ?? null };
     } catch (error) {
       logger.error('askAtlas failed', { errorMessage: error instanceof Error ? error.message : String(error) });
       throw new HttpsError(
@@ -22691,6 +22708,7 @@ export const askPublicAtlas = onCall(
       throw new HttpsError('failed-precondition', 'Atlas owners should use the workspace chat.');
     }
 
+    const memory = tryBoardMemory(request, atlas.id);
     let analyticsContext: Awaited<ReturnType<typeof beginCardText>> = null;
     try { analyticsContext = await beginCardText(request, atlas); }
     catch (error) {
@@ -22699,6 +22717,7 @@ export const askPublicAtlas = onCall(
     }
     try {
       const result = await runPublicAtlasQuery({
+        visitorInstruction: withinMemoryBudget(memory).then(m => memoryContext(m, request.data.visitorQuestion || question, request.data.memoryHandoff)),
         picamoTracking: request.data?.picamoTracking,
         atlasId: atlas.id,
         atlasOwnerUserId: atlas.user_id,
@@ -22718,7 +22737,9 @@ export const askPublicAtlas = onCall(
         },
       });
       try { await finishCardText(analyticsContext, result); } catch (error) { logger.error('Card analytics write failed', { error: String(error) }); }
-      return result;
+      const prepared = await withinMemoryBudget(memory, 50);
+      if (request.data?.analyticsSessionId) await withinMemoryBudget(recordMemoryExchange(prepared?.binding, `text:${request.data.cardId}:${request.data.analyticsSessionId}`, [{ role: 'user', text: request.data.visitorQuestion || question }, { role: 'assistant', text: result.answer }], false, request.data.analyticsRequestId || '').catch(error => logger.warn('Board memory write skipped', { error: String(error) })), 120);
+      return { ...result, boardMemory: prepared?.view ?? null };
     } catch (error) {
       try { await finishCardText(analyticsContext); } catch (analyticsError) { logger.error('Card analytics write failed', { error: String(analyticsError) }); }
       logger.error('askPublicAtlas failed', {

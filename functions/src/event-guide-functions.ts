@@ -1,3 +1,5 @@
+import { tryBoardMemory, recordMemoryExchange, memoryContext } from './board-memory';
+import { eventMemoryReply, withinMemoryBudget } from './board-memory-model';
 import { createHash, randomBytes } from 'node:crypto';
 import { Timestamp } from 'firebase-admin/firestore';
 import { GoogleGenAI } from '@google/genai';
@@ -238,6 +240,7 @@ export const askEventGuide = onCall({ region, secrets: [geminiApiKey] }, async (
   const language = languageFor(request.data?.language);
   if (language !== 'en') await quota('translate-question', `${boardId}:${request.rawRequest.ip}`, 300, 60 * 60_000);
   const isTextConversation = request.data?.analyticsSessionId !== undefined;
+  const memoryPromise = isTextConversation ? tryBoardMemory(request, context.atlasId) : Promise.resolve(null);
   let analytics: Awaited<ReturnType<typeof beginCardText>> = null;
   if (isTextConversation) {
     const atlas = await loadTalkingCardAtlas(context.atlasId, request.auth?.uid ?? null, { boardId, cardId });
@@ -248,9 +251,12 @@ export const askEventGuide = onCall({ region, secrets: [geminiApiKey] }, async (
     const lookup = lookupEvent(context.settings, await getDataset(context.settings, context.owner),
       openItinerary ? '' : await englishEventQuery(question, language), language);
     if (!isTextConversation) return lookup;
-    const answer = eventGuideReply(lookup, language, openItinerary);
+    const memory = await withinMemoryBudget(memoryPromise, !request.auth?.uid && !request.data.memoryGuestToken ? 300 : 120);
+    if (memory) memoryContext(memory, question, request.data.memoryHandoff);
+    const answer = eventMemoryReply(question, memory?.view || null, language) || eventGuideReply(lookup, language, openItinerary);
     await finishCardText(analytics, { answer });
-    return { ...lookup, answer, openItinerary, historySaved: !!analytics };
+    await withinMemoryBudget(recordMemoryExchange(memory?.binding, `text:${cardId}:${request.data.analyticsSessionId}`, [{ role: 'user', text: question }, { role: 'assistant', text: answer }], false, request.data.analyticsRequestId || '').catch(error => logger.warn('Event board memory write skipped', { error: String(error) })), 120);
+    return { ...lookup, answer, openItinerary, historySaved: !!analytics, boardMemory: memory?.view ?? null };
   } catch (error) {
     await finishCardText(analytics).catch(() => undefined);
     throw error;

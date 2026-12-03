@@ -11781,6 +11781,7 @@
       [contactEmailHref]="talkingConversationContact()?.emailHref || ''"
       [surface]="talkingConversationSurface()"
       (activity)="trackTalkingCardActivity(talkingCard, $event)"
+      (peerRequested)="continueTalkingCardWithPeer($event)"
       (closed)="closeTalkingCardConversation()"
     ></app-talking-card-conversation>
   }

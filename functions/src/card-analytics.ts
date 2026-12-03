@@ -1,3 +1,5 @@
+import { recordVerifiedMemoryConversation, finishStaleBoardMemorySessions } from './board-memory';
+import type { BoardMemoryBinding } from './board-memory-model';
 import { channelFilter, channelTraffic, recordedChannel } from './sharing-channel-model';
 import { resolveSharingChannel } from './sharing-channels';
 import { activityForChannel, sharingChannelRows } from './sharing-channel-report';
@@ -207,7 +209,7 @@ export const endCardTextAnalytics = onCall({ region:'us-central1', cors:true, ti
   return {accepted:true};
 });
 
-export async function issueCardVoice(request: Actor, atlas: Data, agentId: string, trusted?: { sessionId:string; board:Data; internal:boolean }, eventHistory = false): Promise<string | null> {
+export async function issueCardVoice(request: Actor, atlas: Data, agentId: string, trusted?: { sessionId:string; board:Data; internal:boolean }, eventHistory = false, memoryBinding?: BoardMemoryBinding | null): Promise<string | null> {
   if (!request.data.boardId || !request.data.cardId) return null;
   const target = trusted ? { board:trusted.board, card:flattenAnalyticsCards(trusted.board.cards,trusted.internal).find(c=>c.id===request.data.cardId) } : await analyticsTarget(String(request.data.boardId), String(request.data.cardId), request.auth?.uid);
   const {board,card}=target;
@@ -218,7 +220,7 @@ export async function issueCardVoice(request: Actor, atlas: Data, agentId: strin
   if (!actor) return null;
   const attribution = await resolveSharingChannel(String(request.data.boardId), board, request.data, String(request.data.analyticsVisitorId || ''), !!actor.internal);
   const nonce = trusted?.sessionId || `card_${randomUUID()}`;
-  await jobs.doc(nonce).create({ ...actor, ...attribution, board_id: String(request.data.boardId), card_id: String(request.data.cardId), card_title:card.title||'', atlas_id: atlas.id, agent_id: agentId,
+  await jobs.doc(nonce).create({ ...(memoryBinding ? { memory_binding: memoryBinding } : {}), ...actor, ...attribution, board_id: String(request.data.boardId), card_id: String(request.data.cardId), card_title:card.title||'', atlas_id: atlas.id, agent_id: agentId,
     ...(eventHistory ? { event_history: true } : {}),
     day: new Date().toISOString().slice(0,10), issued_at: Timestamp.now(), next_sync_at: Timestamp.fromMillis(Date.now() + 30000), status: 'waiting', expires_at: expires(), attempts: 0 });
   return nonce;
@@ -274,6 +276,9 @@ async function syncVoice(id: string, apiKey: string, verifiedDetails?: Data) {
       });
     }
     }
+    // Let the existing verified-job retry path recover a transient memory write failure.
+    // Chunk receipts keep both analytics and memory idempotent when that job retries.
+    await recordVerifiedMemoryConversation(job.memory_binding, `voice:${id}`, transcript.map((m: Data) => ({ role: m.role === 'agent' ? 'assistant' as const : 'user' as const, text: m.message, at: start.toMillis() + Math.max(0, Number(m.time_in_call_secs) || 0) * 1000 })));
     await recordPlatformVerifiedVoice(id,job,data);
   }
   await ref.update({ status:'done', synced_at: Timestamp.now(), next_sync_at:FieldValue.delete(),
@@ -324,6 +329,7 @@ export const recoverCardVoiceAnalytics = onSchedule({ schedule:'every 1 minutes'
     } catch (error) { logger.warn('Card voice analytics pending', { sessionId:doc.id, error:String(error) }); }
     if ((await doc.ref.get()).data()?.status !== 'done') await doc.ref.update({ next_sync_at:Timestamp.fromMillis(Date.now()+60000),attempts:FieldValue.increment(1) });
   }
+  try { await finishStaleBoardMemorySessions(); } catch (error) { logger.warn('Stale board memory recovery will retry', { error: String(error) }); }
   if (new Date().getUTCMinutes()%5===0) await recoverPicamoVoice(key.value());
 });
 function serializedConversation(id: string, data: Data) {
