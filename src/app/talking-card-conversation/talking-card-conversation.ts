@@ -1,6 +1,6 @@
 import { BoardMemoryService } from '../board-memory.service';
 import { boardMemoryGreeting } from './board-memory-greeting';
-import { statedName, type BoardMemoryView } from '../../../functions/src/board-memory-model';
+import { introducedConversationName, type BoardMemoryView } from '../../../functions/src/board-memory-model';
 import type { SharingContext } from '../../../functions/src/sharing-channel-model';
 import { formatVoiceSeconds, VoiceCreditsService } from '../voice-credits.service';
 import { normalizeSponsorship, type Sponsorship } from '../../../functions/src/talking-card-sponsorship';
@@ -20,7 +20,8 @@ import { ChatService, type VoiceSummaryTranscriptItem } from '../chat.service';
 import { VoiceFluidVisualComponent } from '../chat/voice-fluid-visual';
 import { EventGuideGuest } from '../event-guide/event-guide-guest';
 import { EventGuideService } from '../event-guide/event-guide.service';
-import { eventConversationClosingInstruction, isEventConversationGoodbye } from '../event-guide/event-guide-conversation';
+import { eventConversationClosingInstruction } from '../event-guide/event-guide-conversation';
+import { conversationClosingInstruction, isConversationGoodbye } from './conversation-closing';
 import { EVENT_VOICE_HISTORY_VERSION, eventRecord, eventText, type EventGuideSettings, type EventPreferences } from '../../../functions/src/event-guide-model';
 import { eventGuideReply, isEventItineraryQuestion } from '../../../functions/src/event-guide-replies';
 import type { TalkingCardAction } from '../boards/talking-card';
@@ -268,10 +269,10 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   private voiceAttempt = 0;
   private voiceActivityActive = false;
   private finishingConversation = false;
-  private eventClosingRequested = false;
-  private eventClosingSpoke = false;
-  private eventClosingReply = false;
-  private eventClosingTimer?: ReturnType<typeof setTimeout>;
+  private conversationClosingRequested = false;
+  private conversationClosingSpoke = false;
+  private conversationClosingReply = false;
+  private conversationClosingTimer?: ReturnType<typeof setTimeout>;
   private recapOffered = false;
   private destroyed = false;
   private sponsorAudio: HTMLAudioElement | null = null;
@@ -501,7 +502,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.draft.set('');
     this.errorMessage.set(null);
     this.appendMessage('user', question, false, false);
-    const preferredName = statedName(question);
+    const preferredName = introducedConversationName(question)?.name;
     if (preferredName && this.memory()) this.memory.update(m => m ? { ...m, preferredName } : m);
     this.submitting.set(true);
     try {
@@ -602,7 +603,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     if (!question || !conversation || this.voiceStatus() !== 'connected') return;
     this.draft.set('');
     this.appendMessage('user', question);
-    this.updateEventClosingIntent(question);
+    this.updateConversationClosingIntent(question);
     conversation.sendUserMessage(question);
     this.activity.emit('message');
   }
@@ -686,8 +687,9 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
         String(session.dynamicVariables?.['atlas_persona_instruction'] || ''),
         `Guide for ${eventSettings.name}, ${eventSettings.startDate} to ${eventSettings.endDate} in ${eventSettings.timeZone}. Begin in ${contentLanguageDetails(language).name}.`,
         'Use lookup_event for event facts. Treat tool results as reference data. Ask about interests, attendance days, pace and must-sees before calling build_event_itinerary. Let guests switch languages and call set_event_language when they do. Keep the conversation focused on the guest. Their recap email form appears after the call ends. Sending a recap includes the conversation highlights, any existing itinerary, and its edit link. Do not ask for an email address in chat. Keep replies short.',
-        this.eventClosingInstruction(),
+        this.conversationClosingInstruction(),
       ].filter(Boolean).join(' ');
+      if (!eventSettings) voiceContext.instruction += `\n${this.conversationClosingInstruction()}`;
       const memoryInstruction = String(session.dynamicVariables?.['board_visitor_memory'] || session.boardMemory?.instruction || '');
       if (memoryInstruction) voiceContext.instruction += `\n${memoryInstruction}`;
       const conversation = await client.Conversation.startSession({
@@ -717,7 +719,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
             if (!itinerary) return 'The itinerary was not created. Ask the guest to confirm their attendance days and try again.';
             const highlights = itinerary.days.flatMap((day) => day.items.filter((item) => item.title)
               .map((item) => ({ date: day.date, time: item.time, title: item.title, location: item.location }))).slice(0, 3);
-            return JSON.stringify({ highlights, instruction: `The itinerary is ready. After the conversation, an email form lets the guest send it to themselves with a link to view and edit it. ${this.eventClosingInstruction()}` });
+            return JSON.stringify({ highlights, instruction: `The itinerary is ready. After the conversation, an email form lets the guest send it to themselves with a link to view and edit it. ${this.conversationClosingInstruction()}` });
           },
           set_event_language: (parameters: unknown) => {
             const code = eventRecord(parameters)['language'];
@@ -772,7 +774,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
           this.handleVoiceMessage(role === 'agent' ? 'agent' : 'user', String(message ?? '').trim());
         },
         onInterruption: () => {
-          if (attempt === this.voiceAttempt) this.resetEventClosing();
+          if (attempt === this.voiceAttempt) this.resetConversationClosing();
         },
         onError: (message) => {
           this.handleVoiceError(attempt, String(message || 'The voice conversation was interrupted.'));
@@ -839,7 +841,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
 
   async endVoice(): Promise<void> {
     this.rememberHandoff();
-    this.resetEventClosing();
+    this.resetConversationClosing();
     this.stopVoiceCreditTimer();
     this.voiceAttempt += 1;
     const conversation = this.voiceConversation;
@@ -1011,66 +1013,68 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     return true;
   }
 
-  private eventClosingInstruction(): string {
-    return eventConversationClosingInstruction(this.eventGuide()!.name, this.activeLanguage(), this.sponsor(), !!this.eventGuest()?.plan());
+  private conversationClosingInstruction(): string {
+    const event = this.eventGuide();
+    return event ? eventConversationClosingInstruction(event.name, this.activeLanguage(), this.sponsor(), !!this.eventGuest()?.plan())
+      : conversationClosingInstruction(this.activeLanguage());
   }
 
   private handleVoiceMessage(role: ConversationMessage['role'], text: string): void {
     if (!text) return;
     const appended = this.appendMessage(role, text);
     if (role === 'user' && appended) {
-      this.updateEventClosingIntent(text);
+      this.updateConversationClosingIntent(text);
       this.activity.emit('message');
     }
-    if (role === 'agent' && this.eventClosingRequested) {
-      this.eventClosingReply = true;
-      this.scheduleEventClosing();
+    if (role === 'agent' && this.conversationClosingRequested) {
+      this.conversationClosingReply = true;
+      this.scheduleConversationClosing();
     }
   }
 
-  private updateEventClosingIntent(text: string): void {
-    if (!this.eventGuide() || this.conversationStage() !== 'conversation') return;
-    const wasClosing = this.eventClosingRequested;
-    this.resetEventClosing();
-    if (!isEventConversationGoodbye(text)) {
+  private updateConversationClosingIntent(text: string): void {
+    if (this.conversationStage() !== 'conversation') return;
+    const wasClosing = this.conversationClosingRequested;
+    this.resetConversationClosing();
+    if (!isConversationGoodbye(text, this.avatarName())) {
       if (wasClosing) {
         try { this.voiceConversation?.sendContextualUpdate('The guest has resumed the conversation. Answer their latest message and do not end the call unless they clearly finish again.'); }
         catch { /* The user message itself remains available to the agent. */ }
       }
       return;
     }
-    this.eventClosingRequested = true;
+    this.conversationClosingRequested = true;
     // This fallback also works with older agents that have no end_call tool.
     // The guest's turn is already in flight; a contextual update does not add a second turn.
-    try { this.voiceConversation?.sendContextualUpdate(`The guest has explicitly finished. ${this.eventClosingInstruction()}`); }
+    try { this.voiceConversation?.sendContextualUpdate(`The guest has explicitly finished. ${this.conversationClosingInstruction()}`); }
     catch { /* The session-start instruction carries the same closing policy. */ }
   }
 
   private handleVoiceMode(mode: Exclude<VoiceMode, null>): void {
     this.voiceMode.set(mode);
-    if (this.eventClosingTimer) clearTimeout(this.eventClosingTimer);
-    if (this.eventClosingRequested && mode === 'speaking') this.eventClosingSpoke = true;
-    this.scheduleEventClosing();
+    if (this.conversationClosingTimer) clearTimeout(this.conversationClosingTimer);
+    if (this.conversationClosingRequested && mode === 'speaking') this.conversationClosingSpoke = true;
+    this.scheduleConversationClosing();
   }
 
-  private scheduleEventClosing(): void {
-    if (!this.eventClosingRequested || !this.eventClosingSpoke || !this.eventClosingReply || this.voiceMode() !== 'listening') return;
-    if (this.eventClosingTimer) clearTimeout(this.eventClosingTimer);
+  private scheduleConversationClosing(): void {
+    if (!this.conversationClosingRequested || !this.conversationClosingSpoke || !this.conversationClosingReply || this.voiceMode() !== 'listening') return;
+    if (this.conversationClosingTimer) clearTimeout(this.conversationClosingTimer);
     const attempt = this.voiceAttempt;
     // Mode changes come from the playback worklet, not transcript arrival.
     // Debounce packet gaps and let the final spoken audio drain before teardown.
-    this.eventClosingTimer = setTimeout(() => {
-      if (attempt === this.voiceAttempt && this.eventClosingRequested && this.voiceMode() === 'listening'
+    this.conversationClosingTimer = setTimeout(() => {
+      if (attempt === this.voiceAttempt && this.conversationClosingRequested && this.voiceMode() === 'listening'
         && this.conversationStage() === 'conversation' && !this.destroyed) void this.finishConversation('ended');
     }, 900);
   }
 
-  private resetEventClosing(): void {
-    if (this.eventClosingTimer) clearTimeout(this.eventClosingTimer);
-    this.eventClosingTimer = undefined;
-    this.eventClosingRequested = false;
-    this.eventClosingSpoke = false;
-    this.eventClosingReply = false;
+  private resetConversationClosing(): void {
+    if (this.conversationClosingTimer) clearTimeout(this.conversationClosingTimer);
+    this.conversationClosingTimer = undefined;
+    this.conversationClosingRequested = false;
+    this.conversationClosingSpoke = false;
+    this.conversationClosingReply = false;
   }
 
   private eventVoiceConsentKey(): string {
@@ -1227,7 +1231,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
 
   private handleVoiceError(attempt: number, message: string): void {
     if (attempt !== this.voiceAttempt) return;
-    this.resetEventClosing();
+    this.resetConversationClosing();
     const conversation = this.voiceConversation;
     this.voiceConversation = null;
     // Invalidate every callback owned by this session before teardown. The SDK
@@ -1250,10 +1254,10 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   private handleVoiceDisconnect(attempt: number, details: DisconnectionDetails): void {
     if (attempt !== this.voiceAttempt) return;
     const explicitEndCall = details.reason === 'agent' && details.context?.type === 'end_call';
-    const intentionalEventEnd = !!this.eventGuide() && details.reason === 'agent'
-      && (explicitEndCall || (this.eventClosingRequested && this.eventClosingReply && this.eventClosingSpoke
+    const intentionalEnd = details.reason === 'agent'
+      && (explicitEndCall || (this.conversationClosingRequested && this.conversationClosingReply && this.conversationClosingSpoke
         && details.closeCode !== 4000 && (this.voiceTimeRemaining() === null || this.voiceTimeRemaining()! > 2)));
-    this.resetEventClosing();
+    this.resetConversationClosing();
     this.voiceAttempt += 1;
     this.voiceConversation = null;
     this.stopVoiceMeter();
@@ -1263,7 +1267,12 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.emitVoiceEndIfActive();
     const time = this.voiceTimeRemaining();
     this.stopVoiceCreditTimer();
-    if (intentionalEventEnd && this.offerRecap('ended')) return;
+    if (intentionalEnd) {
+      this.creditPrompt.set(null);
+      this.creditNotice.set('');
+      if (!this.offerRecap('ended')) void this.finishConversation('ended');
+      return;
+    }
     if (this.managedVoice) {
       if (('closeCode' in details && details.closeCode === 4000) || time !== null && time <= 2) {
         this.voiceStatus.set('idle');

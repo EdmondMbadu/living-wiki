@@ -120,6 +120,23 @@ test('an older call finishing late cannot overwrite a newer preferred name',asyn
   assert.equal((await prepareBoardMemory(req)).view.preferredName,'Ed');
 });
 
+test('account and legacy full names become first names, while chosen names remain explicit',async()=>{
+  const base=request('teddy','first-name-visitor');
+  const req={...base,auth:{...base.auth,token:{...base.auth.token,name:'Edmond Mbadu'}}};
+  const prepared=await prepareBoardMemory(req);
+  assert.equal(prepared.view.preferredName,'Edmond');
+  assert.ok(!prepared.view.instruction.includes('Mbadu'));
+  const root=db.doc(`board_visitor_memories/${prepared.binding.memoryId}`);
+  await root.update({preferred_name:'Edmond Mbadu'});
+  assert.equal((await prepareBoardMemory(req)).view.preferredName,'Edmond');
+  await recordMemoryExchange(prepared.binding,'full-introduction',[{role:'user',text:'My name is Edmond Mbadu.'}],true);
+  assert.equal((await prepareBoardMemory(req)).view.preferredName,'Edmond');
+  await recordMemoryExchange({...prepared.binding,startedAt:prepared.binding.startedAt+1000},'chosen-name',[{role:'user',text:'Please call me Mary Jane.'}],true);
+  assert.equal((await prepareBoardMemory(req)).view.preferredName,'Mary Jane');
+  const saved=await manageBoardConversationMemory.run({...req,data:{...req.data,action:'name',name:'Mary Jane Watson'}});
+  assert.equal(saved.preferredName,'Mary Jane Watson');
+});
+
 test('private-board owners can retain memory without making their guides public',async()=>{
   await db.doc(`boards/${boardId}`).update({visibility:'private'});
   try{

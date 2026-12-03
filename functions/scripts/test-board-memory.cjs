@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { chatThreadMatchesBoard } = require('../lib/chat-thread-scope');
-const { statedName, boardMemoryPeers, mergeMemoryFacts, memoryInstruction, eventMemoryReply, withinMemoryBudget, MEMORY_CONTEXT_LIMIT } = require('../lib/board-memory-model');
+const { statedName, conversationalName, introducedConversationName, boardMemoryPeers, mergeMemoryFacts, memoryInstruction, eventMemoryReply, withinMemoryBudget, MEMORY_CONTEXT_LIMIT } = require('../lib/board-memory-model');
 
 test('names require a self-introduction; third parties, roles and instructions are not names', () => {
   for (const [text,name] of [["My name is Edmond.",'Edmond'],['Call me Ed!','Ed'],["I'm Edmond.",'Edmond'],['Je m’appelle Élodie.','Élodie'],['Me llamo María José.','María José'],['我叫小明。','小明']]) assert.equal(statedName(text),name,text);
@@ -15,6 +15,16 @@ test('conversation history cannot cross boards, card placements, or general avat
   assert.equal(chatThreadMatchesBoard(thread),false);
   assert.equal(chatThreadMatchesBoard({}),true);
   assert.equal(chatThreadMatchesBoard({},{boardId:'board-a',cardId:'teddy'}),false);
+});
+test('natural introductions use first names while explicit chosen names stay intact', () => {
+  assert.equal(conversationalName('  Edmond   Mbadu '),'Edmond');
+  assert.equal(conversationalName('Mary-Jane Watson'),'Mary-Jane');
+  assert.equal(conversationalName('小明'),'小明');
+  assert.equal(conversationalName('Mary Jane',true),'Mary Jane');
+  assert.deepEqual(introducedConversationName('My name is Edmond Mbadu.'),{name:'Edmond',explicit:false});
+  assert.deepEqual(introducedConversationName('Hello, call me Mary Jane.'),{name:'Mary Jane',explicit:true});
+  assert.match(eventMemoryReply('My name is Edmond Mbadu.',{preferredName:'',peers:[],encounters:[],enabled:true}),/Edmond\./);
+  assert.ok(!eventMemoryReply('My name is Edmond Mbadu.',{preferredName:'',peers:[],encounters:[],enabled:true}).includes('Mbadu'));
 });
 test('a hidden ancestor hides all its guides; different placements retain stable identities', () => {
   const c = (id) => ({id, title:id, conversation:{provider:'atlas',atlasId:'shared-avatar'}});

@@ -1,5 +1,6 @@
 import { BoardMemoryService } from '../board-memory.service';
 import { boardMemoryGreeting } from './board-memory-greeting';
+import { conversationClosingInstruction, isConversationGoodbye } from './conversation-closing';
 import type { BoardMemoryView } from '../../../functions/src/board-memory-model';
 import { GuestTermsService } from '../guest-terms/guest-terms.service';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
@@ -457,6 +458,8 @@ describe('TalkingCardConversationComponent', () => {
     await start.calls.mostRecent().returnValue; fixture.detectChanges();
     const initial = connect.calls.mostRecent().args[0];
     expect(initial.overrides?.agent?.firstMessage).toBe('Hello! Ask me about history.');
+    expect(initial.dynamicVariables?.['wiki_context_instruction']).toContain('Finish speaking the whole farewell');
+    expect(initial.dynamicVariables?.['wiki_context_instruction']).toContain('Do not claim you cannot end');
     initial.onConnect?.({ conversationId: 'english-call' });
     initial.onMessage?.({ role: 'user', source: 'user', message: 'What should I remember about Valley Forge?' });
     initial.onMessage?.({ role: 'agent', source: 'ai', message: 'The army endured a difficult winter and continued training.' });
@@ -818,13 +821,15 @@ describe('TalkingCardConversationComponent', () => {
     expect(fixture.componentInstance.completionReason()).toBe('ended');
   });
 
-  async function eventCall() {
+  async function eventCall(event = true) {
     const fixture = TestBed.createComponent(TalkingCardConversationComponent);
     fixture.componentRef.setInput('atlasId', atlas.id);
-    fixture.componentRef.setInput('eventGuide', eventGuide);
+    if (event) fixture.componentRef.setInput('eventGuide', eventGuide);
+    else spyOn(fixture.componentInstance, 'startVoice').and.resolveTo();
     fixture.detectChanges();
     await fixture.whenStable();
-    fixture.componentInstance.eventGuest()!.plan.set({ id: 'plan', key: 'key', days: [], warnings: [] });
+    if (event) fixture.componentInstance.eventGuest()!.plan.set({ id: 'plan', key: 'key', days: [], warnings: [] });
+    fixture.componentInstance.conversationMode.set('voice');
     const session = { endSession: jasmine.createSpy('endSession').and.resolveTo(), sendContextualUpdate: jasmine.createSpy('sendContextualUpdate') };
     const internal = fixture.componentInstance as unknown as {
       managedVoice: boolean;
@@ -881,7 +886,7 @@ describe('TalkingCardConversationComponent', () => {
       internal.handleVoiceMessage('user', 'Actually, where is the robotics exhibit?');
       jasmine.clock().tick(2000);
       expect(session.endSession).not.toHaveBeenCalled();
-      internal.handleVoiceMessage('user', "That's all, thanks.");
+      internal.handleVoiceMessage('user', "That's all, thanks, George Washington.");
       internal.handleVoiceMessage('agent', 'Enjoy your time at CES.');
       internal.handleVoiceMode('speaking');
       internal.handleVoiceMode('listening');
@@ -904,6 +909,76 @@ describe('TalkingCardConversationComponent', () => {
     expect(fixture.componentInstance.conversationStage()).toBe('conversation');
     expect(fixture.componentInstance.creditPrompt()).toBe('continue');
     expect(fixture.componentInstance.creditNotice()).toContain('voice time');
+  });
+
+  it('ends a normal Talking Card naturally after the whole farewell has played', async () => {
+    const { fixture, internal, session } = await eventCall(false);
+    fixture.componentInstance.recapTranscript.set([
+      {role:'user',text:'What was the most difficult decision during the convention?'},
+      {role:'agent',text:'Delegates had to balance the interests of the states and the new nation.'},
+    ]);
+    jasmine.clock().install();
+    try {
+      internal.handleVoiceMessage('user', 'It was great talking to you, George Washington.');
+      internal.handleVoiceMessage('agent', 'The pleasure was mine, Edmond. Come back anytime.');
+      jasmine.clock().tick(2000);
+      expect(session.endSession).not.toHaveBeenCalled();
+      internal.handleVoiceMode('speaking');
+      internal.handleVoiceMode('listening');
+      jasmine.clock().tick(899);
+      expect(session.endSession).not.toHaveBeenCalled();
+      jasmine.clock().tick(1);
+      await Promise.resolve(); await Promise.resolve();
+      expect(session.endSession).toHaveBeenCalledTimes(1);
+      expect(fixture.componentInstance.voiceStatus()).toBe('idle');
+      expect(fixture.componentInstance.conversationStage()).toBe('recap');
+      expect(fixture.componentInstance.creditPrompt()).toBeNull();
+      expect(session.sendContextualUpdate.calls.mostRecent().args[0]).toContain('Do not ask another question');
+    } finally { jasmine.clock().uninstall(); }
+  });
+
+  it('keeps a normal call open when the visitor resumes before the farewell finishes', async () => {
+    const { internal, session } = await eventCall(false);
+    jasmine.clock().install();
+    try {
+      internal.handleVoiceMessage('user', "I don't have any more questions.");
+      internal.handleVoiceMode('speaking');
+      internal.handleVoiceMessage('agent', 'It was a pleasure speaking with you.');
+      internal.handleVoiceMode('listening');
+      jasmine.clock().tick(500);
+      internal.handleVoiceMessage('user', 'Actually, one more question about Virginia.');
+      jasmine.clock().tick(2000);
+      expect(session.endSession).not.toHaveBeenCalled();
+      expect(session.sendContextualUpdate.calls.mostRecent().args[0]).toContain('resumed');
+    } finally { jasmine.clock().uninstall(); }
+  });
+
+  it('handles an explicit normal end_call as completion rather than a credit retry', async () => {
+    const { fixture, internal } = await eventCall(false);
+    fixture.componentInstance.recapTranscript.set([
+      {role:'user',text:'Tell me how the states reached their agreement.'},
+      {role:'agent',text:'They negotiated representation through a series of compromises.'},
+    ]);
+    internal.handleVoiceDisconnect(0, {reason:'agent',context:{type:'end_call'}});
+    expect(fixture.componentInstance.conversationStage()).toBe('recap');
+    expect(fixture.componentInstance.creditPrompt()).toBeNull();
+    expect(fixture.componentInstance.creditNotice()).toBe('');
+  });
+
+  it('finishes a brief normal call once and lets the board open a fresh conversation', async () => {
+    const { fixture, internal, session } = await eventCall(false);
+    const closed=jasmine.createSpy('closed'); fixture.componentInstance.closed.subscribe(closed);
+    jasmine.clock().install();
+    try {
+      internal.handleVoiceMessage('user','Goodbye.');
+      internal.handleVoiceMessage('agent','Goodbye.');
+      internal.handleVoiceMode('speaking'); internal.handleVoiceMode('listening');
+      jasmine.clock().tick(900);
+      await Promise.resolve(); await Promise.resolve();
+      expect(closed).toHaveBeenCalledTimes(1);
+      expect(session.endSession).toHaveBeenCalledTimes(1);
+      expect(fixture.componentInstance.voiceStatus()).toBe('idle');
+    } finally { jasmine.clock().uninstall(); }
   });
 
   it('keeps network failures during a goodbye recoverable and preserves the itinerary', async () => {
@@ -1336,6 +1411,17 @@ describe('Event conversation closing policy', () => {
     for (const text of ['Thanks', 'Thank you, Amy', 'Thanks, what about robotics?', "I'm set", "I'm done with AI. What about cars?", "I'm not done", 'Do not end the call', 'That is all I need to know about AI, now tell me about health']) {
       expect(isEventConversationGoodbye(text)).withContext(text).toBeFalse();
     }
+  });
+
+  it('recognizes natural goodbyes for any guide without ending on negations or new questions', () => {
+    for(const text of ['It was great talking to you.','It’s been lovely speaking with you, George.','Thanks, I have no more questions.','I don’t have any more questions, thank you.','That answers all my questions.','No, that’s all for now.','It was great talking to you, and goodbye.']) {
+      expect(isConversationGoodbye(text,'George Washington')).withContext(text).toBeTrue();
+    }
+    for(const text of ['It was great talking to you about the convention. What happened next?',"I don't have any more questions about Virginia, but what about Maryland?",'I am not finished.','Thanks for answering. Can I ask something else?','No goodbye.','Do not say goodbye.']) {
+      expect(isConversationGoodbye(text,'George Washington')).withContext(text).toBeFalse();
+    }
+    expect(conversationClosingInstruction('en')).toContain('Do not claim you cannot end');
+    expect(conversationClosingInstruction('en')).toContain('Finish speaking the whole farewell');
   });
 
   it('uses the configured sponsor as literal copy and only promises an existing itinerary', () => {

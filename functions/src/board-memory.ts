@@ -8,7 +8,7 @@ import { defineSecret } from 'firebase-functions/params';
 import { db } from './firebase';
 import { isLinkReadableVisibility } from './board-visibility';
 import { isActiveTeamMember } from './teams';
-import { boardMemoryPeers, memoryInstruction, memoryText, mergeMemoryFacts, statedName,
+import { boardMemoryPeers, memoryInstruction, memoryText, mergeMemoryFacts, introducedConversationName, conversationalName,
   MEMORY_ENCOUNTER_LIMIT, withinMemoryBudget, type BoardMemoryBinding, type BoardMemoryView, type BoardMemoryFact } from './board-memory-model';
 
 type Request = { auth?: { uid: string; token?: Record<string, any> } | null; data: Record<string, any> };
@@ -89,7 +89,7 @@ export async function prepareBoardMemory(request: Request, expectedAtlasId?: str
   if (!active(record) || record?.owner_key !== ownerKey) {
     await db.runTransaction(async tx => {
       const current = await tx.get(ref);
-      if (current.exists && (!active(current.data()) || current.data()?.owner_key !== ownerKey)) tx.update(ref, { owner_key: ownerKey, generation: randomUUID(), facts: [], encounters: [], preferred_name: FieldValue.delete(), preferred_name_at: FieldValue.delete(), expires_at: current.data()?.enabled === false ? FieldValue.delete() : expiry(365) });
+      if (current.exists && (!active(current.data()) || current.data()?.owner_key !== ownerKey)) tx.update(ref, { owner_key: ownerKey, generation: randomUUID(), facts: [], encounters: [], preferred_name: FieldValue.delete(), preferred_name_explicit: FieldValue.delete(), preferred_name_at: FieldValue.delete(), expires_at: current.data()?.enabled === false ? FieldValue.delete() : expiry(365) });
     });
     record = (await ref.get()).data();
   }
@@ -111,9 +111,9 @@ export async function prepareBoardMemory(request: Request, expectedAtlasId?: str
   const peers = [allPeers.find(p => p.cardId === cardId)!, ...allPeers.filter(p => p.cardId !== cardId)].slice(0, 24);
   const visible = (source: any) => allPeers.some(p => p.cardId === source.cardId && p.atlasId === source.atlasId);
   const enabled = record?.enabled !== false;
-  const accountName = request.auth?.token?.firebase?.sign_in_provider !== 'anonymous' ? memoryText(request.auth?.token?.name || profile?.data()?.displayName, 64) : '';
+  const accountName = request.auth?.token?.firebase?.sign_in_provider !== 'anonymous' ? conversationalName(request.auth?.token?.name || profile?.data()?.displayName) : '';
   const view: BoardMemoryView = {
-    enabled, generation: record!.generation, preferredName: enabled && active(record) ? memoryText(record?.preferred_name, 64) || accountName : accountName,
+    enabled, generation: record!.generation, preferredName: enabled && active(record) ? conversationalName(record?.preferred_name, record?.preferred_name_explicit === true) || accountName : accountName,
     preferredNameSource: enabled && record?.preferred_name ? 'board' : 'account',
     facts: enabled && active(record) ? (record?.facts || []).filter((f: any) => visible(f)).slice(-20) : [],
     encounters: enabled && active(record) ? (record?.encounters || []).filter((e: any) => visible(e)).slice(-12) : [],
@@ -142,13 +142,13 @@ export async function tryBoardMemory(request: Request, atlasId?: string): Promis
 
 export function memoryContext(prepared: Prepared | null, question = '', handoff?: any): string {
   if (!prepared) return '';
-  const name = statedName(question);
+  const name = introducedConversationName(memoryText(question, 4000))?.name;
   if (name) { prepared.view.preferredName = name; prepared.view.preferredNameSource = 'session'; }
   const view = prepared.view;
   const peer = view.enabled && handoff && view.peers.find(p => p.cardId === handoff.cardId);
   const turns = Array.isArray(handoff?.turns) ? handoff.turns.filter((t: any) => ['user','assistant'].includes(t?.role)).slice(-4).map((t: any) => ({ role: t.role, text: memoryText(t.text, 180) })) : [];
   if (peer && turns.some((t: any) => t.role === 'user')) {
-    const introducedName = statedName(memoryText(handoff.nameTurn, 180));
+    const introducedName = introducedConversationName(memoryText(handoff.nameTurn, 180))?.name;
     if (introducedName && view.preferredNameSource !== 'board') { view.preferredName = introducedName; view.preferredNameSource = 'session'; }
     view.handoffPeer = peer;
     view.handoffExcerpt = [...turns].reverse().find((t: any) => t.role === 'user')?.text;
@@ -171,15 +171,15 @@ export async function recordMemoryExchange(binding: BoardMemoryBinding | null | 
     const next = complete ? cleaned : [...(previous?.turns || []), ...cleaned].slice(-48);
     // Provider retries are idempotent; a completed voice session cannot regress.
     if (previous?.complete && complete) return;
-    const namedTurn = [...turns].reverse().find(t => t.role === 'user' && statedName(t.text));
-    const preferredName = namedTurn ? statedName(namedTurn.text) : '';
+    const namedTurn = [...turns].reverse().find(t => t.role === 'user' && introducedConversationName(t.text));
+    const preferredName = namedTurn ? introducedConversationName(namedTurn.text) : null;
     const nameAt = namedTurn?.at ?? binding.startedAt;
     tx.set(session, { ...binding, source_id: hash(sourceId), turns: next, complete: complete || previous?.closed === true,
       turn_count: complete ? cleaned.length : Number(previous?.turn_count || 0) + cleaned.length,
       receipts: [...(previous?.receipts || []), ...(exchangeId ? [exchangeId] : [])].slice(-64),
       conversation_at: Math.max(Number(previous?.conversation_at || 0), ...cleaned.map(t => t.at)),
       revision: Number(previous?.revision || 0) + 1, updated_at: Timestamp.now(), expires_at: expiry(90) }, { merge: true });
-    if (preferredName && nameAt >= Number(root.data()?.preferred_name_at || 0)) tx.update(memory, { preferred_name: preferredName, preferred_name_at: nameAt, expires_at: expiry(365) });
+    if (preferredName && nameAt >= Number(root.data()?.preferred_name_at || 0)) tx.update(memory, { preferred_name: preferredName.name, preferred_name_explicit: preferredName.explicit, preferred_name_at: nameAt, expires_at: expiry(365) });
   });
 }
 
@@ -244,10 +244,10 @@ export const manageBoardConversationMemory = onCall({ region: 'us-central1', cor
   const revokedGeneration = await db.runTransaction(async tx => {
     const old = (await tx.get(ref)).data()!;
     if (action === 'forget' || (action === 'enabled' && request.data.enabled === false)) {
-      tx.update(ref, { generation: randomUUID(), facts: [], encounters: [], preferred_name: FieldValue.delete(), preferred_name_at: FieldValue.delete(),
+      tx.update(ref, { generation: randomUUID(), facts: [], encounters: [], preferred_name: FieldValue.delete(), preferred_name_explicit: FieldValue.delete(), preferred_name_at: FieldValue.delete(),
         enabled: action === 'forget' ? old.enabled !== false : false, expires_at: FieldValue.delete() });
     } else if (action === 'enabled') tx.update(ref, { enabled: true, expires_at: expiry(365) });
-    else if (action === 'name') tx.update(ref, { preferred_name: memoryText(request.data.name, 64), preferred_name_at: Date.now() });
+    else if (action === 'name') tx.update(ref, { preferred_name: memoryText(request.data.name, 64), preferred_name_explicit: true, preferred_name_at: Date.now() });
     else tx.update(ref, { facts: (old.facts || []).filter((f: BoardMemoryFact) => f.id !== request.data.factId), encounters: [], generation: randomUUID() });
     return action === 'forget' || action === 'remove' || (action === 'enabled' && request.data.enabled === false) ? String(old.generation) : '';
   });
