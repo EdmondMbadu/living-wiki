@@ -21,7 +21,7 @@ import { VoiceFluidVisualComponent } from '../chat/voice-fluid-visual';
 import { EventGuideGuest } from '../event-guide/event-guide-guest';
 import { EventGuideService } from '../event-guide/event-guide.service';
 import { eventConversationClosingInstruction } from '../event-guide/event-guide-conversation';
-import { conversationClosingInstruction, isConversationGoodbye } from './conversation-closing';
+import { conversationClosingInstruction, isConversationGoodbye, isClosingAcknowledgement } from './conversation-closing';
 import { EVENT_VOICE_HISTORY_VERSION, eventRecord, eventText, type EventGuideSettings, type EventPreferences } from '../../../functions/src/event-guide-model';
 import { eventGuideReply, isEventItineraryQuestion } from '../../../functions/src/event-guide-replies';
 import type { TalkingCardAction } from '../boards/talking-card';
@@ -774,7 +774,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
           this.handleVoiceMessage(role === 'agent' ? 'agent' : 'user', String(message ?? '').trim());
         },
         onInterruption: () => {
-          if (attempt === this.voiceAttempt) this.resetConversationClosing();
+          if (attempt === this.voiceAttempt) this.interruptConversationClosing();
         },
         onError: (message) => {
           this.handleVoiceError(attempt, String(message || 'The voice conversation was interrupted.'));
@@ -1034,6 +1034,10 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
 
   private updateConversationClosingIntent(text: string): void {
     if (this.conversationStage() !== 'conversation') return;
+    if (this.conversationClosingRequested && isClosingAcknowledgement(text, this.avatarName())) {
+      this.scheduleConversationClosing();
+      return;
+    }
     const wasClosing = this.conversationClosingRequested;
     this.resetConversationClosing();
     if (!isConversationGoodbye(text, this.avatarName())) {
@@ -1048,6 +1052,16 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     // The guest's turn is already in flight; a contextual update does not add a second turn.
     try { this.voiceConversation?.sendContextualUpdate(`The guest has explicitly finished. ${this.conversationClosingInstruction()}`); }
     catch { /* The session-start instruction carries the same closing policy. */ }
+  }
+
+  private interruptConversationClosing(): void {
+    if (this.conversationClosingTimer) clearTimeout(this.conversationClosingTimer);
+    this.conversationClosingTimer = undefined;
+    // Interruptions can arrive after the transcript that requested the goodbye.
+    // Stop the old playback deadline, then let the next actual user transcript
+    // decide whether this is a new question or just a polite acknowledgement.
+    this.conversationClosingSpoke = false;
+    this.conversationClosingReply = false;
   }
 
   private handleVoiceMode(mode: Exclude<VoiceMode, null>): void {

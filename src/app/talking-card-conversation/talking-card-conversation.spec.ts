@@ -836,6 +836,7 @@ describe('TalkingCardConversationComponent', () => {
       voiceConversation: typeof session | null;
       handleVoiceMessage(role: 'user' | 'agent', text: string): void;
       handleVoiceMode(mode: 'speaking' | 'listening'): void;
+      interruptConversationClosing(): void;
       handleVoiceDisconnect(attempt: number, details: { reason: 'agent' | 'error'; context?: { type: string }; closeCode?: number; message?: string }): void;
     };
     internal.managedVoice = true;
@@ -963,6 +964,39 @@ describe('TalkingCardConversationComponent', () => {
     expect(fixture.componentInstance.conversationStage()).toBe('recap');
     expect(fixture.componentInstance.creditPrompt()).toBeNull();
     expect(fixture.componentInstance.creditNotice()).toBe('');
+  });
+
+  it('closes after a natural paragraph goodbye even if an interruption arrives after its transcript', async () => {
+    const {fixture,internal,session}=await eventCall(false);
+    jasmine.clock().install();
+    try{
+      internal.handleVoiceMessage('user','Yes, you did a wonderful job. Thank you, George. It was great talking to you.');
+      internal.interruptConversationClosing();
+      internal.handleVoiceMessage('agent','It was a pleasure. Until next time.');
+      internal.handleVoiceMode('speaking'); internal.handleVoiceMode('listening');
+      jasmine.clock().tick(900); await Promise.resolve(); await Promise.resolve();
+      expect(session.endSession).toHaveBeenCalledTimes(1);
+      expect(fixture.componentInstance.voiceStatus()).toBe('idle');
+    }finally{jasmine.clock().uninstall();}
+  });
+
+  it('keeps a polite final acknowledgement from reopening a call but honors a new question', async () => {
+    const {internal,session}=await eventCall(false);
+    jasmine.clock().install();
+    try{
+      internal.handleVoiceMessage('user','Thank you. I think that should be it for today. You were very helpful.');
+      internal.handleVoiceMessage('agent','Glad I could help. Goodbye.');
+      internal.handleVoiceMode('speaking');
+      internal.interruptConversationClosing();
+      internal.handleVoiceMessage('user','Thank you.');
+      internal.handleVoiceMessage('agent','You are welcome. Take care.');
+      internal.handleVoiceMode('speaking'); internal.handleVoiceMode('listening');
+      jasmine.clock().tick(400);
+      internal.handleVoiceMessage('user','Actually, could we talk about another exhibit?');
+      jasmine.clock().tick(2000);
+      expect(session.endSession).not.toHaveBeenCalled();
+      expect(session.sendContextualUpdate.calls.mostRecent().args[0]).toContain('resumed');
+    }finally{jasmine.clock().uninstall();}
   });
 
   it('finishes a brief normal call once and lets the board open a fresh conversation', async () => {
@@ -1422,6 +1456,15 @@ describe('Event conversation closing policy', () => {
     }
     expect(conversationClosingInstruction('en')).toContain('Do not claim you cannot end');
     expect(conversationClosingInstruction('en')).toContain('Finish speaking the whole farewell');
+  });
+
+  it('finds a goodbye after praise and thanks while rejecting quoted endings and later requests',()=>{
+    for(const text of ['Yes, you did a wonderful job. Thank you, Jordan. It was great talking to you.','Thank you so much, Jordan. I think that should be it for today. You were amazing.',"Thanks. I think I'm done.",'Thank you, I am done.']){
+      expect(isConversationGoodbye(text,'Jordan')).withContext(text).toBeTrue();
+    }
+    for(const text of ['Thank you. You did a great job.','It was great talking to you. Actually, what happens tomorrow?',"I'm done with the exhibit. What else can I visit?",'Do not end the call. I am not done.',"He said 'goodbye'. What did he mean?",'I think that should be it for today. Can you explain one last thing?']){
+      expect(isConversationGoodbye(text,'Jordan')).withContext(text).toBeFalse();
+    }
   });
 
   it('uses the configured sponsor as literal copy and only promises an existing itinerary', () => {
