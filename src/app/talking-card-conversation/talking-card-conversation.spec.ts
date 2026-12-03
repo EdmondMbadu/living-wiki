@@ -1,5 +1,5 @@
 import { BoardMemoryService } from '../board-memory.service';
-import { boardMemoryGreeting } from './board-memory-greeting';
+import { boardMemoryGreeting, briefBoardMemoryReminder } from './board-memory-greeting';
 import { conversationClosingInstruction, isConversationGoodbye } from './conversation-closing';
 import type { BoardMemoryView } from '../../../functions/src/board-memory-model';
 import { GuestTermsService } from '../guest-terms/guest-terms.service';
@@ -1344,8 +1344,63 @@ describe('TalkingCardConversationComponent', () => {
       { cardId: 'teddy', atlasId: 'teddy-avatar', avatarName: 'Teddy', summary: 'Talked about his ear.', at: 1 },
     ] } as BoardMemoryView;
     expect(boardMemoryGreeting(original, view, 'clara', 'en')).toContain('You last spoke with Teddy');
+    expect(boardMemoryGreeting(original, view, 'clara', 'en')).toContain('Last time: Talked about his ear.');
     expect(boardMemoryGreeting(original, view, 'teddy', 'en')).not.toContain('You last spoke with Teddy');
     expect(boardMemoryGreeting(original, { ...view, enabled: false }, 'clara', 'en')).not.toContain('Teddy');
+  });
+
+  it('gives returning visitors a brief topic reminder before inviting them to continue', () => {
+    const view = {enabled:true,generation:'g',instruction:'',preferredName:'Edmond',facts:[],peers:[],encounters:[
+      {cardId:'george',atlasId:'george-avatar',avatarName:'George Washington',summary:'The visitor and George Washington discussed his wartime decisions and the alliance with France.',topic:'France’s role in the Revolution',at:1},
+    ]} as BoardMemoryView;
+    const greeting=boardMemoryGreeting('Hi, I’m George Washington.',view,'george','en');
+    expect(greeting).toContain('Welcome back, Edmond.');
+    expect(greeting).toContain('Last time: France’s role in the Revolution.');
+    expect(greeting).not.toContain('The visitor');
+    expect(greeting.indexOf('France')).toBeLessThan(greeting.indexOf('Would you'));
+    const legacy=boardMemoryGreeting('',{...view,encounters:view.encounters.map(({topic,...encounter})=>encounter)},'george','en');
+    expect(legacy).toContain('alliance with France');
+  });
+
+  it('sends the brief topic reminder as the actual first spoken message', async () => {
+    const client=await import('@elevenlabs/client');
+    const conversation={endSession:jasmine.createSpy('endSession').and.resolveTo(),sendContextualUpdate:jasmine.createSpy('sendContextualUpdate'),getInputVolume:()=>0,getOutputVolume:()=>0};
+    const connect=spyOn(client.Conversation,'startSession').and.resolveTo(conversation as never);
+    chatService.createElevenLabsVoiceSession.and.resolveTo({signedUrl:'wss://example.test/voice',userId:'card_fixture',firstMessageOverrideEnabled:true,boardMemory:{enabled:true,generation:'g',preferredName:'Edmond',instruction:'',facts:[],peers:[],encounters:[{cardId:'george',atlasId:atlas.id,avatarName:'George Washington',summary:'Discussed France’s involvement in the war.',topic:'France’s role in the Revolution',at:1}]}});
+    const fixture=TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId',atlas.id);
+    fixture.componentRef.setInput('cardId','george');
+    fixture.componentRef.setInput('openingMessage','Hi! I’m George Washington.');
+    const start=spyOn(fixture.componentInstance,'startVoice').and.callThrough();
+    fixture.detectChanges(); await fixture.whenStable();
+    await start.calls.mostRecent().returnValue;
+    const options=connect.calls.mostRecent().args[0];
+    expect(options.overrides?.agent?.firstMessage).toContain('Last time: France’s role in the Revolution.');
+    expect(options.dynamicVariables?.['requested_intro_greeting']).toBe(options.overrides?.agent?.firstMessage);
+    fixture.destroy();
+  });
+
+  it('uses the handoff guide’s own topic and never borrows another guide’s discussion', () => {
+    const teddy={cardId:'teddy',atlasId:'teddy-avatar',name:'Teddy',role:'Guide'};
+    const view={enabled:true,generation:'g',instruction:'',preferredName:'Ed',facts:[],peers:[teddy],handoffPeer:teddy,encounters:[
+      {cardId:'teddy',atlasId:'teddy-avatar',avatarName:'Teddy',topic:'Restoring antique toys',summary:'Talked about toy restoration.',at:1},
+      {cardId:'clara',atlasId:'clara-avatar',avatarName:'Clara',topic:'Local architecture',summary:'Talked about architecture.',at:2},
+    ]} as BoardMemoryView;
+    expect(boardMemoryGreeting('',view,'clara','en')).toContain('Restoring antique toys');
+    expect(boardMemoryGreeting('',view,'clara','en')).not.toContain('Local architecture');
+    const pending=boardMemoryGreeting('Hi! What would you like to know?',{...view,encounters:[]},'clara','en');
+    expect(pending).not.toContain('pick up that conversation');
+    expect(pending).toContain('What would you like to know?');
+    expect(boardMemoryGreeting('',{...view,enabled:false},'clara','en')).not.toContain('Restoring');
+  });
+
+  it('bounds old summaries without splitting words or abbreviations', () => {
+    expect(briefBoardMemoryReminder('We discussed the U.S. Constitution.')).toContain('Constitution');
+    const compact=briefBoardMemoryReminder('A conversation about restoration techniques and local museum collections. '.repeat(30));
+    expect(compact.length).toBeLessThanOrEqual(151);
+    expect(compact.split(' ').length).toBeLessThanOrEqual(22);
+    expect(compact.endsWith('…')).toBeTrue();
+    expect(briefBoardMemoryReminder(undefined)).toBe('');
   });
 
   it('does not wait for memory before making the existing conversation available', async () => {

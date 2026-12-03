@@ -32,13 +32,14 @@ test('one board/visitor memory follows different avatars, but never another boar
   await recordMemoryExchange(teddy.binding,'text:teddy:session-1',[{role:'user',text:'Call me Ed.'},{role:'assistant',text:'Hello Ed.'}],false,'turn-1');
   await recordMemoryExchange(teddy.binding,'text:teddy:session-1',[{role:'user',text:'I prefer short stories.'},{role:'assistant',text:'Let’s talk about my ear.'}],false,'turn-2');
   await finishMemorySession(teddy.binding,'text:teddy:session-1');
-  await summarizeMemorySession(teddy.binding.memoryId,hash('text:teddy:session-1'),async()=>({summary:'Discussed Teddy’s ear and short stories.',facts:[{text:'Prefers short stories.',evidence:'I prefer short stories.'},{text:'Invented preference',evidence:'NEVER SAID'}]}));
+  await summarizeMemorySession(teddy.binding.memoryId,hash('text:teddy:session-1'),async()=>({summary:'Discussed Teddy’s ear and short stories.',topic:'Teddy’s ear and short stories',facts:[{text:'Prefers short stories.',evidence:'I prefer short stories.'},{text:'Invented preference',evidence:'NEVER SAID'}]}));
   const clara=await prepareBoardMemory(request('clara'));
   assert.equal(clara.binding.memoryId,teddy.binding.memoryId);
   assert.equal(clara.view.preferredName,'Ed');
   assert.equal(clara.view.facts.length,1);
   assert.equal(clara.view.facts[0].avatarName,'Teddy');
   assert.equal(clara.view.encounters[0].avatarName,'Teddy');
+  assert.equal(clara.view.encounters[0].topic,'Teddy’s ear and short stories');
   assert.match(clara.view.instruction,/Teddy/);
   const other=await prepareBoardMemory({...request('clara'),data:{...request('clara').data,boardId:'memory-other-board'}});
   assert.notEqual(other.binding.memoryId,teddy.binding.memoryId);assert.equal(other.view.facts.length,0);

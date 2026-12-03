@@ -1,7 +1,7 @@
 /** Shared wire contract. Deliberately contains no Firebase or provider dependencies. */
 export type BoardMemoryPeer = { cardId: string; atlasId: string; name: string; role: string };
 export type BoardMemoryFact = { id: string; text: string; evidence: string; cardId: string; atlasId: string; avatarName: string; at: number };
-export type BoardMemoryEncounter = { cardId: string; atlasId: string; avatarName: string; summary: string; at: number };
+export type BoardMemoryEncounter = { cardId: string; atlasId: string; avatarName: string; summary: string; topic?: string; at: number };
 export type BoardMemoryView = {
   enabled: boolean;
   generation: string;
