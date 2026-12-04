@@ -7345,6 +7345,7 @@
     "liveLanguageDescription": "Explora este tablero con texto y narración en tu idioma.",
     "liveLanguageRemembered": "Se recuerda en este navegador, también para otros tableros.",
     "livePreparingCard": "Preparando esta tarjeta en tu idioma…",
+    "qrShareRestrictedAccess": "Puedes usar este código QR para hacer pruebas. Las personas aún necesitan permiso para abrir contenido privado.",
     "scanLiveCard": "Escanea para abrir esta tarjeta en la vista en vivo y escuchar su narración.",
     "scanTalkingCard": "Escanea para abrir esta Tarjeta parlante en la vista en vivo e iniciar una conversación.",
     "studioCardDisplayTextLabel": "Texto en pantalla de la tarjeta (opcional)",

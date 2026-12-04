@@ -57,7 +57,12 @@ export class CardShareDialogComponent implements AfterViewInit, OnDestroy {
   readonly allowed = computed(() => {
     const board = this.board();
     const path = this.path();
-    return !!board && (!this.target().cardId || !!path) && canShareCardPublicly(board.visibility, board.teamDraft, path?.authorOnly || false);
+    // A QR encodes a link; the destination still enforces access permissions.
+    return !!board && (!this.target().cardId || !!path);
+  });
+  readonly accessRestricted = computed(() => {
+    const board = this.board();
+    return !!board && !canShareCardPublicly(board.visibility, board.teamDraft, this.path()?.authorOnly || false);
   });
   readonly destination = computed(() => {
     if(!this.allowed())return '';

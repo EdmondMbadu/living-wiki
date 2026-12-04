@@ -7,6 +7,9 @@
       <span class="card-share-dialog__eyebrow">@if(target().cardId){<span i18n>Share this card</span>}@else{<span i18n>Share this board</span>}</span>
       <h2 id="card-share-title">{{ title() }}</h2>
       @if (allowed()) {
+        @if (accessRestricted()) {
+          <p class="card-share-dialog__notice" i18n="@@qrShareRestrictedAccess">You can use this QR code for testing. Viewers still need permission to open private content.</p>
+        }
         @if (opensTalkingCard()) {
           <p i18n="@@scanTalkingCard">Scan to open this Talking Card in Live view and start a conversation.</p>
         } @else if (opensLive()) {
@@ -40,8 +43,6 @@
         }
         @if(canManage()){<a [routerLink]="analyticsPath()" i18n>View analytics</a>}
         @if(settingsError()){<p role="status">{{settingsError()}}</p><button type="button" (click)="loadSettings()" i18n>Retry settings</button>}
-      } @else {
-        @if(target().cardId){<p class="card-share-dialog__notice" i18n>This card is not available to everyone. Make the board Public or Unlisted and turn off “Only you can see this” before sharing a QR code.</p>}@else{<p class="card-share-dialog__notice" i18n>Choose Public or Unlisted first.</p>}
       }
     } @else {
       <h2 id="card-share-title" i18n>Card unavailable</h2>

@@ -81,14 +81,17 @@ describe('public sharing with permanent short links', () => {
     expect(fixture.nativeElement.querySelector('input').value).toBe(destination);
   });
 
-  it('does not register or copy a private card', async () => {
+  it('shows, registers and copies a private card QR without changing its visibility', async () => {
     const resolve = jasmine.createSpy('resolve').and.resolveTo(short);
     configureQrLinks(resolve);
     const fixture = cardDialog('private');
     await fixture.componentInstance.copyUrl();
-    expect(fixture.nativeElement.querySelector('input')).toBeNull();
-    expect(resolve).not.toHaveBeenCalled();
-    expect(clipboard).not.toHaveBeenCalled();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('input').value).toBe(short);
+    expect(fixture.nativeElement.querySelector('img').src).toBe(generateQrSvgDataUrl(short));
+    expect(resolve).toHaveBeenCalledOnceWith(channelLink(publicCardUrl(boardId, cardId, 'fr'), 'online'));
+    expect(clipboard).toHaveBeenCalledOnceWith(short);
+    expect(fixture.componentInstance.board()?.visibility).toBe('private');
   });
 
   it('shares one cached mapping with QR generation instead of making a second short link', async () => {

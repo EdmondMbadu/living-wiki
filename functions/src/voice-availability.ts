@@ -1,11 +1,12 @@
 export class VoiceAvailabilityError extends Error {}
+export class VoiceActivationError extends Error {}
 
 /** Only a confirmed missing voice is unavailable; outages must remain retryable. */
 export class VoiceAvailability {
   private readonly cache = new Map<string, { available: boolean; checkedAt: number }>();
 
   constructor(
-    private readonly request: (url: string) => Promise<Response>,
+    private readonly request: (url: string, init?: RequestInit) => Promise<Response>,
     private readonly now: () => number = Date.now,
   ) {}
 
@@ -26,28 +27,42 @@ export class VoiceAvailability {
     return available;
   }
 
-  async availableIds(voiceIds: string[]): Promise<Set<string>> {
-    const available = new Set<string>();
-    for (let offset = 0; offset < voiceIds.length; offset += 100) {
-      const ids = voiceIds.slice(offset, offset + 100);
-      let token = '';
-      const seen = new Set<string>();
-      do {
-        const url = new URL('https://api.elevenlabs.io/v2/voices');
-        url.searchParams.set('page_size', '100');
-        url.searchParams.set('include_total_count', 'false');
-        for (const id of ids) url.searchParams.append('voice_ids', id);
-        if (token) url.searchParams.set('next_page_token', token);
-        const response = await this.request(url.toString());
-        if (!response.ok) throw new VoiceAvailabilityError('Available voices could not be loaded. Please try again.');
-        const body = await response.json() as { voices?: Array<{ voice_id?: string }>; has_more?: boolean; next_page_token?: string };
-        if (!Array.isArray(body.voices)) throw new VoiceAvailabilityError('Available voices could not be loaded. Please try again.');
-        for (const voice of body.voices) if (voice.voice_id && ids.includes(voice.voice_id)) available.add(voice.voice_id);
-        token = body.has_more ? body.next_page_token || '' : '';
-        if (body.has_more && (!token || seen.has(token))) throw new VoiceAvailabilityError('Available voices could not be loaded. Please try again.');
-        seen.add(token);
-      } while (token);
+  /** A shared voice can exist in the public library before it is added to this account. */
+  async ensureCatalogVoice(voiceId: string, name: string): Promise<string | null> {
+    if (await this.check(voiceId, true)) return voiceId;
+    const sharedVoice = await this.findSharedVoice(voiceId, name);
+    if (!sharedVoice) return null;
+    const response = await this.request(
+      `https://api.elevenlabs.io/v1/voices/add/${encodeURIComponent(sharedVoice.public_owner_id)}/${encodeURIComponent(voiceId)}`,
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ new_name: name }) },
+    );
+    if (!response.ok) {
+      // Another request may already have enabled the same shared voice.
+      if (await this.check(voiceId, true)) return voiceId;
+      throw new VoiceActivationError('The selected shared voice could not be enabled.');
     }
-    return available;
+    const body = await response.json() as { voice_id?: string };
+    if (!body.voice_id || !await this.check(body.voice_id, true)) {
+      throw new VoiceActivationError('The selected shared voice could not be verified after enabling it.');
+    }
+    return body.voice_id;
+  }
+
+  private async findSharedVoice(voiceId: string, name: string): Promise<{ public_owner_id: string } | null> {
+    for (let page = 0; page < 5; page++) {
+      const url = new URL('https://api.elevenlabs.io/v1/shared-voices');
+      url.searchParams.set('search', name);
+      url.searchParams.set('page_size', '100');
+      url.searchParams.set('page', String(page));
+      const response = await this.request(url.toString());
+      if (!response.ok) throw new VoiceAvailabilityError('The shared voice library could not be checked.');
+      const body = await response.json() as { voices?: Array<{ voice_id?: string; public_owner_id?: string }>; has_more?: boolean };
+      if (!Array.isArray(body.voices)) throw new VoiceAvailabilityError('The shared voice library could not be checked.');
+      // Names are only search hints. Never activate a different voice with a similar name.
+      const exact = body.voices.find(voice => voice.voice_id === voiceId && voice.public_owner_id);
+      if (exact?.public_owner_id) return { public_owner_id: exact.public_owner_id };
+      if (!body.has_more) return null;
+    }
+    throw new VoiceAvailabilityError('The shared voice search could not be completed.');
   }
 }

@@ -7345,6 +7345,7 @@
     "liveLanguageDescription": "お好みの言語のテキストと音声で、このボードを楽しめます。",
     "liveLanguageRemembered": "このブラウザに保存され、他のボードにも適用されます。",
     "livePreparingCard": "選択した言語でこのカードを準備しています…",
+    "qrShareRestrictedAccess": "このQRコードはテストに使用できます。非公開コンテンツを開くには、引き続き閲覧権限が必要です。",
     "scanLiveCard": "スキャンすると、このカードがライブ表示で開き、ナレーションを聴けます。",
     "scanTalkingCard": "スキャンすると、このトーキングカードがライブ表示で開き、会話を始められます。",
     "studioCardDisplayTextLabel": "カードの表示テキスト（任意）",

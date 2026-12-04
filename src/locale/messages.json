@@ -7345,6 +7345,7 @@
     "liveLanguageDescription": "Explore this board with text and narration in your language.",
     "liveLanguageRemembered": "Remembered on this browser, including other boards.",
     "livePreparingCard": "Preparing this card in your language…",
+    "qrShareRestrictedAccess": "You can use this QR code for testing. Viewers still need permission to open private content.",
     "scanLiveCard": "Scan to open this card in Live view and hear its narration.",
     "scanTalkingCard": "Scan to open this Talking Card in Live view and start a conversation.",
     "studioCardDisplayTextLabel": "Card display text (optional)",

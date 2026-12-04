@@ -93,12 +93,46 @@ describe('channel sharing UI', () => {
         expect(fixture.componentInstance.channel()).toBe('postcard');
         fixture.destroy();
     });
-    it('does not expose QR actions for private content', async () => {
-        const fixture = await render();
-        fixture.componentRef.setInput('boards', [{ id: 'board', visibility: 'private', cards: [{ id: 'audubon' }] }]);
+    for (const visibility of ['public', 'unlisted', 'private'] as const) {
+        for (const card of [false, true]) {
+            it(`offers QR previews and SVG downloads for a ${visibility} ${card ? 'card' : 'board'}`, async () => {
+                const fixture = await render(card), component = fixture.componentInstance;
+                fixture.componentRef.setInput('boards', [{ id: 'board', visibility, cards: [{ id: 'audubon', authorOnly: card }] }]);
+                fixture.detectChanges();
+                const url = new URL(component.destination());
+                expect(url.pathname).toBe('/boards/board');
+                expect(url.searchParams.get('card')).toBe(card ? 'audubon' : null);
+                expect(fixture.nativeElement.querySelector('app-sharing-channel-picker')).not.toBeNull();
+                expect(fixture.nativeElement.querySelector('img').src).toBe(component.qrImage());
+                expect(component.accessRestricted()).toBe(visibility === 'private' || card);
+                const download = spyOn(component as any, 'downloadBlob');
+                await component.download('svg');
+                expect(download).toHaveBeenCalledOnceWith(jasmine.any(Blob), 'svg', component.channel());
+                expect(component.board()?.visibility).toBe(visibility);
+                expect(component.path()?.card.authorOnly).toBe(card ? true : undefined);
+                fixture.destroy();
+            });
+        }
+    }
+    it('allows QR sharing for a nested card under an author-only parent', async () => {
+        const fixture = await render(), component = fixture.componentInstance;
+        fixture.componentRef.setInput('boards', [{ id: 'board', visibility: 'unlisted', cards: [{ id: 'parent', authorOnly: true, relatedCards: [{ id: 'audubon' }] }] }]);
         fixture.detectChanges();
-        expect(fixture.componentInstance.destination()).toBe('');
-        expect(fixture.nativeElement.querySelector('app-sharing-channel-picker')).toBeNull();
+        expect(component.allowed()).toBeTrue();
+        expect(component.accessRestricted()).toBeTrue();
+        expect(new URL(component.destination()).searchParams.get('card')).toBe('audubon');
+        fixture.destroy();
+    });
+    it('does not generate a QR for a removed card or board', async () => {
+        const fixture = await render(), component = fixture.componentInstance;
+        fixture.componentRef.setInput('target', { boardId: 'board', cardId: 'removed' });
+        fixture.detectChanges();
+        expect(component.destination()).toBe('');
+        expect(component.qrImage()).toBe('');
+        fixture.componentRef.setInput('target', { boardId: 'removed' });
+        fixture.detectChanges();
+        expect(component.destination()).toBe('');
+        expect(component.qrImage()).toBe('');
         fixture.destroy();
     });
     it('preserves referral tracking and localized destinations independently of the distribution channel', () => {

@@ -7345,6 +7345,7 @@
     "liveLanguageDescription": "Explorez ce tableau avec du texte et une narration dans votre langue.",
     "liveLanguageRemembered": "Mémorisé dans ce navigateur, y compris pour les autres tableaux.",
     "livePreparingCard": "Préparation de cette carte dans votre langue…",
+    "qrShareRestrictedAccess": "Vous pouvez utiliser ce code QR pour vos tests. Les personnes qui le scannent doivent toujours avoir l’autorisation d’accéder au contenu privé.",
     "scanLiveCard": "Scannez pour ouvrir cette carte en vue Live et écouter sa narration.",
     "scanTalkingCard": "Scannez pour ouvrir cette carte interactive en vue Live et démarrer une conversation.",
     "studioCardDisplayTextLabel": "Texte affiché sur la carte (facultatif)",

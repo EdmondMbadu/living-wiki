@@ -7345,6 +7345,7 @@
     "liveLanguageDescription": "استكشف هذه اللوحة بالنص والسرد الصوتي بلغتك.",
     "liveLanguageRemembered": "يُحفظ اختيارك في هذا المتصفح، بما في ذلك اللوحات الأخرى.",
     "livePreparingCard": "إعداد هذه البطاقة في لغتك",
+    "qrShareRestrictedAccess": "يمكنك استخدام رمز QR هذا للاختبار. لا يزال المشاهدون بحاجة إلى إذن لفتح المحتوى الخاص.",
     "scanLiveCard": "مسح لفتح هذه البطاقة على الهواء مباشرة وسماعها",
     "scanTalkingCard": "مسح لفتح هذا Talking Card في مشهد مباشر وبدء محادثة",
     "studioCardDisplayTextLabel": "النص المعروض على البطاقة (اختياري)",

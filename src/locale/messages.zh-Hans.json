@@ -7345,6 +7345,7 @@
     "liveLanguageDescription": "通过您所选语言的文字和语音讲解探索此看板。",
     "liveLanguageRemembered": "保存在此浏览器中，也适用于其他看板。",
     "livePreparingCard": "正在用您选择的语言准备此卡片…",
+    "qrShareRestrictedAccess": "你可以使用此二维码进行测试。查看者仍需获得权限才能打开私密内容。",
     "scanLiveCard": "扫描二维码，在沉浸式浏览中打开此卡片并收听语音讲解。",
     "scanTalkingCard": "扫描二维码，在沉浸式浏览中打开此 Talking Card 并开始对话。",
     "studioCardDisplayTextLabel": "卡片显示文本（可选）",
