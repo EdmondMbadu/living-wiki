@@ -55,7 +55,9 @@ function personalNarrationTextsFromCard(value: unknown): Set<string> {
   const allowed = new Set<string>();
   if (card['authorOnly'] === true) return allowed;
   const add = (candidate: unknown) => {
-    const normalized = normalizeNarrationAuthorizationText(candidate);
+    // Authorize the exact text sent to TTS. Speech preparation removes Markdown
+    // and hyphens, so comparing against the raw script rejects legitimate cards.
+    const normalized = normalizeNarrationSpeechText(candidate);
     if (normalized) allowed.add(normalized);
   };
   add(card['notes']);
@@ -90,7 +92,7 @@ export function boardAllowsNarrationText(
   language: StoredTourHandoffLanguage = 'en',
   cardId?: string,
 ): boolean {
-  const requestedText = normalizeNarrationAuthorizationText(text);
+  const requestedText = normalizeNarrationSpeechText(text);
   if (!requestedText) return false;
   if (cardId) {
     const card = stackVideoNarrationCardFromBoard(board, cardId);
@@ -98,16 +100,16 @@ export function boardAllowsNarrationText(
     return normalizeNarrationSpeechText(canonicalCardNarration(card)) === requestedText
       || personalNarrationTextsFromCard(card).has(requestedText)
       || Array.from(allowedStoredTourHandoffTexts(board, language, cardId)).some(
-        (handoff) => normalizeNarrationAuthorizationText(handoff) === requestedText,
+        (handoff) => normalizeNarrationSpeechText(handoff) === requestedText,
       );
   }
-  if (normalizeNarrationAuthorizationText(board['trailerVideoScript']) === requestedText) return true;
+  if (normalizeNarrationSpeechText(board['trailerVideoScript']) === requestedText) return true;
   if (!Array.isArray(board['cards'])) return false;
   if (board['cards'].some((card) => personalNarrationTextsFromCard(card).has(requestedText))) {
     return true;
   }
   return Array.from(allowedStoredTourHandoffTexts(board, language)).some(
-    (handoff) => normalizeNarrationAuthorizationText(handoff) === requestedText,
+    (handoff) => normalizeNarrationSpeechText(handoff) === requestedText,
   );
 }
 

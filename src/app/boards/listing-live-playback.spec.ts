@@ -37,6 +37,7 @@ describe('Live contact ending playback', () => {
       boardTranslationReady: () => false,
       liveLanguageOpen: () => false, originalSelectedBoard: () => null,
       tourAudioNotice: signal(null), tourAudioLoadingKey: signal(null), tourSpeechPlaying: signal(false),
+      tourAudioUrls: new Map(),
       ensureTourAudioUrl: jasmine.createSpy('audio').and.resolveTo('mock.wav'),
       syncStackLivePreviewAfterFrameChange: () => {}, preloadStackCardPhoto: () => {},
       prefetchNextStackNarration: jasmine.createSpy('prefetch'),
@@ -120,7 +121,7 @@ describe('Live contact ending playback', () => {
     expect(c.stackCurrentFrame().contactCard.contactDetails.phone).toBe('2125550100');
   });
 
-  it('stays at the ending when audio and browser narration are unavailable', async () => {
+  it('holds the current card when audio and browser narration are unavailable', async () => {
     const { c } = harness();
     c.ensureTourAudioUrl.and.resolveTo(null);
     c.startStackBrowserNarration = () => false;
@@ -128,8 +129,9 @@ describe('Live contact ending playback', () => {
     await settle();
     jasmine.clock().tick(60_000);
     expect(c.stackPlaying()).toBeFalse();
-    expect(c.stackFrameIndex()).toBe(3);
+    expect(c.stackFrameIndex()).toBe(2);
     expect(c.stackPlaybackTimer).toBeNull();
+    expect(c.stackNarrationNeedsGesture()).toBeTrue();
   });
 
   it('keeps contact controls available when the narration is completely empty', async () => {
@@ -143,16 +145,20 @@ describe('Live contact ending playback', () => {
     expect(c.stackCurrentFrame().contactCard.contactDetails.email).toBe('alex@example.com');
   });
 
-  it('stops at contact when media fails after playback starts', async () => {
+  it('retries failed media once, then holds the card for an explicit retry', async () => {
     const { c, audio } = harness();
     c.startStackBrowserNarration = () => false;
     c.advanceStackFrame();
     await settle();
     audio.onerror();
+    await settle();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    audio.onerror();
     jasmine.clock().tick(60_000);
     expect(c.stackPlaying()).toBeFalse();
-    expect(c.stackFrameIndex()).toBe(3);
+    expect(c.stackFrameIndex()).toBe(2);
     expect(c.stackPlaybackTimer).toBeNull();
+    expect(c.stackNarrationNeedsGesture()).toBeTrue();
   });
 
   it('finishes browser speech on the original card, then stops on the silent ending', async () => {
@@ -163,10 +169,70 @@ describe('Live contact ending playback', () => {
     c.advanceStackFrame();
     await settle();
     expect(utterances.length).toBe(1);
+    utterances[0].onstart?.(new Event('start') as SpeechSynthesisEvent);
     utterances[0].onend?.(new Event('end') as SpeechSynthesisEvent);
     jasmine.clock().tick(60_000);
     expect(c.stackFrameIndex()).toBe(3);
     expect(c.stackPlaying()).toBeFalse();
+  });
+
+  it('does not silently replace a personal narrator when its clip is unavailable', async () => {
+    const { c, audio } = harness();
+    c.stackNarratorVoiceId = () => 'personal-voice:chip';
+    c.ensureTourAudioUrl.and.resolveTo(null);
+    c.startStackBrowserNarration = jasmine.createSpy('browser fallback');
+    c.advanceStackFrame();
+    await settle();
+    jasmine.clock().tick(60_000);
+    expect(c.startStackBrowserNarration).not.toHaveBeenCalled();
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(c.stackFrameIndex()).toBe(2);
+    expect(c.stackPlaying()).toBeFalse();
+  });
+
+  it('refreshes failed media on the same unlocked element and ignores the old ending', async () => {
+    const { c, audio } = harness();
+    c.advanceStackFrame();
+    await settle();
+    const oldEnd = audio.onended;
+    audio.onerror();
+    await settle();
+    oldEnd();
+    jasmine.clock().tick(60_000);
+    expect(c.stackFrameIndex()).toBe(2);
+    expect(c.stackNarrationAudio).toBe(audio);
+    expect(c.ensureTourAudioUrl).toHaveBeenCalledTimes(2);
+    audio.onended();
+    jasmine.clock().tick(450);
+    expect(c.stackFrameIndex()).toBe(3);
+  });
+
+  it('waits for a tap on the same card when the phone blocks playback', async () => {
+    const { c, audio } = harness();
+    audio.play.and.rejectWith(new DOMException('A gesture is required', 'NotAllowedError'));
+    c.startStackBrowserNarration = jasmine.createSpy('browser fallback');
+    c.advanceStackFrame();
+    await settle();
+    jasmine.clock().tick(60_000);
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    expect(c.startStackBrowserNarration).not.toHaveBeenCalled();
+    expect(c.stackFrameIndex()).toBe(2);
+    expect(c.stackNarrationNeedsGesture()).toBeTrue();
+    expect(c.stackPlaying()).toBeFalse();
+  });
+
+  it('does not advance when browser speech ends without ever starting', async () => {
+    const { c } = harness();
+    const utterances: SpeechSynthesisUtterance[] = [];
+    spyOn(window.speechSynthesis, 'speak').and.callFake(value => utterances.push(value));
+    c.ensureTourAudioUrl.and.resolveTo(null);
+    c.advanceStackFrame();
+    await settle();
+    utterances[0].onend?.(new Event('end') as SpeechSynthesisEvent);
+    jasmine.clock().tick(60_000);
+    expect(c.stackFrameIndex()).toBe(2);
+    expect(c.stackPlaying()).toBeFalse();
+    expect(c.stackNarrationNeedsGesture()).toBeTrue();
   });
 
   it('cancels delayed ending audio after replay and starts again from the cover', async () => {

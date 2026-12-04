@@ -79,6 +79,26 @@ To verify actual translation and speech generation for one public board (uses li
 node scripts/verify-board-language-live.mjs BOARD_ID /tmp/board-language-report.json
 ```
 
+Personal-voice narration authorization compares saved scripts and handoffs using
+the same normalization as speech generation. This prevents punctuation such as
+the hyphens in `Marlborough-Blenheim` from rejecting an otherwise approved script
+for visitors while the signed-in board owner can still play it. Live playback
+keeps the selected personal narrator, retries a media failure once on the same
+unlocked audio element, and pauses on the current card for retry if audio fails.
+
+Run `npm run test:narration` for the focused player, QR route, language, and tour
+handoff regressions. To check every public card and tour handoff as an anonymous
+visitor, including byte-range delivery and complete MP3 decoding:
+
+```bash
+npm --prefix functions run build
+node scripts/verify-board-narration-live.mjs BOARD_ID /tmp/board-narration-report.json --decode
+```
+
+The live check may generate billable speech for uncached clips. It does not edit
+the authored board. Deploy `synthesizeChatAnswerSpeech` and Hosting together to
+release the shared authorization correction and playback safeguards.
+
 When adding or changing visible copy:
 
 ```bash

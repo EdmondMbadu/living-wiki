@@ -20300,6 +20300,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     frame: TourDeckFrame,
     token: number,
     autoAdvance: boolean,
+    retried = false,
   ): Promise<void> {
     const text = this.stackNarrationTextForTourFrame(frame);
     if (!text.trim()) {
@@ -20325,14 +20326,11 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       return;
     }
     if (!audioUrl) {
-      if (this.startStackBrowserNarration(frame, text, token, autoAdvance, startedAt, frameKey)) {
+      if (!isPersonalStackNarratorVoiceId(voiceId)
+        && this.startStackBrowserNarration(frame, text, token, autoAdvance, startedAt, frameKey)) {
         return;
       }
-      this.tourAudioNotice.set(narrationUnavailableNotice(narrationLanguage));
-      this.stackActiveFrameDurationMs.set(this.stackFrameDurationMs);
-      if (autoAdvance && this.stackPlaying()) {
-        this.scheduleStackFrameAdvance(this.stackFrameDurationMs, token);
-      }
+      this.pauseStackNarrationForRetry('This narration could not be loaded. Tap the voice button to retry this card.');
       return;
     }
 
@@ -20343,6 +20341,8 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     audio.preload = 'auto';
     this.tourAudio = audio;
     this.tourSpeechPlaying.set(true);
+    let failureHandled = false;
+    let playbackStarted = false;
     const syncProgressDuration = () => {
       if (!this.isStackNarrationCurrent(token, frameKey) || !Number.isFinite(audio.duration) || audio.duration <= 0) {
         return;
@@ -20352,7 +20352,11 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     };
     audio.onloadedmetadata = syncProgressDuration;
     audio.onended = () => {
-      if (!this.isStackNarrationCurrent(token, frameKey) || this.tourAudio !== audio) {
+      if (failureHandled || !this.isStackNarrationCurrent(token, frameKey) || this.tourAudio !== audio) {
+        return;
+      }
+      if (!playbackStarted) {
+        this.pauseStackNarrationForRetry('Narration could not start. Tap the voice button to try this location again.');
         return;
       }
       this.stopTourSpeech();
@@ -20360,24 +20364,35 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
         this.scheduleStackFrameAdvance(450, token);
       }
     };
-    audio.onerror = () => {
+    const handlePlaybackFailure = (error?: unknown) => {
       if (!this.isStackNarrationCurrent(token, frameKey) || this.tourAudio !== audio) {
         return;
       }
+      // A failed play() can also dispatch an error event. Recover only once.
+      if (failureHandled) return;
+      failureHandled = true;
       this.stopTourSpeech();
-      if (this.startStackBrowserNarration(frame, text, token, autoAdvance, startedAt)) {
+      const needsGesture = error instanceof Error && error.name === 'NotAllowedError';
+      if (!retried && !needsGesture) {
+        // Reuse the gesture-unlocked element, but refresh a potentially stale URL.
+        this.tourAudioUrls.delete(this.narrationAudioRequestKey(audioKey, voiceId, text, narrationLanguage));
+        void this.playStackNarration(frame, token, autoAdvance, true);
         return;
       }
-      this.tourAudioNotice.set(narrationUnavailableNotice(narrationLanguage));
-      this.stackActiveFrameDurationMs.set(this.stackFrameDurationMs);
-      if (autoAdvance && this.stackPlaying()) {
-        this.scheduleStackFrameAdvance(this.stackFrameDurationMs, token);
+      if (!needsGesture && !isPersonalStackNarratorVoiceId(voiceId)
+        && this.startStackBrowserNarration(frame, text, token, autoAdvance, startedAt, frameKey)) {
+        return;
       }
+      this.pauseStackNarrationForRetry(needsGesture
+        ? 'Your browser paused automatic narration. Tap the voice button to start this location.'
+        : 'This narration could not be played. Tap the voice button to retry this card.');
     };
+    audio.onerror = () => handlePlaybackFailure();
 
     try {
       await audio.play();
-      if (!this.isStackNarrationCurrent(token, frameKey) || this.tourAudio !== audio) return;
+      if (failureHandled || !this.isStackNarrationCurrent(token, frameKey) || this.tourAudio !== audio) return;
+      playbackStarted = true;
       this.stackNarrationNeedsGesture.set(false);
       console.debug('Live card audio started', { cardId: frame.card.id, language: narrationLanguage,
         durationMs: Date.now() - this.liveFrameEnteredAt });
@@ -20386,21 +20401,15 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
         this.paceStackCardPhotos(audio.duration * 1000);
       }
       this.prefetchNextStackNarration(frameKey);
-    } catch {
-      if (!this.isStackNarrationCurrent(token, frameKey) || this.tourAudio !== audio) {
-        return;
-      }
-      this.stopTourSpeech();
-      this.tourAudioNotice.set(null);
-      if (this.startStackBrowserNarration(frame, text, token, autoAdvance, startedAt, frameKey)) {
-        return;
-      }
-      this.clearStackPlaybackTimer();
-      this.stackPlaying.set(false);
-      this.stackNarrationNeedsGesture.set(true);
-      this.stackActiveFrameDurationMs.set(this.stackFrameDurationMs);
-      this.tourAudioNotice.set('Your browser paused automatic narration. Tap the voice button to start this location.');
+    } catch (error) {
+      handlePlaybackFailure(error);
     }
+  }
+
+  private pauseStackNarrationForRetry(notice: string): void {
+    this.stopStackPlayback();
+    this.stackNarrationNeedsGesture.set(true);
+    this.tourAudioNotice.set(notice);
   }
 
   private startStackBrowserNarration(
@@ -20426,11 +20435,13 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     utterance.lang = utterance.voice?.lang || language;
     utterance.rate = 0.96;
     utterance.pitch = 1;
+    let started = false;
     this.tourSpeechUtterance = utterance;
     this.tourSpeechPlaying.set(true);
     const estimatedSpeechMs = Math.max(this.stackFrameDurationMs, Math.ceil(utterance.text.trim().split(/\s+/).length / 2.45 * 1000));
     utterance.onstart = () => {
       if (this.tourSpeechUtterance !== utterance || !this.isStackNarrationCurrent(token, frameKey)) return;
+      started = true;
       this.stackNarrationNeedsGesture.set(false);
       if (autoAdvance && this.stackPlaying()) this.paceStackCardPhotos(estimatedSpeechMs);
     };
@@ -20438,6 +20449,10 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
 
     utterance.onend = () => {
       if (this.tourSpeechUtterance !== utterance || !this.isStackNarrationCurrent(token, frameKey)) {
+        return;
+      }
+      if (!started) {
+        this.pauseStackNarrationForRetry('Narration could not start. Tap the voice button to try this location again.');
         return;
       }
       this.tourSpeechUtterance = null;
@@ -20450,13 +20465,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       if (this.tourSpeechUtterance !== utterance || !this.isStackNarrationCurrent(token, frameKey)) {
         return;
       }
-      this.tourSpeechUtterance = null;
-      this.tourSpeechPlaying.set(false);
-      this.clearStackPlaybackTimer();
-      this.stackPlaying.set(false);
-      this.stackNarrationNeedsGesture.set(true);
-      this.stackActiveFrameDurationMs.set(this.stackFrameDurationMs);
-      this.tourAudioNotice.set('Narration could not start. Tap the voice button to try this location again.');
+      this.pauseStackNarrationForRetry('Narration could not start. Tap the voice button to try this location again.');
     };
     window.speechSynthesis.speak(utterance);
     this.prefetchNextStackNarration(frameKey);

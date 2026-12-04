@@ -84,6 +84,33 @@ assert.equal(publicNarratorCardScope(characterBoard, 'personal-voice:guide', 'to
 assert.equal(publicNarratorCardScope(characterBoard, 'personal-voice:lion', 'tour', 'draft'), null);
 assert.deepEqual(publicNarratorCardScope(characterBoard, 'personal-voice:guide', 'tour', 'exit'), { cardId: 'exit' });
 
+// Live speech is normalized before personal-voice authorization. These are the
+// punctuation patterns that made the Atlantic City tour fall silent halfway.
+const punctuatedTour = {
+  stackNarratorVoiceId: 'personal-voice:chip',
+  cards: [
+    { id: 'marlborough', title: 'Marlborough-Blenheim Site', tour: { sequence: 1,
+      guideScript: 'The Marlborough-Blenheim was a sight to behold.',
+      legToNext: { toCardId: 'brighton', navScript: 'Next stop: Brighton. See its old-school carpet joints.' } } },
+    { id: 'brighton', title: 'Brighton', tour: { sequence: 2, guideScript: 'Old-school class and high-stakes gambling.' } },
+    { id: 'ritz', title: 'Ritz-Carlton', notes: 'Look up at the **Ritz-Carlton**.' },
+    { id: 'link', title: 'Linked narration', notes: 'Open the [full board](https://livingwiki.com/boards/example).' },
+    { id: 'private', authorOnly: true, notes: 'Secret high-stakes plan.' },
+  ],
+};
+for (const card of punctuatedTour.cards.filter(card => !card.authorOnly)) {
+  const text = normalizeNarrationSpeechText(card.tour?.guideScript || card.notes);
+  assert.equal(boardAllowsNarrationText(punctuatedTour, text), true, card.id);
+  assert.equal(boardAllowsNarrationText(punctuatedTour, text, 'en', card.id), true, card.id);
+}
+const handoff = normalizeNarrationSpeechText(punctuatedTour.cards[0].tour.legToNext.navScript);
+assert.equal(boardAllowsNarrationText(punctuatedTour, handoff), true);
+assert.equal(boardAllowsNarrationText(punctuatedTour, handoff, 'en', 'marlborough'), true);
+assert.equal(boardAllowsNarrationText(punctuatedTour, handoff, 'en', 'brighton'), false);
+assert.equal(boardAllowsNarrationText(punctuatedTour, 'Unrelated high stakes narration.'), false);
+assert.equal(boardAllowsNarrationText(punctuatedTour, 'Secret high stakes plan.'), false);
+assert.equal(boardAllowsNarrationText(punctuatedTour, 'Old school class and high stakes gambling.', 'en', 'marlborough'), false);
+
 const fallback = boardTrailerFallbackScript({
   title: 'Ten Dishes That Explain Philadelphia',
   cardTitles: ['Cheesesteak', 'Water ice', 'Tomato pie'],

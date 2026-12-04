@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.spec.json",
+  "files": [
+    "src/app/boards/listing-live-playback.spec.ts",
+    "src/app/boards/card-live-route.spec.ts",
+    "src/app/boards/board-language-playback.spec.ts",
+    "src/app/boards/stack-voice.spec.ts",
+    "src/app/boards/tour-handoff.spec.ts"
+  ],
+  "include": ["src/**/*.d.ts"]
+}
