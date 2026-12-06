@@ -18,6 +18,7 @@ import { isLinkReadableVisibility } from './board-visibility';
 import { isActiveTeamMember } from './teams';
 import { recordPlatformVerifiedVoice, hasPlatformVisitorMessage, enrichPlatformVoiceIdentity } from './platform-analytics';
 import { participantEmail, participantName, readCardParticipant } from './card-analytics-participant';
+import { readSponsorEmailMetrics } from './sponsor-email-tracking';
 
 type Data = Record<string, any>;
 type Actor = { auth?: { uid: string; token?: { name?: unknown; email?: unknown; firebase?: { sign_in_provider?: string } } }; data: Data; rawRequest?: { headers: Data } };
@@ -344,10 +345,11 @@ export const getCardAnalytics = onCall({ region:'us-central1', cors:true, timeou
   const {days, from} = range;
   const audience = analyticsAudience(request.data.audience);
   const channel = channelFilter(request.data.channel);
-  const [identities, allRows, tracking, traffic, questionDocs] = await Promise.all([
+  const [identities, allRows, tracking, traffic, questionDocs, sponsorEmail] = await Promise.all([
     trafficVisitorCounts(target.boardId,from,range.to,audience,target.cardId,channel), readAnalyticsActivity(target.boardId,range,audience,target.cardId,target.canReadTranscripts ? target.atlasId : undefined), trackingRef(target.boardId).get(),
     allAnalyticsDocs(db.collection('board_analytics_daily_shards').where('board_id','==',target.boardId).where('day','>=',from).orderBy('day')),
     target.canReadTranscripts && audience !== 'internal' ? allAnalyticsDocs(questionsCollection.where('board_id','==',target.boardId).where('card_id','==',target.cardId).where('day','>=',from).orderBy('day')) : Promise.resolve([]),
+    readSponsorEmailMetrics(target.boardId, target.cardId, from, range.to),
   ]);
   const rows = activityForChannel(allRows,channel,range);
   const visitors = identities.visitors;
@@ -373,7 +375,7 @@ export const getCardAnalytics = onCall({ region:'us-central1', cors:true, timeou
       firstQuestion: row.canReadTranscript ? row.firstQuestion : '',
       ...(participant && target.canReadTranscripts && atlasId === target.atlasId ? { participant } : {}),
     })),
-    pendingVoice:rows.pendingVoice,
+    pendingVoice:rows.pendingVoice, sponsorEmail,
   };
 });
 export const getCardConversation = onCall({ region:'us-central1', cors:true, timeoutSeconds:30 }, async request => {

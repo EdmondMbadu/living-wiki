@@ -199,11 +199,11 @@ test('recap email includes the saved acknowledgement exactly once even when the 
   const originalRecap = gemini.generateVoiceConversationRecap, originalLocations = gemini.extractMappableLocations, originalSend = mail.send;
   const previousKey = process.env.SENDGRID_API_KEY;
   process.env.SENDGRID_API_KEY = 'SG.local.fixture';
-  const sponsor = { name: 'William Penn Foundation', message: 'Approved sponsor acknowledgement <literal> & exact wording.' };
-  let sent;
+  const sponsor = { name: 'William Penn Foundation', message: 'Approved sponsor acknowledgement <literal> & exact wording.', banner: { imageUrl: 'https://example.com/sponsor.png', storagePath: `sponsor-banners/${boardId}/${'a'.repeat(64)}.png`, url: 'https://sponsor.example/visit', width: 1200, height: 300 } };
+  let sent, submissions = 0;
   gemini.generateVoiceConversationRecap = async () => ({ title: 'Our conversation', summary: 'An educational conversation.', key_questions: [], useful_takeaways: [], contextual_answer: 'A useful answer.', suggested_places: [] });
   gemini.extractMappableLocations = async () => [];
-  mail.send = async message => { sent = message; return [{ statusCode: 202, headers: { 'x-message-id': 'local-fixture' } }]; };
+  mail.send = async message => { sent = message; submissions += 1; return [{ statusCode: 202, headers: { 'x-message-id': 'local-fixture' } }]; };
   try {
     const { sendVoiceConversationSummary } = require('./lib/index');
     const { beginCardText, finishCardText, getCardConversation } = require('./lib/card-analytics');
@@ -213,10 +213,18 @@ test('recap email includes the saved acknowledgement exactly once even when the 
       anonymousVisitorId: 'visitor_fixture_12345678', analyticsVisitorId: 'recap-test-browser',
       analyticsSessionId: sessionId, analyticsRequestId: 'recap-test-question' } }, { id: atlasId, user_id: 'talking-owner' });
     await finishCardText(conversation, { answer: 'You can explore the record and ask questions about it.' });
-    const result = await sendVoiceConversationSummary.run({ data: { atlasId, ...target, source: 'talking_card', anonymousVisitorId: 'visitor_fixture_12345678', recipientEmail: 'visitor@example.test', createAnswerCard: false,
+    const recapRequest = { data: { requestId: 'sponsor-recap-request-fixture', atlasId, ...target, source: 'talking_card', anonymousVisitorId: 'visitor_fixture_12345678', recipientEmail: 'visitor@example.test', createAnswerCard: false,
       textSessions: [sessionId], shareRecapEmailWithAnalytics: true,
-      sponsorship: { name: 'Forged', message: 'FORGED SPONSOR' }, transcript: [{ role: 'user', text: 'What can I learn about history?' }, { role: 'agent', text: 'You can explore the record and ask questions about it.' }] } });
+      sponsorship: { name: 'Forged', message: 'FORGED SPONSOR' }, transcript: [{ role: 'user', text: 'What can I learn about history?' }, { role: 'agent', text: 'You can explore the record and ask questions about it.' }] } };
+    const result = await sendVoiceConversationSummary.run(recapRequest);
     assert.equal(result.sent, true);
+    assert.match(sent.html, /https:\/\/www.livingwiki.com\/sponsor-click\/[a-f0-9]{64}/);
+    assert.ok(sent.html.indexOf('alt="William Penn Foundation"') > sent.html.indexOf('The Living Wiki Team'));
+    assert.equal((await sendVoiceConversationSummary.run(recapRequest)).sent, true);
+    assert.equal(submissions, 1, 'retry must not submit another sponsored email');
+    const tracked = await db.collection('sponsor_email_links').where('board_id', '==', boardId).get();
+    assert.equal(tracked.size, 1); assert.equal(tracked.docs[0].data().state, 'sent');
+    for (const doc of tracked.docs) await doc.ref.delete();
     assert.equal(sent.text.split(sponsor.message).length - 1, 1);
     assert.ok(sent.html.includes('Approved sponsor acknowledgement &lt;literal&gt; &amp; exact wording.'));
     assert.ok(!sent.html.includes('FORGED SPONSOR')); assert.ok(!sent.text.includes('FORGED SPONSOR'));

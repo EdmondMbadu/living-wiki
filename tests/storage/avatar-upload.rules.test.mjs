@@ -230,3 +230,15 @@ test('team visitor media supports Unlisted while originals remain private and un
   });
   await assertFails(getBytes(ref(guest, publicPath)));
 });
+
+
+test('sponsor artwork is public to email readers and can only be written by the server', async () => {
+  const path = `sponsor-banners/board/${'a'.repeat(64)}.png`;
+  await testEnvironment.withSecurityRulesDisabled(async context => {
+    await uploadBytes(ref(context.storage(), path), new Uint8Array([1, 2, 3]), { contentType: 'image/png' });
+  });
+  await assertSucceeds(getBytes(ref(testEnvironment.unauthenticatedContext().storage(), path)));
+  const owner = testEnvironment.authenticatedContext(ownerUid).storage();
+  await assertFails(uploadBytes(ref(owner, path), new Uint8Array([4]), { contentType: 'image/png' }));
+  await assertFails(deleteObject(ref(owner, path)));
+});

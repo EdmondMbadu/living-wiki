@@ -1,5 +1,7 @@
 {
   "indexes": [
+    {"collectionGroup": "sponsor_email_links", "queryScope": "COLLECTION", "fields": [{"fieldPath": "board_id", "order": "ASCENDING"}, {"fieldPath": "card_id", "order": "ASCENDING"}, {"fieldPath": "sent_day", "order": "ASCENDING"}]},
+    {"collectionGroup": "sponsor_email_clicks_daily", "queryScope": "COLLECTION", "fields": [{"fieldPath": "board_id", "order": "ASCENDING"}, {"fieldPath": "card_id", "order": "ASCENDING"}, {"fieldPath": "day", "order": "ASCENDING"}]},
     {"collectionGroup": "board_memory_sessions", "queryScope": "COLLECTION_GROUP", "fields": [{"fieldPath": "complete", "order": "ASCENDING"}, {"fieldPath": "updated_at", "order": "ASCENDING"}]},
     {"collectionGroup": "board_memory_episodes", "queryScope": "COLLECTION", "fields": [{"fieldPath": "generation", "order": "ASCENDING"}, {"fieldPath": "cardId", "order": "ASCENDING"}, {"fieldPath": "at", "order": "DESCENDING"}]},
     {

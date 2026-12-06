@@ -85,6 +85,7 @@ describe('TalkingCardEditorComponent', () => {
     updatePersonaPrompt: jasmine.createSpy('updatePersonaPrompt'),
     updateAtlas: jasmine.createSpy('updateAtlas'),
     updateChatGuideConfig: jasmine.createSpy('updateChatGuideConfig'),
+    uploadSponsorBanner: jasmine.createSpy('uploadSponsorBanner'),
     uploadTalkingCardAvatarImage: jasmine.createSpy('uploadTalkingCardAvatarImage').and.resolveTo('https://example.com/avatar.png'),
   };
   const documentsService = {
@@ -326,6 +327,67 @@ describe('TalkingCardEditorComponent', () => {
     panel.querySelectorAll<HTMLButtonElement>('.talking-editor__sponsor-options button')[0].click(); fixture.detectChanges();
     expect(panel.querySelector('input')).toBeNull(); expect(page.effectiveSponsor()).toBeNull();
     expect(page.sponsorValid()).toBeTrue(); fixture.destroy();
+  });
+
+  it('uploads an optional banner, requires a secure link, saves both and removes them together', async () => {
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent), page = fixture.componentInstance;
+    fixture.componentRef.setInput('boardId', 'sponsor-board');
+    fixture.detectChanges(); await fixture.whenStable();
+    page.selectedAtlasId.set('george'); page.setSponsorEnabled(true); page.updateSponsorName('Local Sponsor');
+    const banner = { imageUrl: 'https://example.com/sponsor.png', storagePath: `sponsor-banners/sponsor-board/${'a'.repeat(64)}.png`, width: 1200, height: 300 };
+    atlasService.uploadSponsorBanner.and.resolveTo(banner);
+    const file = new File(['png fixture'], 'sponsor.png', { type: 'image/png' });
+    const input = document.createElement('input'); input.type = 'file';
+    const transfer = new DataTransfer(); transfer.items.add(file); input.files = transfer.files;
+    await page.onSponsorBannerSelected(input); fixture.detectChanges();
+    expect(atlasService.uploadSponsorBanner).toHaveBeenCalledOnceWith('sponsor-board', file);
+    expect(page.sponsorBanner()).toEqual(banner); expect(page.canSave()).toBeFalse();
+    expect(fixture.nativeElement.querySelector('#talking-sponsor-url').getAttribute('aria-invalid')).toBe('true');
+    page.sponsorUrl.set('javascript:alert(1)'); expect(page.canSave()).toBeFalse();
+    page.sponsorUrl.set('https://sponsor.example/visit'); fixture.detectChanges();
+    expect(page.canSave()).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.talking-editor__sponsor-footer-preview iframe').getAttribute('sandbox')).toBe('');
+    const saved = spyOn(page.saved, 'emit'); await page.save();
+    expect(saved.calls.mostRecent().args[0].sponsorship).toEqual(jasmine.objectContaining({ banner: { ...banner, url: 'https://sponsor.example/visit' } }));
+    await page.completeSave('Retry fixture');
+    page.setSponsorEnabled(false); expect(page.sponsorChoice()).toEqual({ mode: 'off' });
+    page.setSponsorEnabled(true); expect(page.sponsorBanner()).toEqual(banner);
+    page.removeSponsorBanner(); expect(page.sponsorBanner()).toBeNull(); expect(page.sponsorUrl()).toBe(''); expect(page.canSave()).toBeTrue();
+    fixture.destroy();
+  });
+
+  it('preserves the previous banner on an invalid upload or a failed replacement and blocks save while uploading', async () => {
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent), page = fixture.componentInstance;
+    fixture.componentRef.setInput('boardId', 'sponsor-board'); fixture.detectChanges(); await fixture.whenStable();
+    page.selectedAtlasId.set('george'); page.setSponsorEnabled(true); page.updateSponsorName('Sponsor');
+    const banner = { imageUrl: 'https://example.com/sponsor.png', storagePath: `sponsor-banners/sponsor-board/${'a'.repeat(64)}.png`, width: 1200, height: 300 };
+    page.sponsorBanner.set(banner); page.sponsorUrl.set('https://sponsor.example');
+    const input = document.createElement('input'); input.type = 'file';
+    const choose = (file: File) => { const transfer = new DataTransfer(); transfer.items.add(file); input.files = transfer.files; };
+    choose(new File(['jpg'], 'wrong.jpg', { type: 'image/jpeg' })); await page.onSponsorBannerSelected(input);
+    expect(atlasService.uploadSponsorBanner).not.toHaveBeenCalled(); expect(page.sponsorBannerError()).toContain('PNG');
+    let reject!: (error: Error) => void;
+    atlasService.uploadSponsorBanner.and.returnValue(new Promise((_resolve, fail) => reject = fail));
+    choose(new File(['png'], 'logo.png', { type: 'image/png' })); const pending = page.onSponsorBannerSelected(input);
+    expect(page.sponsorBannerBusy()).toBeTrue(); expect(page.canSave()).toBeFalse();
+    reject(new Error('Upload unavailable')); await pending;
+    expect(page.sponsorBanner()).toEqual(banner); expect(page.sponsorBannerError()).toContain('Upload unavailable'); expect(page.canSave()).toBeTrue();
+    fixture.destroy();
+  });
+
+  it('restores sponsor artwork and its URL from a saved editor draft', async () => {
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent), page = fixture.componentInstance;
+    const banner = { imageUrl: 'https://example.com/sponsor.png', storagePath: `sponsor-banners/sponsor-board/${'a'.repeat(64)}.png`, width: 1200, height: 300 };
+    fixture.componentRef.setInput('boardId', 'sponsor-board'); fixture.detectChanges(); await fixture.whenStable();
+    page.selectedAtlasId.set('george'); page.setSponsorEnabled(true); page.updateSponsorName('Sponsor'); page.sponsorBanner.set(banner); page.sponsorUrl.set('https://sponsor.example');
+    await page.close();
+    const draft = draftStore.save.calls.mostRecent().args[0]; fixture.destroy();
+    draftStore.load.and.resolveTo(draft);
+    const restored = TestBed.createComponent(TalkingCardEditorComponent); restored.componentRef.setInput('boardId', 'sponsor-board');
+    restored.detectChanges(); await restored.whenStable();
+    expect(restored.componentInstance.sponsorBanner()).toEqual(banner); expect(restored.componentInstance.sponsorUrl()).toBe('https://sponsor.example');
+    expect(restored.componentInstance.sponsorChoice()).toEqual(jasmine.objectContaining({ banner: { ...banner, url: 'https://sponsor.example' } }));
+    restored.destroy();
   });
 
   it('saves a new avatar sponsorship as an explicit choice without changing a shared board default', async () => {

@@ -5,7 +5,9 @@ const offGridTargets = new Set([
 ]);
 const translations: Record<string, string> = { translateBoard: './translate-board', translateLiveCard: './translate-live-card' };
 const translationModule = translations[process.env.FUNCTION_TARGET || ''];
-module.exports = ['createQrLink', 'qrLinkRedirect'].includes(process.env.FUNCTION_TARGET || '')
+module.exports = process.env.FUNCTION_TARGET === 'sponsorEmailRedirect' ? require('./sponsor-email-tracking')
+  : process.env.FUNCTION_TARGET === 'uploadSponsorBanner' ? require('./sponsor-banner-upload')
+  : ['createQrLink', 'qrLinkRedirect'].includes(process.env.FUNCTION_TARGET || '')
   ? require('./qr-links') : translationModule ? require(translationModule) : offGridTargets.has(process.env.FUNCTION_TARGET || '')
   ? require('./off-grids') : require('./index');
 export {};

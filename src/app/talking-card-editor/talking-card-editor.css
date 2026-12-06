@@ -272,6 +272,15 @@
 
 .talking-editor__sponsorship { display: grid; gap: 18px; }
 .talking-editor__sponsor-fields { display: grid; gap: 18px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.talking-editor__sponsor-banner { display: grid; gap: 12px; padding: 18px; border: 1px solid var(--border, #dce3de); border-radius: 12px; min-width: 0; }
+.talking-editor__sponsor-banner p { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.talking-editor__sponsor-banner strong small { font-weight: 400; }
+.talking-editor__sponsor-banner-image { padding: 16px; background: #fff; border: 1px solid #e0e5e0; border-radius: 8px; text-align: center; }
+.talking-editor__sponsor-banner-image img { display: block; max-width: 100%; max-height: 180px; width: auto; height: auto; margin: auto; }
+.talking-editor__sponsor-banner-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.talking-editor__sponsor-banner-actions .material-symbols-outlined { margin-inline-end: 6px; font-size: 18px; }
+.talking-editor__sponsor-footer-preview summary { cursor: pointer; padding: 8px 0; font-weight: 650; font-size: 13px; }
+.talking-editor__sponsor-footer-preview iframe { display: block; width: 100%; height: 300px; margin-top: 12px; background: #fff; border: 1px solid #e0e5e0; border-radius: 8px; }
 .talking-editor__sponsor-fields .talking-editor__secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 10px 16px; border-radius: 10px; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
 .talking-editor__tabs--sections { flex-wrap: wrap; }
 

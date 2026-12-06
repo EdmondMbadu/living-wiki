@@ -35,6 +35,13 @@
     ],
     "rewrites": [
       {
+        "source": "/sponsor-click/**",
+        "function": {
+          "functionId": "sponsorEmailRedirect",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/q/**",
         "function": {
           "functionId": "qrLinkRedirect",

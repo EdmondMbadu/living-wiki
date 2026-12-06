@@ -24,3 +24,8 @@
   overflow-wrap: anywhere;
   text-align: start;
 }
+
+.sponsor-email-panel { margin-top: 24px; }
+.sponsor-email-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0 24px; margin-bottom: 16px; }
+.sponsor-email-panel > .analytics-context { margin: 16px 24px; }
+@media (max-width: 760px) { .sponsor-email-kpis { grid-template-columns: 1fr; padding: 0 16px; } .sponsor-email-panel > .analytics-context { margin: 16px; } }

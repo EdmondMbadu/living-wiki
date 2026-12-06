@@ -387,6 +387,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly recapSending = signal(false);
   readonly recapError = signal<string | null>(null);
   readonly recapSentTo = signal('');
+  private readonly recapEmailRequestId = crypto.randomUUID();
   readonly recapAnswerCardUrl = signal<string | null>(null);
   readonly recapBoardUrl = signal<string | null>(null);
   readonly voiceConversationId = signal<string | null>(null);
@@ -919,6 +920,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     try {
       const atlas = this.atlas();
       const result = await this.chatService.sendVoiceConversationSummary({
+        requestId: this.recapEmailRequestId,
         atlasId: atlas?.id ?? this.atlasId(),
         atlasName: atlas?.name ?? this.avatarName(),
         atlasSlug: atlas?.slug ?? null,

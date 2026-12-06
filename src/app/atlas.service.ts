@@ -24,6 +24,7 @@ import type { AtlasAdminProfile, AtlasChatGuideConfig, AtlasItem, AtlasNewslette
 import { AuthService } from './auth.service';
 import type { CityAtlasTemplate } from './city-atlas-templates';
 import { getFirebaseFirestore, getFirebaseFunctions, getFirebaseStorage } from './firebase.client';
+import type { SponsorBanner } from '../../functions/src/talking-card-sponsorship';
 
 const ACTIVE_ATLAS_STORAGE_KEY = 'living-atlas:activeAtlasId';
 const DEFAULT_CITY_LOGO_URL = '/assets/image/lucky-paper-crane.png';
@@ -1062,6 +1063,18 @@ export class AtlasService {
     const safeAtlasId = atlasId.trim().replace(/[^A-Za-z0-9_-]/g, '');
     if (!safeAtlasId) throw new Error('The avatar is missing its storage identifier.');
     return this.uploadAtlasBitmap(`users/${uid}/avatars/${safeAtlasId}/chat-guide`, file);
+  }
+
+  async uploadSponsorBanner(boardId: string, file: File): Promise<Omit<SponsorBanner, 'url'>> {
+    if (!file.size || file.size > 2 * 1024 * 1024 || file.type !== 'image/png') throw new Error('Choose a PNG image up to 2 MB.');
+    const base64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+      reader.onerror = () => reject(new Error('The image could not be read. Try again.'));
+      reader.readAsDataURL(file);
+    });
+    if (!this.functions) throw new Error('Uploads are available in your browser.');
+    return (await httpsCallable<object, Omit<SponsorBanner, 'url'>>(this.functions, 'uploadSponsorBanner')({ boardId, base64 })).data;
   }
 
   private async uploadAtlasBitmap(pathPrefix: string, file: File): Promise<string> {

@@ -47,6 +47,12 @@ describe('CardAnalyticsComponent',()=>{
   const f=await render();f.componentInstance.selectAudience('internal');await f.whenStable();expect(api.report.calls.mostRecent().args[3]).toBe('internal');
   api.report.and.resolveTo({...report,conversations:[{...report.conversations[0],durationSeconds:null,internal:true,canReadTranscript:false},{...report.conversations[1]}]});await f.componentInstance.load();f.detectChanges();expect(f.componentInstance.verifiedSeconds()).toBeNull();await f.componentInstance.openDetails({...report.conversations[0],canReadTranscript:false});expect(api.conversation).not.toHaveBeenCalled();f.destroy();
  });
+ it('shows sponsor email metrics separately and explains date ranges and automated clicks',async()=>{
+  api.report.and.resolveTo({...report,sponsorEmail:{sent:42,clicks:7,clickedEmails:3}});const f=await render();
+  const panel=f.nativeElement.querySelector('.sponsor-email-panel');
+  expect(Array.from<HTMLElement>(panel.querySelectorAll('strong')).map(el=>el.textContent?.trim())).toEqual(['42','7','3']);
+  expect(panel.textContent).toContain('regardless of the activity audience');expect(panel.textContent).toContain('not a verified count');f.destroy();
+ });
  it('filters by mode and question, sorts dates and resets pagination',async()=>{
   const f=await render(),c=f.componentInstance;c.setMode('text');expect(c.rows().map(r=>r.id)).toEqual(['old']);c.setMode('all');c.setQuery('Mount Vernon');expect(c.rows().map(r=>r.id)).toEqual(['new']);c.setQuery('');c.oldest.set(true);expect(c.rows().map(r=>r.id)).toEqual(['old','new']);f.destroy();
  });

@@ -1772,5 +1772,10 @@ test('sponsorship defaults save atomically with cards and only the board owner c
   for (const invalid of [{ name: 'Sponsor', message: 'x'.repeat(501) }, { name: '', message: 'A message' }, { name: 'Sponsor', message: 'A message', enabled: true }, 'wrong type']) {
     await assertFails(updateDoc(ref, { ...patch, sponsorship: invalid, studioSaveNonce: crypto.randomUUID(), server_updated_at: serverTimestamp() }));
   }
+  const banner = { imageUrl: 'https://example.com/sponsor.png', storagePath: `sponsor-banners/wizard-board-1/${'a'.repeat(64)}.png`, url: 'https://sponsor.example', width: 1200, height: 300 };
+  await assertSucceeds(updateDoc(ref, { ...patch, sponsorship: { ...sponsor, banner }, studioSaveNonce: crypto.randomUUID(), server_updated_at: serverTimestamp() }));
+  for (const invalid of [{ ...banner, url: 'javascript:alert(1)' }, { ...banner, width: 99999 }, { ...banner, storagePath: '../private.png' }, { ...banner, extra: true }]) {
+    await assertFails(updateDoc(ref, { ...patch, sponsorship: { ...sponsor, banner: invalid }, studioSaveNonce: crypto.randomUUID(), server_updated_at: serverTimestamp() }));
+  }
   await assertSucceeds(updateDoc(ref, { ...patch, sponsorship: null, studioSaveNonce: crypto.randomUUID(), server_updated_at: serverTimestamp() }));
 });

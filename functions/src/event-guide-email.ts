@@ -2,6 +2,7 @@ import { contentLanguageDetails, type ContentLanguage } from './content-language
 import { eventDisplayDate, eventDisplayTime, eventEmailDesign, eventHttpsUrl, type EventGuideSettings, type EventPlan } from './event-guide-model';
 import { renderEventEmailTemplate } from './event-email-template';
 import { eventEmailNote, type EventEmailIdentity } from './event-email-note';
+import { sponsorBannerEmail, type Sponsorship } from './talking-card-sponsorship';
 
 const messages = {
   en: ['Your itinerary', 'Day off', 'Lunch and recharge', 'Explore the show floor', 'Times and locations may change. Check the event’s latest information.', 'Event information', 'Privacy', 'Presented by'],
@@ -48,14 +49,16 @@ const editLabels = {
 
 export function renderEventEmail(
   settings: EventGuideSettings, plan: Pick<EventPlan, 'days'> | null, language: ContentLanguage,
-  sponsor: { name: string; message: string } | null, transcript: readonly EventRecapTurn[] = [],
+  sponsor: Sponsorship | null, transcript: readonly EventRecapTurn[] = [],
   itineraryEditUrl = '', copy: (source: string) => string = source => source, identity: EventEmailIdentity = {},
+  sponsorTrackingUrl?: string,
 ) {
   const locale = contentLanguageDetails(language);
   const design = eventEmailDesign(settings.emailDesign);
   const [itinerary, dayOff, lunch, exhibits, changes, info, privacy, presentedBy] = messages[language];
   const [recap] = recapLabels[language];
   const sponsorMessage = sponsor ? copy(sponsor.message) : '';
+  const sponsorBanner = sponsor?.banner ? sponsorBannerEmail(sponsor, sponsorTrackingUrl, copy('Visit {sponsor}')) : { html: '', text: '' };
   const editUrl = plan ? eventHttpsUrl(itineraryEditUrl) : '';
   const edit = editLabels[language];
   const isRecap = !!(transcript.length || editUrl);
@@ -89,6 +92,7 @@ export function renderEventEmail(
   }).join('');
   if (returnUrl) text.push('', note.talkAgain, returnUrl);
   text.push('', changes, settings.informationUrl, settings.privacyUrl, '', 'LivingWiki', 'https://livingwiki.com');
+  if (sponsorBanner.text) text.push(sponsorBanner.text);
   const noteHtml = `<div style="padding:30px 26px;background:#f3effc;border-top:3px solid #8a65db;color:#151c37;overflow-wrap:anywhere">
     <p style="margin:0 0 16px;font:700 12px/1.5 Arial,Helvetica,sans-serif;letter-spacing:1.5px;text-transform:uppercase;color:#6743ab">${escape(note.eyebrow)}</p>
     <h1 style="margin:0 0 22px;font:700 25px/1.35 Arial,Helvetica,sans-serif;color:#111731">${escape(note.greeting)}</h1>
@@ -115,7 +119,9 @@ export function renderEventEmail(
     const html = renderEventEmailTemplate(design.template, content, locale.id, locale.direction, escape(subject), {
       eventName: escape(settings.name), heading: escape(title),
     });
-    if (html) return { subject, html, text: text.join('\n') };
+    if (html) return { subject, html: sponsorBanner.html
+      ? html.replace('</body>', () => `<div lang="${locale.id}" dir="${locale.direction}" style="max-width:640px;margin:0 auto">${sponsorBanner.html}</div></body>`)
+      : html, text: text.join('\n') };
   }
   const banner = design?.theme === 'spotlight' && design.bannerUrl
     ? `<tr><td><img src="${escape(design.bannerUrl)}" alt="" width="640" style="display:block;width:100%;max-width:640px;height:auto;border:0;border-radius:16px 16px 0 0"></td></tr>` : '';
@@ -128,7 +134,7 @@ export function renderEventEmail(
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" dir="${locale.direction}" style="max-width:640px;background:#ffffff;border-radius:16px;border:1px solid #e0e5ef">
     ${banner}<tr><td align="${align}">${noteHtml}</td></tr>
     <tr><td align="${align}" bgcolor="#ffffff">${headingHtml}${detailsHtml}</td></tr>
-    <tr><td>${footerHtml}</td></tr>
+    <tr><td>${footerHtml}</td></tr>${sponsorBanner.html ? `\n    <tr><td>${sponsorBanner.html}</td></tr>` : ''}
   </table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`;
   return { subject, html, text: text.join('\n') };
 }

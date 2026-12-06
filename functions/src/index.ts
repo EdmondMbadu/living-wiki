@@ -2,6 +2,9 @@ import { withinMemoryBudget } from './board-memory-model';
 export { manageSharingChannels } from './sharing-channels';
 import { CityWeeklyUpdates, cityUpdatePages, cityUpdateWeek, publicCity } from './city-weekly-updates';
 export { createQrLink, qrLinkRedirect } from './qr-links';
+export { uploadSponsorBanner } from './sponsor-banner-upload';
+export { sponsorEmailRedirect } from './sponsor-email-tracking';
+import { reserveSponsorEmail, markSponsorEmailSent, beginSponsorEmailSend, failSponsorEmailSend } from './sponsor-email-tracking';
 import { normalizeSponsorship, resolveSponsorship, type Sponsorship } from './talking-card-sponsorship';
 import { contentLanguageVoicePreference, isContentLanguage } from './content-language';
 import { prepareRecapEmailCopy } from './recap-email-localization';
@@ -19190,11 +19193,14 @@ export const sendVoiceConversationSummary = onCall(
         : '',
       `Transcript:\n${summary.transcriptText}`,
     ].filter(Boolean).join('\n\n');
+    const sponsorDeliveryKey = typeof request.data?.requestId === 'string' && /^[A-Za-z0-9_-]{12,100}$/.test(request.data.requestId)
+      ? `voice:${JSON.stringify([requesterUid || anonymousVisitorId, talkingCardContext?.boardId, talkingCardContext?.cardId, recipientEmail, request.data.requestId])}` : undefined;
+    const sponsorTracking = talkingCardContext ? await reserveSponsorEmail(talkingCardContext.sponsorship, talkingCardContext.boardId, talkingCardContext.cardId, sponsorDeliveryKey) : null;
     const emailDetails = {
       recipientEmail, recipientName, atlasName, cityName, subjectName, source, summary,
       placeLinks: resolvedPlaces.links, continueChatUrl,
       talkingCardActions: talkingCardContext?.actions ?? [],
-      realEstate, talkingCardAvatar, sponsorship: talkingCardContext?.sponsorship ?? null,
+      realEstate, talkingCardAvatar, sponsorship: sponsorTracking?.sponsor ?? talkingCardContext?.sponsorship ?? null,
     };
     const createAnswerCard = request.data?.createAnswerCard !== false;
     // Collect the recap link labels before creating an answer card so translation failures leave no orphaned card.
@@ -19204,6 +19210,13 @@ export const sendVoiceConversationSummary = onCall(
       logger.warn('Talking Card email translation could not be prepared.', { language: emailLanguage });
       throw new HttpsError('unavailable', 'Your recap could not be translated. Try again.');
     });
+    const apiKey = sendgridApiKey.value();
+    if (!apiKey) {
+      throw new HttpsError('failed-precondition', 'SendGrid API key is not configured.');
+    }
+
+    const send = await beginSponsorEmailSend(sponsorTracking);
+    if (!send) return { sent: true, recipientEmail, summary: summary.summary, answerCardId: null, answerCardUrl: null, continueChatUrl, ...sponsorTracking?.receipt };
     let answerCardId: string | null = null;
     let answerCardUrl: string | null = null;
 
@@ -19228,19 +19241,19 @@ export const sendVoiceConversationSummary = onCall(
       }
     }
 
-    const apiKey = sendgridApiKey.value();
-    if (!apiKey) {
-      throw new HttpsError('failed-precondition', 'SendGrid API key is not configured.');
-    }
-
     sgMail.setApiKey(apiKey);
-    const email = buildVoiceConversationSummaryEmail({ ...emailDetails, answerCardUrl }, emailLanguage, copy);
+    const email = buildVoiceConversationSummaryEmail({ ...emailDetails, answerCardUrl, sponsorship: sponsorTracking?.sponsor ?? emailDetails.sponsorship, sponsorTrackingUrl: sponsorTracking?.url }, emailLanguage, copy);
     const [response] = await sendApplicationEmail({
       to: recipientEmail,
       subject: email.subject,
       text: email.text,
       html: email.html,
+      ...(sponsorTracking ? { trackingSettings: { clickTracking: { enable: false, enableText: false } } } : {}),
+    }).catch(async error => {
+      await failSponsorEmailSend(sponsorTracking, error);
+      throw error;
     });
+    await markSponsorEmailSent(sponsorTracking, { answerCardId, answerCardUrl, continueChatUrl }).catch(() => logger.warn('Sponsor email send metric could not be recorded.'));
     if (talkingCardContext && atlasId) {
       await captureCardRecapEmail(request, { boardId: talkingCardContext.boardId, cardId: talkingCardContext.cardId, atlasId }, recipientEmail);
     }
@@ -19260,7 +19273,7 @@ export const sendVoiceConversationSummary = onCall(
       card_id: talkingCardContext?.cardId ?? null,
       card_title: talkingCardContext?.cardTitle ?? null,
       talking_card_actions: talkingCardContext?.actions ?? [],
-      sponsorship: talkingCardContext?.sponsorship ?? null,
+      sponsorship: sponsorTracking?.sponsor ?? talkingCardContext?.sponsorship ?? null,
       real_estate_property: realEstate ? {
         title: realEstate.propertyTitle,
         subtitle: realEstate.propertySubtitle,

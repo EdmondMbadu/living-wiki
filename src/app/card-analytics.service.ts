@@ -16,6 +16,7 @@ export type AnalyticsConversation = {
   status: string; questions: number; knowledgeGaps: number; failedAnswers: number; firstQuestion: string;
 };
 export type CardAnalyticsReport = {
+  sponsorEmail?: { sent: number; clicks: number; clickedEmails: number };
   channel?:ChannelFilter; channels?:ChannelRow[]; channelTotalVisitors?:number;channelTrackingStartedAt?:string|null;
   audience?: AnalyticsAudience; activity?: AnalyticsActivity;
   board: { id: string; title: string; customSlug?: string }; card: { id: string; title: string; talking: boolean };

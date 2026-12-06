@@ -20,6 +20,18 @@
             <article><span class="material-symbols-outlined" aria-hidden="true">timer</span><small i18n>Verified voice time</small><strong>{{verifiedSeconds()===0?'0s':duration(verifiedSeconds())}}</strong><p i18n>Provider-verified voice duration</p></article>
           } @else {<article><span class="material-symbols-outlined" aria-hidden="true">ads_click</span><small i18n>Outbound clicks</small><strong>{{r.outboundClicks | number}}</strong><p i18n>Clicks to a destination</p></article>}
         </section>
+        @if(r.card.talking && r.sponsorEmail; as sponsor){
+          <section class="analytics-panel sponsor-email-panel" aria-labelledby="sponsor-email-title">
+            <header><div><h2 id="sponsor-email-title">Sponsor email engagement</h2><p>Clicks from recap emails to the sponsor website.</p></div></header>
+            <div class="analytics-kpis sponsor-email-kpis">
+              <article><small>Sponsored recap emails sent</small><strong>{{sponsor.sent | number}}</strong><p>Accepted by the email provider</p></article>
+              <article><small>Sponsor link clicks</small><strong>{{sponsor.clicks | number}}</strong><p>Banner and text link clicks</p></article>
+              <article><small>Emails with a sponsor click</small><strong>{{sponsor.clickedEmails | number}}</strong><p>Each email counted once in this date range</p></article>
+            </div>
+            <p class="analytics-context">Dates apply to when emails were sent or links were clicked. Includes all recipients, regardless of the activity audience or sharing channel filters above. Tracking starts with emails sent after this feature is enabled.</p>
+            <details class="analytics-context"><summary>About these counts</summary><p>Repeat clicks increase the click count. Forwarded emails share the original link. Known automated scanners are excluded where possible; recorded clicks are not a verified count of people or sponsor page visits.</p></details>
+          </section>
+        }
         <div class="analytics-context">
           <p i18n>Visitor counts represent browsers, not individual people.</p>
           @if(r.trackingStartedAt){<p i18n>Detailed activity is recorded from {{r.trackingStartedAt | date:'mediumDate':'UTC'}}.</p>}

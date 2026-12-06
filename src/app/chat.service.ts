@@ -745,6 +745,7 @@ export class ChatService {
   }
 
   async sendVoiceConversationSummary(options: {
+    requestId?: string | null;
     atlasId?: string | null;
     atlasName?: string | null;
     atlasSlug?: string | null;
@@ -772,6 +773,7 @@ export class ChatService {
 
     const sendSummary = httpsCallable<
       {
+        requestId?: string | null;
         atlasId?: string | null;
         atlasName?: string | null;
         atlasSlug?: string | null;
@@ -797,6 +799,7 @@ export class ChatService {
     >(this.functions, 'sendVoiceConversationSummary', { timeout: 125_000 });
 
     const { data } = await sendSummary({
+      requestId: options.requestId ?? null,
       atlasId: options.atlasId ?? null,
       atlasName: options.atlasName ?? null,
       atlasSlug: options.atlasSlug ?? null,

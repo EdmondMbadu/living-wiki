@@ -26,6 +26,7 @@ import { loadTalkingCardAtlas } from './talking-card-access';
 import { eventGuideReply, isEventItineraryQuestion } from './event-guide-replies';
 import { publicBoardRouteKey } from './custom-public-routes';
 import { eventGuideConversationUrl } from './event-guide-links';
+import { reserveSponsorEmail, markSponsorEmailSent } from './sponsor-email-tracking';
 
 const sendgridApiKey = defineSecret('SENDGRID_API_KEY');
 const region = 'us-central1';
@@ -412,10 +413,11 @@ export const sendEventGuideItinerary = onCall({ region, secrets: [sendgridApiKey
     avatarName: eventText(eventRecord(avatar['chat_guide'])['name'], 120) || eventText(avatar['name'], 120),
     returnUrl: eventGuideConversationUrl(context.boardRouteKey, cardId, language),
   };
+  const sponsorTracking = await reserveSponsorEmail(context.sponsor, boardId, cardId, `event:${ref.id}`);
   const render = (copy: RecapEmailCopy) =>
     renderEventEmail({ ...ready['settings'], name: context.settings.name, informationUrl: context.settings.informationUrl,
       privacyUrl: context.settings.privacyUrl, emailDesign: context.settings.emailDesign },
-    plan, language, context.sponsor, transcript, editUrl, copy, identity);
+    plan, language, sponsorTracking?.sponsor ?? context.sponsor, transcript, editUrl, copy, identity, sponsorTracking?.url);
   // Prepare the localized copy before reserving delivery so a translation timeout can be retried.
   const message = await prepareRecapEmailCopy(language, render, translateRecapEmailTextSegments).then(render).catch(() => {
     logger.warn('Event email translation could not be prepared.', { language });
@@ -456,6 +458,7 @@ export const sendEventGuideItinerary = onCall({ region, secrets: [sendgridApiKey
       : 'Delivery could not be confirmed. Check your inbox.');
   }
   await ref.update({ sendState: 'sent' });
+  await markSponsorEmailSent(sponsorTracking).catch(() => logger.warn('Sponsor email send metric could not be recorded.'));
   if (recapRequested) await captureCardRecapEmail(request, { boardId, cardId, atlasId: context.atlasId }, email);
   return { sent: true };
 });

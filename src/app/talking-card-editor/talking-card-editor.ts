@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { normalizeSponsorship, resolveSponsorship, type Sponsorship, type SponsorshipChoice } from '../../../functions/src/talking-card-sponsorship';
+import { normalizeSponsorship, resolveSponsorship, sponsorHttpsUrl, sponsorBannerEmail, type SponsorBanner, type Sponsorship, type SponsorshipChoice } from '../../../functions/src/talking-card-sponsorship';
 import { afterNextRender, Component, computed, effect, ElementRef, HostListener, inject, Injector, input, OnDestroy, OnInit, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer } from '@angular/platform-browser';
@@ -173,11 +173,48 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   readonly sponsorName = signal('');
   readonly sponsorMessage = signal(SPONSOR_MESSAGE_PREFIX);
   readonly sponsorPreviewError = signal('');
+  readonly sponsorBanner = signal<Omit<SponsorBanner, 'url'> | null>(null);
+  readonly sponsorUrl = signal('');
+  readonly sponsorBannerBusy = signal(false);
+  readonly sponsorBannerError = signal('');
+  readonly sponsorUrlValid = computed(() => !this.sponsorBanner() || !!sponsorHttpsUrl(this.sponsorUrl()));
+  readonly sponsorFooterPreview = computed(() => {
+    const sponsor = this.effectiveSponsor();
+    if (!sponsor?.banner) return null;
+    const banner = sponsorBannerEmail(sponsor);
+    const previewHtml = banner.html.replace(/href="[^"]*"/g, 'aria-disabled="true" tabindex="-1"');
+    return this.sanitizer.bypassSecurityTrustHtml(`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"></head><body style="margin:0;background:#fff;font:14px Arial,sans-serif;color:#526057"><p style="margin:20px 16px 0">The Living Wiki Team</p>${previewHtml}</body></html>`);
+  });
   readonly sponsorChoice = computed<SponsorshipChoice>(() => this.sponsorMode() === 'custom'
-    ? { mode: 'custom', name: this.sponsorName().trim(), message: this.sponsorMessage().trim() } : { mode: 'off' });
+    ? { mode: 'custom', name: this.sponsorName().trim(), message: this.sponsorMessage().trim(),
+      ...(this.sponsorBanner() && sponsorHttpsUrl(this.sponsorUrl()) ? { banner: { ...this.sponsorBanner()!, url: sponsorHttpsUrl(this.sponsorUrl())! } } : {}) } : { mode: 'off' });
   readonly effectiveSponsor = computed(() => this.sponsorMode() === 'custom' && completeSponsorMessage(this.sponsorMessage())
     ? normalizeSponsorship(this.sponsorChoice()) : null);
-  readonly sponsorValid = computed(() => this.sponsorMode() === 'off' || !!this.effectiveSponsor());
+  readonly sponsorValid = computed(() => this.sponsorMode() === 'off' || (!!this.effectiveSponsor() && this.sponsorUrlValid() && !this.sponsorBannerBusy()));
+
+  async onSponsorBannerSelected(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.sponsorBannerBusy() || this.saving()) return;
+    this.sponsorBannerError.set('');
+    if (file.type !== 'image/png' || !file.size || file.size > 2 * 1024 * 1024) {
+      this.sponsorBannerError.set('Choose a PNG image up to 2 MB.');
+      return;
+    }
+    this.sponsorBannerBusy.set(true);
+    try {
+      const banner = await this.atlasService.uploadSponsorBanner(this.boardId(), file);
+      this.sponsorBanner.set(banner);
+      await this.persistDraftNow();
+    } catch (error) {
+      this.sponsorBannerError.set(error instanceof Error ? error.message : 'The banner could not be uploaded. Try again.');
+    } finally { this.sponsorBannerBusy.set(false); }
+  }
+
+  removeSponsorBanner(): void {
+    if (this.sponsorBannerBusy() || this.saving()) return;
+    this.sponsorBanner.set(null); this.sponsorUrl.set(''); this.sponsorBannerError.set('');
+  }
   readonly personaRuntimeWarning = computed(() => this.personaPrompt().length > 7600);
   readonly personaPrompt = signal('');
   readonly openingMessage = signal($localize`Hi! I’m here to help. What would you like to know?`);
@@ -488,6 +525,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
       if (!completeSponsorMessage(this.sponsorMessage()) || this.sponsorMessage().trim().length > 500) {
         issues.push({ message, target: 'talking-sponsor-message', section: 'sponsorship' });
       }
+      if (!this.sponsorUrlValid()) issues.push({ message: 'Enter a secure public HTTPS link for the sponsor banner.', target: 'talking-sponsor-url', section: 'sponsorship' });
     }
     return issues;
   });
@@ -502,6 +540,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   }
 
   readonly eventBusyMessage = computed(() => {
+    if (this.sponsorBannerBusy()) return 'Uploading sponsor banner…';
     if (this.eventImporting()) return $localize`Reading event records…`;
     if (!this.draftReady() || this.voiceConfigLoading()) return $localize`Loading…`;
     if (this.imageProcessing()) return $localize`Preparing your profile photo…`;
@@ -621,7 +660,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
       return !this.saving() && !this.eventBusyMessage() && !this.eventSetupIssue() && !this.eventAvatarIssue();
     }
     if (!this.draftReady()) return false;
-    if (this.saving() || this.imageProcessing() || this.voiceConfigLoading() || this.personalVoiceCreating()) return false;
+    if (this.saving() || this.sponsorBannerBusy() || this.imageProcessing() || this.voiceConfigLoading() || this.personalVoiceCreating()) return false;
     if (!this.sponsorValid()) return false;
     if (!this.openingMessage().trim() || !!this.actionFormMessage()) return false;
     if (this.isEditing() && !this.name().trim()) return false;
@@ -787,7 +826,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     // Older cards may still refer to a shared default, but the editor never changes it.
     const sponsor = resolveSponsorship(this.boardSponsorship(), card.conversation.sponsorship);
     this.sponsorMode.set(sponsor ? 'custom' : 'off');
-    if (sponsor) { this.sponsorName.set(sponsor.name); this.sponsorMessage.set(sponsor.message); }
+    if (sponsor) { this.sponsorName.set(sponsor.name); this.sponsorMessage.set(sponsor.message); this.sponsorBanner.set(sponsor.banner ?? null); this.sponsorUrl.set(sponsor.banner?.url ?? ''); }
     this.placement.set(card.placement);
     try {
       const atlas = await this.atlasService.getAccessibleAtlasById(card.conversation.atlasId);
@@ -1296,7 +1335,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   }
 
   async close(): Promise<void> {
-    if (!this.saving() && !this.personalVoiceCreating() && !this.eventEmailImageBusy() && !this.eventEmailTemplateBusy()) {
+    if (!this.saving() && !this.sponsorBannerBusy() && !this.personalVoiceCreating() && !this.eventEmailImageBusy() && !this.eventEmailTemplateBusy()) {
       this.stopVoicePreview();
       await this.persistDraftNow();
       this.closed.emit();
@@ -1310,7 +1349,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
 
   @HostListener('window:beforeunload', ['$event'])
   onBeforeUnload(event: BeforeUnloadEvent): void {
-    if (!this.saving()) return;
+    if (!this.saving() && !this.sponsorBannerBusy()) return;
     event.preventDefault();
     event.returnValue = '';
   }
@@ -1591,9 +1630,13 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
           this.sponsorMode.set(legacy ? 'custom' : 'off');
           this.sponsorName.set(legacy?.name || '');
           this.sponsorMessage.set(legacy?.message || defaultSponsorMessage(legacy?.name || ''));
+          const inheritedBanner = normalizeSponsorship(legacy)?.banner;
+          this.sponsorBanner.set(inheritedBanner ?? null);
+          this.sponsorUrl.set(inheritedBanner?.url ?? '');
         } else {
           this.sponsorMode.set(d.mode); this.sponsorName.set(d.name);
           this.sponsorMessage.set(d.message || defaultSponsorMessage(d.name));
+          this.sponsorBanner.set(d.banner ?? null); this.sponsorUrl.set(d.url ?? '');
         }
       }
       this.actions.set(normalizeTalkingCardActions(record.actions));
@@ -1654,7 +1697,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
       openingMessage: this.openingMessage(),
       ctaLabel: this.ctaLabel(),
       actions: this.actions(),
-      sponsorDraft: { mode: this.sponsorMode(), name: this.sponsorName(), message: this.sponsorMessage(), boardEnabled: false, boardName: '', boardMessage: '' },
+      sponsorDraft: { mode: this.sponsorMode(), name: this.sponsorName(), message: this.sponsorMessage(), banner: this.sponsorBanner(), url: this.sponsorUrl(), boardEnabled: false, boardName: '', boardMessage: '' },
       placement: this.placement(),
       catalogVoiceId: this.catalogVoiceId(),
       personalVoiceId: this.personalVoiceId(),

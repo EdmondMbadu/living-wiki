@@ -287,11 +287,18 @@ service cloud.firestore {
         );
     }
 
-    // Optional public board acknowledgement: owner-managed plain text only.
+    // Optional public sponsor acknowledgement and immutable recap email artwork.
     function isValidBoardSponsorship(data) {
       let value = data.get('sponsorship', null);
       return value == null || (value is map
-        && value.keys().hasOnly(['name', 'message'])
+        && value.keys().hasOnly(['name', 'message', 'banner'])
+        && (!('banner' in value) || (value.banner is map
+          && value.banner.keys().hasOnly(['imageUrl', 'storagePath', 'url', 'width', 'height'])
+          && value.banner.imageUrl is string && value.banner.imageUrl.size() <= 4096 && value.banner.imageUrl.matches('https://.*')
+          && value.banner.storagePath is string && value.banner.storagePath.size() <= 500 && value.banner.storagePath.matches('sponsor-banners/.*[.]png')
+          && value.banner.url is string && value.banner.url.size() <= 4096 && value.banner.url.matches('https://.*')
+          && value.banner.width is int && value.banner.width > 0 && value.banner.width <= 2400
+          && value.banner.height is int && value.banner.height > 0 && value.banner.height <= 2400))
         && value.name is string && value.name.size() > 0 && value.name.size() <= 120
         && value.message is string && value.message.size() > 0 && value.message.size() <= 500);
     }
@@ -2501,6 +2508,9 @@ service cloud.firestore {
     match /card_analytics_conversations/{document=**} { allow read, write: if false; }
     match /card_analytics_questions/{document=**} { allow read, write: if false; }
     match /card_analytics_voice_sessions/{document=**} { allow read, write: if false; }
+    match /sponsor_email_links/{document=**} { allow read, write: if false; }
+    match /sponsor_email_clicks_daily/{document=**} { allow read, write: if false; }
+    match /sponsor_banner_upload_limits/{document=**} { allow read, write: if false; }
     match /board_analytics_event_receipts/{documentId} {
       allow read, write: if false;
     }

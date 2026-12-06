@@ -631,8 +631,28 @@
               <label for="talking-sponsor-name"><span>Sponsor name{{ isEventSetup() ? ' *' : '' }}</span><input id="talking-sponsor-name" [attr.aria-invalid]="eventAvatarErrors()['talking-sponsor-name'] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()['talking-sponsor-name'] ? 'talking-sponsor-name-error' : null" maxlength="120" [ngModel]="sponsorName()" (ngModelChange)="updateSponsorName($event)" placeholder="For example: William Penn Foundation of Philadelphia" /><ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: 'talking-sponsor-name' }" /><small>We’ll fill in a message to start. You can change any of the wording below.</small></label>
               <label for="talking-sponsor-message"><span>Sponsor message{{ isEventSetup() ? ' *' : '' }}</span><textarea id="talking-sponsor-message" [attr.aria-invalid]="eventAvatarErrors()['talking-sponsor-message'] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()['talking-sponsor-message'] ? 'talking-sponsor-message-error' : null" rows="4" maxlength="500" [ngModel]="sponsorMessage()" (ngModelChange)="updateSponsorMessage($event)"></textarea><ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: 'talking-sponsor-message' }" /><small>{{ sponsorMessage().length }}/500 characters · Spoken exactly as written.</small></label>
               <small>This message is said at the end of the conversation and included in the recap email.</small>
+              <div class="talking-editor__sponsor-banner" [attr.aria-busy]="sponsorBannerBusy()">
+                <div><strong>Recap email sponsor banner <small>(optional)</small></strong><p>Add a clickable logo or banner at the very bottom of recap emails.</p></div>
+                @if (sponsorBanner(); as banner) {
+                  <div class="talking-editor__sponsor-banner-image"><img [src]="banner.imageUrl" [alt]="sponsorName() || 'Sponsor banner'" /></div>
+                }
+                <input #sponsorBannerInput type="file" accept="image/png,.png" hidden (change)="onSponsorBannerSelected(sponsorBannerInput)" />
+                <div class="talking-editor__sponsor-banner-actions">
+                  <button type="button" class="talking-editor__secondary" [disabled]="sponsorBannerBusy()" (click)="sponsorBannerInput.click()"><span class="material-symbols-outlined" aria-hidden="true">upload</span>{{ sponsorBannerBusy() ? 'Uploading…' : sponsorBanner() ? 'Replace PNG' : 'Upload PNG' }}</button>
+                  @if (sponsorBanner()) { <button type="button" class="talking-editor__secondary" [disabled]="sponsorBannerBusy()" (click)="removeSponsorBanner()">Remove</button> }
+                </div>
+                <small>PNG up to 2 MB. Recommended: 1200 × 300 px. Transparency is preserved.</small>
+                @if (sponsorBannerBusy()) { <p role="status">Uploading your sponsor banner…</p> }
+                @if (sponsorBannerError()) { <p class="talking-editor__error" role="alert">{{ sponsorBannerError() }}</p> }
+                @if (sponsorBanner()) {
+                  <label for="talking-sponsor-url"><span>Sponsor website URL *</span><input id="talking-sponsor-url" type="url" inputmode="url" maxlength="4096" placeholder="https://sponsor.org" [ngModel]="sponsorUrl()" (ngModelChange)="sponsorUrl.set($event)" [attr.aria-invalid]="!sponsorUrlValid()" aria-describedby="talking-sponsor-url-help" /><small id="talking-sponsor-url-help">{{ sponsorUrlValid() ? 'The banner and a text link will open this website. Clicks appear in Card Analytics.' : 'Enter a secure public HTTPS link to make the banner clickable.' }}</small></label>
+                  @if (sponsorFooterPreview(); as preview) {
+                    <details class="talking-editor__sponsor-footer-preview"><summary>Preview email footer</summary><p>Preview links are disabled and do not count toward analytics.</p><iframe [srcdoc]="preview" sandbox="" title="Sponsor email footer preview"></iframe></details>
+                  }
+                }
+              </div>
               @if (selectedAtlasId() && effectiveSponsor()) { <div><button type="button" class="talking-editor__secondary" (click)="previewSponsorship()">{{ voicePreviewLoadingKey() === 'sponsorship' ? 'Cancel preview' : voicePreviewPlayingKey() === 'sponsorship' ? 'Stop preview' : 'Preview voice message' }}</button></div> }
-              @if (!isEventSetup() && !sponsorValid()) { <small>Enter the sponsor’s name and complete the message before saving.</small> }
+              @if (!isEventSetup() && !effectiveSponsor()) { <small>Enter the sponsor’s name and complete the message before saving.</small> }
               @if (sponsorPreviewError()) { <p class="talking-editor__notice" role="status">{{ sponsorPreviewError() }}</p> }
             } @else { <small>No sponsor message will be added.</small> }
           </fieldset>

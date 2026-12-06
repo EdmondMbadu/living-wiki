@@ -1,5 +1,5 @@
 import { safeRecapHttpsUrl, type RealEstateTalkingCardRecapContext } from './real-estate-talking-card-recap';
-import { sponsorshipEmail, type Sponsorship } from './talking-card-sponsorship';
+import { sponsorshipEmail, sponsorBannerEmail, type Sponsorship } from './talking-card-sponsorship';
 import { contentLanguageDetails, type ContentLanguage } from './content-language';
 import type { RecapEmailCopy } from './recap-email-localization';
 
@@ -56,11 +56,13 @@ export function buildVoiceConversationSummaryEmail(params: {
   realEstate?: RealEstateTalkingCardRecapContext | null;
   talkingCardAvatar?: { name: string; imageUrl: string | null } | null;
   sponsorship?: Sponsorship | null;
+  sponsorTrackingUrl?: string;
 }, language: ContentLanguage = 'en', copy: RecapEmailCopy = source => source) {
   const locale = contentLanguageDetails(language);
   const htmlCopy = (source: string) => escapeHtml(copy(source));
   const isTalkingCard = params.source === 'talking_card';
   const sponsorship = isTalkingCard ? params.sponsorship : null;
+  const banner = sponsorship?.banner ? sponsorBannerEmail(sponsorship, params.sponsorTrackingUrl, copy('Visit {sponsor}')) : { html: '', text: '' };
   const sponsor = sponsorship ? sponsorshipEmail(
     { ...sponsorship, message: copy(sponsorship.message) }, copy('Sponsorship acknowledgement'),
   ) : { text: '', html: '' };
@@ -236,7 +238,7 @@ ${copy('Transcript')}:
 ${transcript.join('\n')}
 ${sponsor.text}
 
-${copy('The Living Wiki Team')}`;
+${copy('The Living Wiki Team')}${banner.text}`;
 
   const html = `
     <div${language === 'en' ? '' : ` lang="${locale.id}" dir="${locale.direction}"`} style="font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;max-width:680px;margin:0 auto;padding:0;background:#f6f8f5;">
@@ -290,7 +292,7 @@ ${copy('The Living Wiki Team')}`;
         </div>
         ${sponsor.html}
         <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0;">
-        <p style="color:#9ca3af;font-size:13px;margin:0;">${htmlCopy('The Living Wiki Team')}</p>
+        <p style="color:#9ca3af;font-size:13px;margin:0;">${htmlCopy('The Living Wiki Team')}</p>${banner.html ? `\n        ${banner.html}` : ''}
       </div>
     </div>
   `;
