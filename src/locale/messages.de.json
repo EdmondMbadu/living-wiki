@@ -7354,6 +7354,12 @@
     "tourWizardEditSource": "Originale Reiseroute bearbeiten",
     "tourWizardInputHelp": "Paste nummeriert stoppt mit Erzählung und optionalen \"Next:\" Richtungen. Bis zu 30.000 Zeichen.",
     "tourWizardInputLabel": "Beschreiben Sie Ihre Tour oder fügen Sie eine vollständige Reiseroute ein",
-    "tourWizardSourceDetected": " Gefunden {$INTERPOLATION} Ihre Stop-Order, Erzählung und Richtungen bleiben erhalten, einschließlich aller Rückgabestopps. "
+    "tourWizardSourceDetected": " Gefunden {$INTERPOLATION} Ihre Stop-Order, Erzählung und Richtungen bleiben erhalten, einschließlich aller Rückgabestopps. ",
+    "recap.emailTitle": "Zusammenfassung per E-Mail",
+    "recap.emailDescription": "Die wichtigsten Punkte, hilfreiche Links und eine Mitschrift deines Gesprächs.",
+    "recap.sponsorDetails": "Danksagung an den Sponsor",
+    "recap.playAcknowledgement": "Danksagung abspielen",
+    "recap.itineraryTitle": "Reiseplan per E-Mail",
+    "recap.itineraryDescription": "Dein Reiseplan, Veranstaltungsdetails und die Gesprächsmitschrift in einer E-Mail."
   }
 }

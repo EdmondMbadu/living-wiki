@@ -1,5 +1,4 @@
 const assert = require('node:assert/strict');
-const { createHash } = require('node:crypto');
 const { test } = require('node:test');
 const { buildVoiceConversationSummaryEmail } = require('../lib/voice-conversation-summary-email');
 const { renderEventEmail } = require('../lib/event-guide-email');
@@ -58,16 +57,20 @@ const transcript = [
   { role: 'assistant', text: 'Doors open at 8:45.' },
 ];
 const editUrl = 'https://livingwiki.com/event-itinerary#plan.private-key';
-const digest = email => createHash('sha256').update(JSON.stringify(email)).digest('hex');
 
-test('English Talking Card, property, and Wiki voice emails match the existing output', async () => {
+test('English recaps use the real brand logo, a transcript and a single primary recap action without translation', async () => {
   const neverTranslate = () => assert.fail('English does not call the translator');
   const copy = await prepareRecapEmailCopy('en', () => assert.fail('English skips collecting translations'), neverTranslate);
-  for (const [email, baseline] of [
-    [buildVoiceConversationSummaryEmail(voice, 'en', copy), 'e746a493efc43241b04ca987e35e1f3e92e5c63683ecab9fc7453cd5c3e6d189'],
-    [buildVoiceConversationSummaryEmail(property, 'en', copy), '6feb773d737538cc21de37a0deeb2de8d3b5a6e9e4b404e53186c8947ea62537'],
-    [buildVoiceConversationSummaryEmail({ ...voice, source: 'wiki_voice' }, 'en', copy), '535ffe9c03237afc7be99a88ac23e2f2d265b617696131e79e6c2f5ac66e6666'],
-  ]) assert.equal(digest(email), baseline);
+  for (const input of [voice, property, {...voice, source:'wiki_voice'}]) {
+    const email=buildVoiceConversationSummaryEmail(input,'en',copy);
+    assert.equal((email.html.match(/alt="LivingWiki"/g)||[]).length,1);
+    assert.match(email.html,/livingwiki-email-logo\.png/);
+    assert.match(email.html,/Conversation transcript/); assert.match(email.html,/Open full recap/);
+    assert.ok(email.transcript.includes('You: Which gallery opens first?'));
+    assert.ok(email.transcript.includes('Living Wiki: Start on the second floor.'));
+    assert.ok(email.html.includes(input.summary.summary));
+    assert.ok(!email.html.includes(input.summary.contextualAnswer.replace(/\n/g,'<br>')));
+  }
 });
 
 test('Talking Card translates the subject, rich and plain copy, and optional property sections', async () => {
@@ -102,7 +105,8 @@ test('Talking Card translates the subject, rich and plain copy, and optional pro
   assert.match(email.html, /Votre après-midi à la Tate Modern/);
   assert.match(email.html, /Revenir au tableau/);
   assert.match(email.html, /href="tel:\+15551234567"/);
-  assert.ok(source.includes('Check the opening hours.\nThen visit the gallery.'));
+  assert.ok(source.includes('Conversation transcript'));
+  assert.ok(!source.includes('Which gallery opens first?') || source.filter(text=>text==='Which gallery opens first?').length===1, 'transcript words are not translated separately');
   assert.ok(source.includes('Property photo'));
   assert.ok(source.every(text => !text.includes('visitor@example.org') && !text.includes('Ada <Guest>')));
 });
@@ -125,7 +129,7 @@ test('a regular Talking Card localizes the subject and action description even i
   assert.ok(!email.html.includes(voice.answerCardUrl));
 });
 
-test('Event Talking Card omits dialogue and localizes itinerary notes and sponsorship with Arabic layout', async () => {
+test('Event Talking Card keeps the original dialogue and localizes labels, notes and sponsorship with Arabic layout', async () => {
   const translated = {
     'Doors open at 8:45.': 'تفتح الأبواب في الساعة 8:45.',
     'Thank you to our sponsor.': 'شكرًا للجهة الراعية.',
@@ -140,6 +144,10 @@ test('Event Talking Card omits dialogue and localizes itinerary notes and sponso
     'Your event guide': 'مرشدك للفعالية',
     'Talk to your guide again': 'تحدث مع مرشدك مجددًا',
     'Have another question?': 'هل لديك سؤال آخر؟',
+    'You': 'أنت',
+    'Conversation transcript': 'نص المحادثة',
+    'A complete text transcript is also attached to this email.': 'أُرفق أيضًا النص الكامل للمحادثة بهذه الرسالة.',
+    'Showing the beginning of your conversation. The complete transcript is attached to this email.': 'هذه بداية محادثتك، وقد أُرفق النص الكامل بهذه الرسالة.',
   };
   const localizedEdit = editUrl.replace('livingwiki.com/', 'livingwiki.com/ar/');
   const render = copy => renderEventEmail(settings, plan, 'ar', sponsor, transcript, localizedEdit, copy);
@@ -156,13 +164,13 @@ test('Event Talking Card omits dialogue and localizes itinerary notes and sponso
   assert.match(email.html, /lang="ar" dir="rtl"/);
   assert.match(email.html, /تعديل برنامجك/);
   for (const body of [email.html, email.text]) {
-    assert.doesNotMatch(body, /When do the doors open|متى تفتح الأبواب/);
+    assert.match(body, /When do the doors open/);
     assert.match(body, /تفتح الأبواب في الساعة 8:45/);
     assert.match(body, /شكرًا للجهة الراعية/);
     assert.match(body, /CES Opening Keynote/);
     assert.match(body, /LivingWiki/);
     assert.ok(body.includes(localizedEdit));
-    assert.doesNotMatch(body, /Doors open at 8:45/);
+    assert.match(body, /Doors open at 8:45/);
   }
   const recapOnly = renderEventEmail(settings, null, 'ar', null, transcript, localizedEdit, copy);
   assert.equal(recapOnly.subject, email.subject);
@@ -180,7 +188,7 @@ test('Event Talking Card omits dialogue and localizes itinerary notes and sponso
   const imageRemoved = renderEventEmail({ ...settings, emailDesign: { theme: 'spotlight', bannerUrl: 'javascript:alert(1)' } }, null, 'ar', null, transcript, '', copy);
   assert.doesNotMatch(imageRemoved.html, /javascript:|تعديل برنامجك/);
   assert.equal((imageRemoved.html.match(/<img /g) || []).length, 1); // The safe LivingWiki footer logo remains.
-  assert.match(imageRemoved.html, /#f3effc/);
+  assert.match(imageRemoved.html, /#f5f8f1/);
   const custom = renderEventEmail({ ...settings, emailDesign: {
     theme: 'custom', filename: 'ces.html', template: '<table><tr><td><img src="https://example.org/banner.jpg" onerror="alert(1)"><h2>CES</h2><!-- livingwiki:recap --></td></tr></table><script>alert(1)</script>',
   } }, plan, 'ar', sponsor, transcript, localizedEdit, copy);
@@ -193,7 +201,7 @@ test('Event Talking Card omits dialogue and localizes itinerary notes and sponso
   assert.doesNotMatch(custom.html, /onerror|<script/);
 });
 
-test('only event emails omit raw transcripts in HTML and plain text for every language and design', () => {
+test('event emails preserve raw transcripts in HTML, plain text and attachment content for every language and design', () => {
   const { CONTENT_LANGUAGES } = require('../lib/content-language');
   const dialogue = [
     { role: 'user', text: 'VISITOR_DIALOGUE_SENTINEL' },
@@ -206,7 +214,8 @@ test('only event emails omit raw transcripts in HTML and plain text for every la
       for (const itinerary of [plan, null]) {
         const message = renderEventEmail({ ...settings, emailDesign }, itinerary, language, sponsor, dialogue, editUrl);
         for (const body of [message.html, message.text]) {
-          assert.doesNotMatch(body, /VISITOR_DIALOGUE_SENTINEL|GUIDE_DIALOGUE_SENTINEL|From your conversation/);
+          assert.match(body, /VISITOR_DIALOGUE_SENTINEL/); assert.match(body, /GUIDE_DIALOGUE_SENTINEL/);
+          assert.match(message.transcript, /VISITOR_DIALOGUE_SENTINEL/);
           assert.ok(body.includes(settings.informationUrl));
           assert.ok(body.includes(sponsor.message));
           if (itinerary) {
@@ -288,7 +297,7 @@ test('imports the CES Handlebars layout and fills its heading and recap in the g
   assert.match(message.html, /<span>CES 2027<\/span>/);
   assert.match(message.html, /class="hero-title">Votre récapitulatif/);
   assert.match(message.html, /ces-2027-amy-email\.jpg/);
-  assert.doesNotMatch(message.html, /Bienvenue !/);
+  assert.match(message.html, /Bienvenue !/);
   assert.match(message.html, /Modifier votre itinéraire/);
   assert.match(message.html, /LivingWiki/);
   assert.doesNotMatch(message.html, /{{|your mission plan is ready/);

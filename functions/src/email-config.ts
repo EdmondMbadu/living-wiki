@@ -1,5 +1,9 @@
 import sgMail, { type MailDataRequired } from '@sendgrid/mail';
 
+export function recapTranscriptAttachments(transcript: string) {
+  return transcript ? [{ content: Buffer.from(transcript, 'utf8').toString('base64'), filename: 'conversation-transcript.txt', type: 'text/plain', disposition: 'attachment' }] : [];
+}
+
 function setting(name: string, fallback: string): string {
   const value = (process.env[name] || fallback).trim();
   if (!value || /[\r\n]/.test(value)) throw new Error(`Invalid email setting: ${name}`);

@@ -7354,6 +7354,12 @@
     "tourWizardEditSource": "编辑原始行程",
     "tourWizardInputHelp": "贴上编号的站点,并带有描述和可选的“ Next:” 方向。最多可达 30 000 个字符。",
     "tourWizardInputLabel": "描述您的行程或粘贴完整的行程",
-    "tourWizardSourceDetected": " 检测到 {$INTERPOLATION} 停止。您的停止命令、 描述和方向将保留下来, 包括任何返回站。 "
+    "tourWizardSourceDetected": " 检测到 {$INTERPOLATION} 停止。您的停止命令、 描述和方向将保留下来, 包括任何返回站。 ",
+    "recap.emailTitle": "通过邮件接收对话摘要",
+    "recap.emailDescription": "获取对话要点、实用链接和完整对话记录。",
+    "recap.sponsorDetails": "赞助方致谢",
+    "recap.playAcknowledgement": "播放致谢",
+    "recap.itineraryTitle": "通过邮件接收行程",
+    "recap.itineraryDescription": "一封邮件包含您的行程、活动详情和对话记录。"
   }
 }

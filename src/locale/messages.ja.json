@@ -7354,6 +7354,12 @@
     "tourWizardEditSource": "元の旅程を編集",
     "tourWizardInputHelp": "番号付きのスポットとナレーションを貼り付けてください。必要に応じて「Next:」の後に道順を記載できます。最大30,000文字。",
     "tourWizardInputLabel": "ツアーの内容を説明するか、旅程全体を貼り付けてください",
-    "tourWizardSourceDetected": " {$INTERPOLATION}か所のスポットを検出しました。帰着地点を含め、スポットの順番、ナレーション、道順が保持されます。 "
+    "tourWizardSourceDetected": " {$INTERPOLATION}か所のスポットを検出しました。帰着地点を含め、スポットの順番、ナレーション、道順が保持されます。 ",
+    "recap.emailTitle": "会話のまとめをメールで",
+    "recap.emailDescription": "会話の要点、役立つリンク、会話の記録をお送りします。",
+    "recap.sponsorDetails": "スポンサーへの謝辞",
+    "recap.playAcknowledgement": "謝辞を再生",
+    "recap.itineraryTitle": "旅程をメールで",
+    "recap.itineraryDescription": "旅程、イベントの詳細、会話の記録を1通のメールでお送りします。"
   }
 }

@@ -1,4 +1,4 @@
-<div class="talking-chat-backdrop" appBackdropDismiss (backdropDismiss)="close()">
+<div class="talking-chat-backdrop" [class.is-keyboard-recap]="(recapViewportHeight() ?? 1000) <= 500" [class.is-recap]="conversationStage() !== 'conversation'" [style.height.px]="conversationStage() !== 'conversation' ? recapViewportHeight() : null" [style.top.px]="conversationStage() !== 'conversation' ? recapViewportTop() : null" appBackdropDismiss (backdropDismiss)="close()">
   <section
     class="talking-chat"
     [class.is-voice-mode]="conversationStage() === 'conversation' && conversationMode() === 'voice'"
@@ -6,7 +6,8 @@
     [class.has-recap]="conversationStage() !== 'conversation'"
     role="dialog"
     aria-modal="true"
-    aria-labelledby="talking-chat-title"
+    [attr.aria-labelledby]="conversationStage() === 'recap' && !eventGuide() ? 'talking-card-recap-title' : 'talking-chat-title'"
+    (keydown)="trapDialogFocus($event)"
     (click)="$event.stopPropagation()"
   >
     <header class="talking-chat__header">
@@ -21,7 +22,7 @@
         [attr.aria-label]="conversationStage() === 'conversation' ? templateText.message17 : templateText.message18"
         (click)="close()"
       ><span class="material-symbols-outlined">close</span></button>
-      @if (showContactActions() && (!eventGuide() || conversationStage() !== 'conversation')) {
+      @if (showContactActions() && conversationStage() === 'conversation' && !eventGuide()) {
         <nav class="talking-chat__contact" [attr.aria-label]="contactName() ? templateText.message15 + contactName() : templateText.message16">
           @if (contactPhoneHref()) {
             <a [href]="contactPhoneHref()" aria-label="Call listing agent" i18n-aria-label><span class="material-symbols-outlined" aria-hidden="true">call</span><span i18n>Call</span></a>
@@ -36,7 +37,7 @@
           }
         </nav>
       }
-      @if (boardId() && cardId()) {
+      @if (boardId() && cardId() && conversationStage() === 'conversation') {
         <div class="talking-chat__memory">
           <button type="button" class="talking-chat__memory-toggle" [attr.aria-expanded]="memoryOpen()" aria-controls="talking-board-memory" (click)="showMemory()">
             <span class="material-symbols-outlined" aria-hidden="true">neurology</span><span i18n>Memory for this board</span>
@@ -110,7 +111,6 @@
     }
     @if (!eventGuide() && conversationStage() === 'conversation') {<p class="talking-chat__analytics-note" i18n>Conversations may be reviewed by this avatar’s administrators.</p>}
 
-    @if(!eventGuide()&&conversationStage()!=='conversation'&&analyticsNotice()){<p class="talking-chat__recap-privacy" role="status">{{analyticsNotice()}}</p>}
     @if (conversationStage() === 'closing') {
       <div class="talking-chat__sponsor-closing" aria-live="polite">
         <span class="material-symbols-outlined" aria-hidden="true">handshake</span><small>Thank you for the conversation</small><h3>Acknowledging our sponsor</h3>
@@ -122,40 +122,30 @@
     @if (conversationStage() === 'recap' && !eventGuide()) {
       <div class="talking-chat__recap-scroll">
         <div class="talking-chat__recap conversation-recap" aria-live="polite" [attr.dir]="contentDirection()" [attr.lang]="contentLocale()">
-          <div class="conversation-recap__cover">
-            @if (avatarImage()) { <img class="conversation-recap__avatar" [src]="avatarImage()" [alt]="avatarName()" /> }
-            @else { <span class="conversation-recap__icon material-symbols-outlined" aria-hidden="true">mail</span> }
-          </div>
           <p class="conversation-recap__status">
             <span class="material-symbols-outlined" aria-hidden="true">{{ completionReason() === 'interrupted' ? 'info' : 'check' }}</span>
             @if (completionReason() === 'interrupted') { <span i18n>Your call was interrupted</span> }
             @else { <span i18n>Conversation ended</span> }
           </p>
           <div class="talking-chat__recap-intro conversation-recap__heading">
-            <h3>{{ completionReason() === 'interrupted' ? templateText.message1 : templateText.message2 }}</h3>
+            <h3 id="talking-card-recap-title">{{ completionReason() === 'interrupted' ? templateText.message1 : templateText.message2 }}</h3>
             <p>
               {{ completionReason() === 'interrupted'
                 ? templateText.message3
                 : hasListingContact()
                   ? templateText.message4
-                  : templateText.message5 + (boardTitle() || 'the board') + '.' }}
+                  : templateText.recapDescription }}
             </p>
           </div>
 
-          <div class="talking-chat__recap-preview conversation-recap__benefit">
-            <span class="material-symbols-outlined" aria-hidden="true">summarize</span>
-            <p>{{ recapPreview() }}</p>
+          <div class="conversation-recap__context">
+            @if (avatarImage()) { <img [src]="avatarImage()" alt="" width="32" height="32" /> }
+            @else { <span class="conversation-recap__initials" aria-hidden="true">{{ avatarInitials() }}</span> }
+            <strong dir="auto">{{ avatarName() }}</strong>
           </div>
 
-          @if (sponsor(); as acknowledgement) {
-            <section class="talking-chat__sponsor-note" aria-label="Sponsorship acknowledgement"><small>Sponsorship acknowledgement</small><p>{{ acknowledgement.message }}</p>
-              <button type="button" (click)="playSponsorAcknowledgement()" [disabled]="sponsorPlayback() === 'loading' || sponsorPlayback() === 'playing'">{{ sponsorPlayback() === 'playing' ? 'Playing acknowledgement…' : sponsorPlayback() === 'loading' ? 'Preparing audio…' : 'Play acknowledgement' }}</button>
-              @if (sponsorPlayback() === 'unavailable') { <small role="status">Audio is unavailable. The acknowledgement is shown here and will be included in your email.</small> }
-            </section>
-          }
-
           <form class="talking-chat__recap-form conversation-recap__form" (submit)="sendRecap($event)" [attr.aria-busy]="recapSending()">
-            <label for="talking-card-recap-email">{{ isSignedIn() ? templateText.message6 : templateText.message7 }}</label>
+            <label for="talking-card-recap-email">{{ templateText.message7 }}</label>
             <input
               id="talking-card-recap-email"
               type="email"
@@ -168,15 +158,10 @@
               [value]="recapEmail()"
               [disabled]="recapSending()"
               (input)="onRecapEmailInput($event)"
+              maxlength="254"
+              [attr.aria-invalid]="recapError() ? 'true' : null"
               required
              i18n-placeholder/>
-            @if (!isSignedIn()) {
-              <p class="talking-chat__recap-privacy" i18n>
-                <span class="material-symbols-outlined" aria-hidden="true">lock</span>
-                No account is required.
-              </p>
-            }
-            <p id="talking-card-recap-privacy" class="talking-chat__recap-privacy" i18n>This avatar’s administrators can see your recap email address.</p>
             <button type="submit" class="talking-chat__recap-send conversation-recap__send" [disabled]="recapSending() || !recapEmail().trim()">
               @if (recapSending()) {
                 <span class="material-symbols-outlined talking-chat__spin" aria-hidden="true">progress_activity</span>
@@ -186,12 +171,28 @@
                 <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
               }
             </button>
+            @if (!isSignedIn()) {
+              <p class="talking-chat__recap-privacy" i18n>
+                <span class="material-symbols-outlined" aria-hidden="true">lock</span>
+                No account is required.
+              </p>
+            }
+            <p id="talking-card-recap-privacy" class="talking-chat__recap-privacy" i18n>This avatar’s administrators can see your recap email address.</p>
             @if (recapError()) {
               <p id="talking-card-recap-error" class="talking-chat__recap-error" role="alert">{{ recapError() }}</p>
             }
           </form>
 
           <button type="button" class="talking-chat__recap-skip conversation-recap__skip" [disabled]="recapSending()" (click)="dismissRecap()" i18n>Not now</button>
+          @if (sponsor(); as acknowledgement) {
+            @if (sponsorPlayback() === 'unavailable' || conversationMode() === 'text' || completionReason() !== 'ended') {
+              <details class="talking-chat__sponsor-note"><summary>{{ templateText.sponsorDetails }}</summary><p>{{ acknowledgement.message }}</p>
+                <button type="button" (click)="playSponsorAcknowledgement()" [disabled]="sponsorPlayback() === 'loading' || sponsorPlayback() === 'playing'">{{ templateText.playAcknowledgement }}</button>
+              </details>
+            }
+          }
+          @if (analyticsNotice()) { <p class="talking-chat__recap-privacy" role="status">{{ analyticsNotice() }}</p> }
+
         </div>
       </div>
     } @else if (conversationStage() === 'sent') {

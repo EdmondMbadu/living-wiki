@@ -218,6 +218,9 @@ test('recap email includes the saved acknowledgement exactly once even when the 
       sponsorship: { name: 'Forged', message: 'FORGED SPONSOR' }, transcript: [{ role: 'user', text: 'What can I learn about history?' }, { role: 'agent', text: 'You can explore the record and ask questions about it.' }] } };
     const result = await sendVoiceConversationSummary.run(recapRequest);
     assert.equal(result.sent, true);
+    assert.match(sent.html, /livingwiki-email-logo\.png/);
+    assert.equal(sent.attachments?.[0]?.filename, 'conversation-transcript.txt');
+    assert.match(Buffer.from(sent.attachments[0].content,'base64').toString('utf8'), /What can I learn about history\?/);
     assert.match(sent.html, /https:\/\/www.livingwiki.com\/sponsor-click\/[a-f0-9]{64}/);
     assert.ok(sent.html.indexOf('alt="William Penn Foundation"') > sent.html.indexOf('The Living Wiki Team'));
     assert.equal((await sendVoiceConversationSummary.run(recapRequest)).sent, true);

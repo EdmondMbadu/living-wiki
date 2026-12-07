@@ -226,7 +226,7 @@ describe('TalkingCardConversationComponent', () => {
     fixture.detectChanges();
     expect(component.conversationStage()).toBe('recap');
     expect(events.send).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.textContent).toContain('Enter your email to receive your personalized itinerary and a link to view or edit it.');
+    expect(fixture.nativeElement.textContent).toContain('Your itinerary, event details, and conversation transcript in one email.');
     expect(fixture.nativeElement.querySelector('form input[type="checkbox"]')).toBeNull();
     guest.email.set('guest@example.org');
     await guest.send(new Event('submit'));
@@ -317,7 +317,7 @@ describe('TalkingCardConversationComponent', () => {
     expect(page.conversationStage()).toBe('recap');
     expect(page.eventGuest()).toBe(guest);
     expect(guest.plan()).toBe(itinerary);
-    expect(fixture.nativeElement.textContent).toContain('Enter your email to receive your personalized itinerary and a link to view or edit it.');
+    expect(fixture.nativeElement.textContent).toContain('Your itinerary, event details, and conversation transcript in one email.');
     expect(fixture.nativeElement.querySelector('input[type="email"]').value).toBe('visitor@example.org');
     expect(events.send).not.toHaveBeenCalled();
   });
@@ -1083,6 +1083,11 @@ describe('TalkingCardConversationComponent', () => {
     expect(chatService.sponsorshipSpeech.calls.mostRecent().args[0].expectedMessage).toBe(sponsor.message);
     await page.finishConversation(); expect(audio.play).toHaveBeenCalledTimes(1);
     audio.onended!(); fixture.detectChanges(); expect(page.conversationStage()).toBe('recap');
+    await fixture.whenStable(); fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain(sponsor.message);
+    expect(fixture.nativeElement.querySelector('.talking-chat__sponsor-note')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.talking-chat__recap-preview')).toBeNull();
+    expect(document.activeElement?.id).toBe('talking-card-recap-email');
     expect(page.recapTranscript().some(item => item.text === sponsor.message)).toBeFalse(); fixture.destroy();
   });
   it('skips pending audio without late playback or a second closing message', async () => {
@@ -1101,7 +1106,8 @@ describe('TalkingCardConversationComponent', () => {
     await page.finishConversation(); await fixture.whenStable(); fixture.detectChanges();
     expect(page.conversationStage()).toBe('recap'); expect(page.sponsorPlayback()).toBe('unavailable');
     expect(fixture.nativeElement.textContent).toContain(sponsor.message);
-    expect(fixture.nativeElement.querySelector('#talking-card-recap-email')).not.toBeNull(); fixture.destroy();
+    expect(fixture.nativeElement.querySelector('#talking-card-recap-email')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('details.talking-chat__sponsor-note')?.open).toBeFalse(); fixture.destroy();
   });
   it('continues to recap when the browser blocks audio playback', async () => {
     const fixture = await sponsoredConversation(), page = fixture.componentInstance;
@@ -1158,7 +1164,7 @@ describe('TalkingCardConversationComponent', () => {
 
     expect(closed).not.toHaveBeenCalled();
     expect(fixture.componentInstance.conversationStage()).toBe('recap');
-    expect(fixture.nativeElement.textContent).toContain('Keep what you talked about');
+    expect(fixture.nativeElement.textContent).toContain('Email your recap');
     expect(fixture.nativeElement.textContent).toContain('No account is required');
   });
 
@@ -1294,6 +1300,60 @@ describe('TalkingCardConversationComponent', () => {
       } finally { frame.remove(); }
     });
   }
+
+  it('keeps the input and primary action visible at the start of a keyboard-height viewport', async () => {
+    const fixture = await sponsoredConversation(), page=fixture.componentInstance;
+    page.conversationStage.set('recap'); page.completionReason.set('ended');
+    fixture.detectChanges();
+    const frame=document.createElement('iframe'); frame.width='375'; frame.height='420';
+    const styles=Array.from(document.querySelectorAll('style, link[rel="stylesheet"]')).map(element=>element.outerHTML).join('');
+    const loaded=new Promise<void>(resolve=>frame.onload=()=>resolve());
+    frame.srcdoc=`<!doctype html><html><head>${styles}<style>.material-symbols-outlined{display:inline-block;width:1em;overflow:hidden}</style></head><body>${fixture.nativeElement.outerHTML}</body></html>`;
+    document.body.appendChild(frame);
+    try {
+      await loaded;
+      const doc=frame.contentDocument!, scroll=doc.querySelector<HTMLElement>('.talking-chat__recap-scroll')!;
+      expect(scroll.scrollTop).toBe(0);
+      for (const selector of ['#talking-card-recap-email','button[type=submit]']) {
+        const element=doc.querySelector<HTMLElement>(selector)!;
+        expect(element.getBoundingClientRect().top).toBeGreaterThanOrEqual(scroll.getBoundingClientRect().top);
+        expect(element.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroll.getBoundingClientRect().bottom+1);
+      }
+    } finally { frame.remove(); fixture.destroy(); }
+  });
+
+  it('keeps the input and primary action visible inside a shrunken iOS visual viewport', async () => {
+    const fixture = await sponsoredConversation(), page=fixture.componentInstance;
+    page.conversationStage.set('recap'); page.completionReason.set('ended'); page.recapViewportHeight.set(360);
+    fixture.detectChanges();
+    const frame=document.createElement('iframe'); frame.width='375'; frame.height='740';
+    const styles=Array.from(document.querySelectorAll('style, link[rel="stylesheet"]')).map(element=>element.outerHTML).join('');
+    const loaded=new Promise<void>(resolve=>frame.onload=()=>resolve());
+    frame.srcdoc=`<!doctype html><html><head>${styles}<style>.material-symbols-outlined{display:inline-block;width:1em;overflow:hidden}</style></head><body>${fixture.nativeElement.outerHTML}</body></html>`;
+    document.body.appendChild(frame);
+    try {
+      await loaded;
+      const doc=frame.contentDocument!, scroll=doc.querySelector<HTMLElement>('.talking-chat__recap-scroll')!;
+      expect(scroll.scrollTop).toBe(0);
+      for (const selector of ['#talking-card-recap-email','button[type=submit]']) {
+        const element=doc.querySelector<HTMLElement>(selector)!;
+        expect(element.getBoundingClientRect().top).toBeGreaterThanOrEqual(scroll.getBoundingClientRect().top);
+        expect(element.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroll.getBoundingClientRect().bottom+1);
+      }
+    } finally { frame.remove(); fixture.destroy(); }
+  });
+
+  it('keeps Tab and Shift+Tab focus inside the recap dialog', async () => {
+    const fixture=await sponsoredConversation(), page=fixture.componentInstance;
+    page.conversationStage.set('recap'); page.completionReason.set('ended'); fixture.detectChanges();
+    const first=fixture.nativeElement.querySelector('.talking-chat__close') as HTMLButtonElement;
+    const last=fixture.nativeElement.querySelector('.talking-chat__recap-skip') as HTMLButtonElement;
+    last.focus(); last.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true}));
+    expect(document.activeElement).toBe(first);
+    first.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true,cancelable:true}));
+    expect(document.activeElement).toBe(last);
+    fixture.destroy();
+  });
 
   it('keeps the shared email form recoverable and blocks duplicate sends and dismissal while sending', async () => {
     let rejectSend!: (reason: Error) => void;

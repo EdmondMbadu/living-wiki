@@ -7354,6 +7354,12 @@
     "tourWizardEditSource": "Modifier l’itinéraire original",
     "tourWizardInputHelp": "Collez les étapes numérotées avec leur narration et, si vous le souhaitez, des indications précédées de « Next: ». Jusqu’à 30 000 caractères.",
     "tourWizardInputLabel": "Décrivez votre circuit ou collez un itinéraire complet",
-    "tourWizardSourceDetected": " {$INTERPOLATION} étapes détectées. Leur ordre, leur narration et leurs indications seront préservés, y compris toute étape de retour. "
+    "tourWizardSourceDetected": " {$INTERPOLATION} étapes détectées. Leur ordre, leur narration et leurs indications seront préservés, y compris toute étape de retour. ",
+    "recap.emailTitle": "Votre récapitulatif par e-mail",
+    "recap.emailDescription": "Les points clés, des liens utiles et la transcription de votre conversation.",
+    "recap.sponsorDetails": "Remerciements au partenaire",
+    "recap.playAcknowledgement": "Écouter les remerciements",
+    "recap.itineraryTitle": "Votre itinéraire par e-mail",
+    "recap.itineraryDescription": "Votre itinéraire, les détails de l’événement et la transcription de votre conversation dans un seul e-mail."
   }
 }

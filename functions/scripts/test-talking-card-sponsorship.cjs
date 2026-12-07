@@ -40,7 +40,8 @@ test('footer escapes artwork and copy, uses one tracked destination for image an
   const result = sponsorBannerEmail({ ...sponsor, name: '<Sponsor> & friends', banner }, tracking);
   assert.equal(result.html.split(`href="${tracking}"`).length - 1, 2);
   assert.match(result.html, /alt="&lt;Sponsor&gt; &amp; friends"/);
-  assert.match(result.html, /width="600"/);
+  assert.match(result.html, /width="480" height="120"/);
+  assert.equal(result.html.split(sponsor.message).length-1,1);
   assert.ok(result.text.includes(tracking));
   assert.ok(sponsorBannerEmail({ ...sponsor, banner }).text.includes(banner.url));
   assert.deepEqual(sponsorBannerEmail(sponsor), { text: '', html: '' });
@@ -72,4 +73,12 @@ test('standard and event email layouts append one banner after their final foote
     if (emailDesign?.theme === 'custom') assert.ok(email.html.indexOf('alt="William Penn Foundation"') > email.html.indexOf('Custom shell footer'));
     assert.ok(email.text.trim().endsWith(tracking));
   }
+});
+
+
+test('sponsor artwork is contained, never stretched or enlarged, with a compact logo layout', () => {
+ for (const [width,height,expectedWidth,expectedHeight] of [[1000,1000,72,72],[1200,300,480,120],[40,40,40,40],[500,1000,36,72]]) {
+  const result=sponsorBannerEmail({...sponsor,banner:{...banner,width,height}});
+  assert.ok(result.html.includes(`width="${expectedWidth}" height="${expectedHeight}"`));
+ }
 });

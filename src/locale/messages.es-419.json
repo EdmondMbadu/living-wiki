@@ -7354,6 +7354,12 @@
     "tourWizardEditSource": "Editar itinerario original",
     "tourWizardInputHelp": "Pega paradas numeradas con narración e indicaciones opcionales de “Siguiente:”. Hasta 30,000 caracteres.",
     "tourWizardInputLabel": "Describe tu recorrido o pega un itinerario completo",
-    "tourWizardSourceDetected": " Se detectaron {$INTERPOLATION} paradas. Se conservarán el orden de tus paradas, la narración y las indicaciones, incluida cualquier parada de regreso. "
+    "tourWizardSourceDetected": " Se detectaron {$INTERPOLATION} paradas. Se conservarán el orden de tus paradas, la narración y las indicaciones, incluida cualquier parada de regreso. ",
+    "recap.emailTitle": "Recibe tu resumen por correo",
+    "recap.emailDescription": "Los puntos destacados, enlaces útiles y la transcripción de tu conversación.",
+    "recap.sponsorDetails": "Agradecimiento al patrocinador",
+    "recap.playAcknowledgement": "Escuchar agradecimiento",
+    "recap.itineraryTitle": "Recibe tu itinerario por correo",
+    "recap.itineraryDescription": "Tu itinerario, los detalles del evento y la transcripción de la conversación en un solo correo."
   }
 }

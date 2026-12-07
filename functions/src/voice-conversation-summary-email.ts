@@ -2,6 +2,7 @@ import { safeRecapHttpsUrl, type RealEstateTalkingCardRecapContext } from './rea
 import { sponsorshipEmail, sponsorBannerEmail, type Sponsorship } from './talking-card-sponsorship';
 import { contentLanguageDetails, type ContentLanguage } from './content-language';
 import type { RecapEmailCopy } from './recap-email-localization';
+import { parseRecapTranscript, recapEmailTranscript, type RecapTranscriptTurn } from './recap-email-transcript';
 
 export type VoiceConversationSummarySource = 'wiki_voice' | 'talking_card';
 
@@ -57,14 +58,15 @@ export function buildVoiceConversationSummaryEmail(params: {
   talkingCardAvatar?: { name: string; imageUrl: string | null } | null;
   sponsorship?: Sponsorship | null;
   sponsorTrackingUrl?: string;
+  transcriptTurns?: readonly RecapTranscriptTurn[];
 }, language: ContentLanguage = 'en', copy: RecapEmailCopy = source => source) {
   const locale = contentLanguageDetails(language);
   const htmlCopy = (source: string) => escapeHtml(copy(source));
   const isTalkingCard = params.source === 'talking_card';
   const sponsorship = isTalkingCard ? params.sponsorship : null;
-  const banner = sponsorship?.banner ? sponsorBannerEmail(sponsorship, params.sponsorTrackingUrl, copy('Visit {sponsor}')) : { html: '', text: '' };
+  const banner = sponsorship?.banner ? sponsorBannerEmail({ ...sponsorship, message: copy(sponsorship.message) }, params.sponsorTrackingUrl, copy('Visit sponsor'), copy('Supported by')) : { html: '', text: '' };
   const sponsor = sponsorship ? sponsorshipEmail(
-    { ...sponsorship, message: copy(sponsorship.message) }, copy('Sponsorship acknowledgement'),
+    { ...sponsorship, message: copy(sponsorship.message) }, copy('Supported by'),
   ) : { text: '', html: '' };
   const placeName = params.subjectName || params.cityName || params.atlasName || 'this wiki';
   const realEstate = isTalkingCard ? params.realEstate ?? null : null;
@@ -176,21 +178,9 @@ export function buildVoiceConversationSummaryEmail(params: {
         `;
       }).join('')
     : '';
-  const keyQuestionsHtml = params.summary.keyQuestions.length
-    ? params.summary.keyQuestions.map((text) => `<li style="margin:0 0 8px;">${htmlCopy(text)}</li>`).join('')
-    : `<li style="margin:0 0 8px;">${htmlCopy(isTalkingCard ? 'Your questions are included in the transcript below.' : 'Your voice questions are included in the transcript below.')}</li>`;
-  const takeawaysHtml = params.summary.takeaways.length
-    ? params.summary.takeaways.map((text) => `<li style="margin:0 0 8px;">${htmlCopy(text)}</li>`).join('')
-    : `<li style="margin:0 0 8px;">${htmlCopy(isTalkingCard ? 'Return to the board to continue exploring this wiki.' : 'Open the chat page to continue exploring this wiki.')}</li>`;
-  const transcript = params.summary.transcriptText.split('\n').map(line => {
-    if (line.startsWith('You: ')) return `${copy('You')}: ${copy(line.slice('You: '.length))}`;
-    if (line.startsWith('Living Wiki: ')) return `Living Wiki: ${copy(line.slice('Living Wiki: '.length))}`;
-    return copy(line);
-  });
-  const transcriptHtml = transcript
-    .slice(0, 16)
-    .map((line) => `<p style="margin:0 0 10px;color:#3f4d45;font-size:13px;line-height:1.55;">${escapeHtml(line)}</p>`)
-    .join('');
+  const keyQuestionsHtml = params.summary.keyQuestions.map(text => `<li style="margin:0 0 10px;padding-inline-start:4px;">${htmlCopy(text)}</li>`).join('');
+  const takeawaysHtml = params.summary.takeaways.map((text, index) => `<tr><td width="42" valign="top" style="width:42px;padding:0 12px 16px 0;"><span style="display:inline-block;border-radius:9px;padding:8px;background:#f0f5ed;color:#917334;font-size:14px;font-weight:bold;">${String(index + 1).padStart(2, '0')}</span></td><td valign="top" style="padding:5px 0 16px;font-size:15px;line-height:1.65;color:#34463a;overflow-wrap:anywhere;">${htmlCopy(text)}</td></tr>`).join('');
+  const transcript = recapEmailTranscript(params.transcriptTurns ?? parseRecapTranscript(params.summary.transcriptText), copy);
   const propertyText = realEstate ? [
     `${copy('Property')}:\n${realEstate.propertyTitle}`,
     realEstate.propertyFacts.length ? realEstate.propertyFacts.map(copy).join(' · ') : copy(realEstate.propertySubtitle),
@@ -234,68 +224,38 @@ ${params.continueChatUrl}
 
 ${contact ? `${copy('Questions or want to arrange a showing?')}\n${contactText}` : ''}
 
-${copy('Transcript')}:
-${transcript.join('\n')}
-${sponsor.text}
+${transcript.text}
+${copy('The Living Wiki Team')}${banner.text || sponsor.text}`;
 
-${copy('The Living Wiki Team')}${banner.text}`;
+  const primaryUrl = safeAnswerCardUrl || safeContinueChatUrl;
+  const primaryLabel = safeAnswerCardUrl ? htmlCopy('Open full recap') : isTalkingCard ? htmlCopy('Return to board') : escapeHtml(copy('Continue in {place}').replace('{place}', () => placeName));
+  const preheader = realEstate ? copy('Property details, photos, conversation highlights, and contact information for {name}.').replace('{name}', () => contactName)
+    : copy(isTalkingCard ? 'Your conversation recap for {place}.' : 'Your voice recap for {place}.').replace('{place}', () => placeName);
+  const html = `<!doctype html><html lang="${locale.id}" dir="${locale.direction}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title><style>@media(max-width:480px){.recap-email-padding{padding:24px 20px!important}.recap-email-title{font-size:25px!important}}</style></head>
+    <body style="margin:0;padding:0;background:#f3f4ef;font-family:Arial,Helvetica,sans-serif;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(preheader)}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f3f4ef"><tr><td align="center" style="padding:24px 12px;">
+    <!--[if mso]><table role="presentation" width="640" align="center"><tr><td><![endif]-->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="${locale.direction}" style="max-width:640px;border:1px solid #e1e7dd;border-radius:18px;background:#ffffff;table-layout:fixed;"><tr><td class="recap-email-padding" style="padding:28px 28px 24px;overflow-wrap:anywhere;word-break:break-word;">
+      <a href="https://www.livingwiki.com" style="display:inline-block;text-decoration:none;"><img src="https://www.livingwiki.com/assets/image/livingwiki-email-logo.png" alt="LivingWiki" width="176" height="48" style="display:block;width:176px;max-width:100%;height:auto;border:0;"></a>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 24px;"><tr><td height="4" width="80%" bgcolor="#175239" style="height:4px;border-radius:3px 0 0 3px;"></td><td height="4" bgcolor="#b79b4d" style="height:4px;border-radius:0 3px 3px 0;"></td></tr></table>
+      <p style="margin:0 0 22px;color:#60715f;font-size:11px;font-weight:bold;letter-spacing:1.8px;text-transform:uppercase;">${htmlCopy(realEstate ? 'Property conversation recap' : isTalkingCard ? 'Conversation recap' : 'Voice recap')}</p>
+      <p style="margin:0 0 18px;font-size:15px;line-height:1.65;color:#34443b;">${escapeHtml(greeting).replace('{name}', () => `<strong>${escapeHtml(greetingName)}</strong>`)}</p>
+      ${propertyHeroHtml}${agentContactHtml}
+      <h1 class="recap-email-title" style="margin:0 0 14px;color:#163c29;font-size:29px;line-height:1.25;letter-spacing:-0.5px;">${safeTitle}</h1>
+      <p style="margin:0 0 24px;font-size:16px;line-height:1.75;color:#48574c;">${safeSummary}</p>
+      ${takeawaysHtml ? `<section style="border-top:1px solid #dfe7dc;padding-top:22px;margin-top:22px;"><h2 style="margin:0 0 18px;font-size:21px;line-height:1.35;color:#183d29;">${htmlCopy('Key takeaways')}</h2><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;">${takeawaysHtml}</table></section>` : ''}
+      ${keyQuestionsHtml ? `<section style="border-top:1px solid #dfe7dc;padding-top:22px;margin-top:6px;"><h2 style="margin:0 0 16px;font-size:21px;line-height:1.35;color:#183d29;">${htmlCopy('Questions you explored')}</h2><ul style="margin:0 0 24px;padding-inline-start:20px;font-size:15px;line-height:1.65;color:#48574c;">${keyQuestionsHtml}</ul></section>` : ''}
+      ${scheduleActionHtml}${additionalActionsHtml}
+      ${placeLinksHtml ? `<section style="margin:24px 0;"><h2 style="margin:0 0 16px;color:#183d29;font-size:20px;">${htmlCopy('Places from your conversation')}</h2>${placeLinksHtml}</section>` : ''}
+      ${propertyGalleryHtml}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0 12px;"><tr><td align="center" bgcolor="#174c33" style="border-radius:11px;"><a href="${primaryUrl}" style="display:block;padding:16px 20px;font-size:16px;font-weight:bold;line-height:1.5;color:#ffffff;text-decoration:none;">${primaryLabel} &#8594;</a></td></tr></table>
+      ${safeAnswerCardUrl ? `<p style="margin:0 0 24px;font-size:14px;line-height:1.6;"><a href="${safeContinueChatUrl}" style="color:#28563d;text-decoration:underline;">${isTalkingCard ? htmlCopy('Return to board') : htmlCopy('Continue the chat')}</a></p>` : ''}
+      ${transcript.html}
+      <p style="border-top:1px solid #dfe7dc;padding-top:20px;margin:24px 0 0;font-size:13px;line-height:1.6;color:#748072;">${htmlCopy('The Living Wiki Team')}</p>
+      ${banner.html || sponsor.html}
+    </td></tr></table><!--[if mso]></td></tr></table><![endif]-->
+    </td></tr></table></body></html>`;
 
-  const html = `
-    <div${language === 'en' ? '' : ` lang="${locale.id}" dir="${locale.direction}"`} style="font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;max-width:680px;margin:0 auto;padding:0;background:#f6f8f5;">
-      <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(realEstate ? copy('Property details, photos, conversation highlights, and contact information for {name}.').replace('{name}', () => contactName) : copy(isTalkingCard ? 'Your conversation recap for {place}.' : 'Your voice recap for {place}.').replace('{place}', () => placeName))}</div>
-      <div style="background:linear-gradient(135deg,#07160f 0%,#1c7c41 68%,#d6a94a 100%);padding:34px 30px;border-radius:20px 20px 0 0;">
-        <h1 style="color:#ffffff;margin:0;font-size:27px;font-weight:900;letter-spacing:-0.02em;">Living Wiki</h1>
-        <p style="color:rgba(255,255,255,0.78);margin:10px 0 0;font-size:12px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;">${htmlCopy(realEstate ? 'Property conversation recap' : isTalkingCard ? 'Conversation recap' : 'Voice recap')}</p>
-      </div>
-      <div style="background:#ffffff;padding:30px;border:1px solid #e3e8df;border-top:none;border-radius:0 0 20px 20px;">
-        <p style="color:#111827;font-size:15px;line-height:1.65;margin:0 0 18px;">${escapeHtml(greeting).replace('{name}', () => `<strong>${escapeHtml(greetingName)}</strong>`)}</p>
-        ${propertyHeroHtml}
-        ${agentContactHtml}
-        <h2 style="color:#0d1f15;font-size:24px;line-height:1.15;margin:0 0 12px;font-weight:900;letter-spacing:-0.03em;">${safeTitle}</h2>
-        <p style="color:#3f4d45;font-size:15px;line-height:1.65;margin:0 0 18px;">${safeSummary}</p>
-        <div style="background:#f8faf7;border:1px solid #dfe8dc;border-radius:16px;padding:18px 20px;margin:0 0 20px;">
-          <p style="margin:0;color:#2f3d35;font-size:14px;line-height:1.65;">${htmlCopy(params.summary.contextualAnswer).replace(/\n/g, '<br>')}</p>
-        </div>
-        ${scheduleActionHtml}
-        ${additionalActionsHtml}
-        <div style="background:#f8faf7;border:1px solid #dfe8dc;border-radius:16px;padding:18px 20px;margin:0 0 20px;">
-          <p style="margin:0 0 10px;color:#0d1f15;font-size:13px;font-weight:900;letter-spacing:.13em;text-transform:uppercase;">${htmlCopy('Questions and prompts')}</p>
-          <ul style="margin:0;padding-left:20px;color:#2f3d35;font-size:14px;line-height:1.55;">${keyQuestionsHtml}</ul>
-        </div>
-        <div style="background:#fffaf0;border:1px solid #eedfaf;border-radius:16px;padding:18px 20px;margin:0 0 22px;">
-          <p style="margin:0 0 10px;color:#0d1f15;font-size:13px;font-weight:900;letter-spacing:.13em;text-transform:uppercase;">${htmlCopy('Useful takeaways')}</p>
-          <ul style="margin:0;padding-left:20px;color:#2f3d35;font-size:14px;line-height:1.55;">${takeawaysHtml}</ul>
-        </div>
-        ${placeLinksHtml ? `
-        <div style="background:#f7fbfa;border:1px solid #d8ece7;border-radius:16px;padding:18px 20px;margin:0 0 22px;">
-          <p style="margin:0 0 12px;color:#0d1f15;font-size:13px;font-weight:900;letter-spacing:.13em;text-transform:uppercase;">${htmlCopy('Places from your conversation')}</p>
-          ${placeLinksHtml}
-        </div>
-        ` : ''}
-        ${propertyGalleryHtml}
-        <div style="text-align:center;margin:26px 0;">
-          ${safeAnswerCardUrl ? `<a href="${safeAnswerCardUrl}" style="background:#0f2417;color:#ffffff;text-decoration:none;padding:14px 24px;border-radius:999px;font-weight:900;display:inline-block;font-size:14px;margin:0 6px 10px;">${htmlCopy('Open Full Recap Card')}</a>` : ''}
-          <a href="${safeContinueChatUrl}" style="background:#1c7c41;color:#ffffff;text-decoration:none;padding:14px 24px;border-radius:999px;font-weight:900;display:inline-block;font-size:14px;margin:0 6px 10px;">${isTalkingCard ? htmlCopy('Return to board') : escapeHtml(copy('Continue in {place}').replace('{place}', () => placeName))}</a>
-        </div>
-        ${contact ? `
-        <div style="margin:24px 0 0;padding:20px;border-radius:16px;background:#0f2417;text-align:center;">
-          <p style="margin:0 0 6px;color:#d9c37b;font-size:11px;font-weight:900;letter-spacing:.13em;text-transform:uppercase;">${htmlCopy('Questions or ready to see the property?')}</p>
-          <p style="margin:0 0 10px;color:#ffffff;font-size:18px;line-height:1.35;font-weight:900;">${escapeHtml(contactHeading)}</p>
-          ${contact.phone ? phoneTarget ? `<a href="tel:${escapeHtml(phoneTarget)}" style="color:#ffffff;text-decoration:none;font-size:14px;font-weight:800;">${escapeHtml(contact.phone)}</a>` : `<span style="color:#ffffff;font-size:14px;font-weight:800;">${escapeHtml(contact.phone)}</span>` : ''}
-          ${contact.phone && contact.email ? `<span style="color:#809286;margin:0 8px;">·</span>` : ''}
-          ${contact.email ? `<a href="mailto:${escapeHtml(contact.email)}" style="color:#ffffff;text-decoration:none;font-size:14px;font-weight:800;">${escapeHtml(contact.email)}</a>` : ''}
-        </div>
-        ` : ''}
-        <div style="border-top:1px solid #e5e7eb;margin:24px 0 0;padding-top:20px;">
-          <p style="margin:0 0 12px;color:#0d1f15;font-size:13px;font-weight:900;letter-spacing:.13em;text-transform:uppercase;">${htmlCopy('Transcript excerpt')}</p>
-          ${transcriptHtml}
-        </div>
-        ${sponsor.html}
-        <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0;">
-        <p style="color:#9ca3af;font-size:13px;margin:0;">${htmlCopy('The Living Wiki Team')}</p>${banner.html ? `\n        ${banner.html}` : ''}
-      </div>
-    </div>
-  `;
-
-  return { subject, text, html };
+  return { subject, text, html, transcript: transcript.transcript };
 }

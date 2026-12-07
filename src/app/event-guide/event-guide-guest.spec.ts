@@ -28,9 +28,10 @@ describe('Event Guide itinerary and email', () => {
     const dismissed = jasmine.createSpy('dismissed');
     page.dismissed.subscribe(dismissed);
     expect(fixture.nativeElement.textContent).toContain('Your call was interrupted');
-    expect(fixture.nativeElement.textContent).toContain('Keep your conversation highlights.');
+    expect(fixture.nativeElement.textContent).toContain('Email your recap');
     expect(fixture.nativeElement.textContent).not.toContain('Your personalized itinerary');
-    expect(fixture.nativeElement.querySelector('.event-guide__email-sponsor')?.textContent).toContain('Test Sponsor');
+    expect(fixture.nativeElement.querySelector('.event-guide__email-sponsor')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#event-recap-email')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('a')?.getAttribute('href')).toBe('https://example.org/privacy');
     page.email.set('invalid');
     await page.send(new Event('submit'));
@@ -101,7 +102,7 @@ describe('Event Guide itinerary and email', () => {
     expect(fixture.nativeElement.querySelector('.event-guide__days')).toBeNull();
     expect(fixture.nativeElement.querySelector('.event-guide__source')).toBeNull();
     expect(fixture.nativeElement.querySelector('input[type="email"]')).not.toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('Enter your email to receive your personalized itinerary and a link to view or edit it.');
+    expect(fixture.nativeElement.textContent).toContain('Your itinerary, event details, and conversation transcript in one email.');
     await page.send(new Event('submit'));
     expect(page.error()).toBe('Try again.');
     expect(page.plan()).toEqual(itinerary);

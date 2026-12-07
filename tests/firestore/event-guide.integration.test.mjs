@@ -104,13 +104,15 @@ test('organizer imports and publishes, a QR guest asks and plans, and confirmed 
     let editLink;
     sendgrid.send = async (message) => {
       assert.match(message.subject, /Your event recap/);
-      assert.doesNotMatch(message.html, /Where is the Waymo booth\?|From your conversation/);
-      assert.doesNotMatch(message.text, /Where is the Waymo booth\?|From your conversation/);
+      assert.match(message.html, /Where is the Waymo booth\?/);
+      assert.match(message.text, /Where is the Waymo booth\?/);
+      assert.equal(message.attachments?.[0]?.filename, 'conversation-transcript.txt');
+      assert.match(Buffer.from(message.attachments[0].content,'base64').toString('utf8'), /Where is the Waymo booth\?/);
       assert.match(message.html, /3741/);
       assert.match(message.html, /Your itinerary/);
       assert.match(message.html, /src="https:\/\/example\.org\/amy-banner\.jpg"/);
       assert.match(message.html, /<h2>Meet Amy<\/h2>/);
-      assert.match(message.html, /href="https:\/\/livingwiki\.com"[^>]*><img[^>]+livingwiki-email-logo\.png[^>]+alt="LivingWiki"/);
+      assert.match(message.html, /href="https:\/\/www\.livingwiki\.com"[^>]*><img[^>]+livingwiki-email-logo\.png[^>]+alt="LivingWiki"/);
       assert.match(message.html, /A note from Sofia/);
       assert.match(message.html, /Talk to Sofia again/);
       assert.match(message.html, /Current Sponsor/);
@@ -156,8 +158,10 @@ test('organizer imports and publishes, a QR guest asks and plans, and confirmed 
     assert.equal((await call(readEventGuideItinerary, editAccess, owner)).revision, rebuilt.revision);
     await board.update({ visibility: 'unlisted' });
     sendgrid.send = async message => {
-      assert.doesNotMatch(message.html, /Where is the Waymo booth\?|From your conversation/);
-      assert.doesNotMatch(message.text, /Where is the Waymo booth\?|From your conversation/);
+      assert.match(message.html, /Where is the Waymo booth\?/);
+      assert.match(message.text, /Where is the Waymo booth\?/);
+      assert.equal(message.attachments?.[0]?.filename, 'conversation-transcript.txt');
+      assert.match(Buffer.from(message.attachments[0].content,'base64').toString('utf8'), /Where is the Waymo booth\?/);
       assert.doesNotMatch(message.html, /Your itinerary/);
       sent++;
       return [{ statusCode: 202 }, {}];

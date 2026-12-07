@@ -7,7 +7,7 @@ import { normalizeSponsorship, type Sponsorship } from '../../../functions/src/t
 import { GuestTermsService } from '../guest-terms/guest-terms.service';
 import { CONTENT_LANGUAGES, contentLanguageDetails, contentLanguageVoicePreference, isContentLanguage } from '../../../functions/src/content-language';
 import type { BoardTranslationLanguage } from '../boards/board-translation';
-import { Component, computed, effect, HostListener, inject, input, OnDestroy, OnInit, output, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, effect, ElementRef, HostListener, inject, Injector, input, OnDestroy, OnInit, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { DisconnectionDetails } from '@elevenlabs/client';
 import { BackdropDismissDirective } from '../backdrop-dismiss.directive';
@@ -150,7 +150,7 @@ export function talkingCardScopedQuestion(
 export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly templateText = {
     message1: $localize`Your conversation ended unexpectedly`,
-    message2: $localize`Keep what you talked about`,
+    message2: $localize`:@@recap.emailTitle:Email your recap`,
     message3: $localize`The call stopped, but your conversation is safe and can still be summarized.`,
     message4: $localize`Send yourself the property details, photos, agent contact information, and conversation highlights.`,
     message5: $localize`Send yourself a clear recap before you return to `,
@@ -170,6 +170,21 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     message19: $localize`Unmute microphone`,
     message20: $localize`Mute microphone`,
     message21: $localize`Your personal event guide.`,
+    recapDescription: $localize`:@@recap.emailDescription:Highlights, useful links, and a transcript of your conversation.`,
+    sponsorDetails: $localize`:@@recap.sponsorDetails:Sponsor acknowledgement`,
+    playAcknowledgement: $localize`:@@recap.playAcknowledgement:Play acknowledgement`,
+  };
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  readonly recapViewportHeight = signal<number | null>(null);
+  readonly recapViewportTop = signal(0);
+  readonly avatarInitials = computed(() => this.avatarName().trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase());
+  private readonly updateRecapViewport = () => {
+    if (typeof window === 'undefined') return;
+    const viewport = window.visualViewport;
+    const constrained = !!viewport && (viewport.height < window.innerHeight - 80 || viewport.offsetTop > 0);
+    this.recapViewportHeight.set(constrained ? Math.round(viewport.height) : null);
+    this.recapViewportTop.set(constrained ? Math.round(viewport.offsetTop) : 0);
   };
   private readonly atlasService = inject(AtlasService);
   private readonly chatService = inject(ChatService);
@@ -436,6 +451,12 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   });
 
   async ngOnInit(): Promise<void> {
+    if (typeof window !== 'undefined') {
+      this.updateRecapViewport();
+      window.visualViewport?.addEventListener('resize', this.updateRecapViewport);
+      window.visualViewport?.addEventListener('scroll', this.updateRecapViewport);
+      window.addEventListener('resize', this.updateRecapViewport);
+    }
     this.sharingContext=this.trafficAnalytics.sharingContext(this.boardId());
     const memoryRevision = this.memoryRevision;
     void this.boardMemory.load(this.eventTarget(), this.isSignedIn()).then(view => this.acceptMemory(view, memoryRevision));
@@ -480,6 +501,11 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (typeof window !== 'undefined') {
+      window.visualViewport?.removeEventListener('resize', this.updateRecapViewport);
+      window.visualViewport?.removeEventListener('scroll', this.updateRecapViewport);
+      window.removeEventListener('resize', this.updateRecapViewport);
+    }
     this.rememberHandoff();
     this.endTextAnalytics();
     this.destroyed = true;
@@ -1013,7 +1039,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.conversationStage.set('closing'); void this.playSponsorAcknowledgement();
     }
     if (this.conversationStage() === 'recap' && typeof document !== 'undefined') {
-      queueMicrotask(() => document.getElementById('talking-card-recap-email')?.focus());
+      this.focusRecapForm();
     }
     return true;
   }
@@ -1148,7 +1174,30 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.sponsorPlayback.set(unavailable ? 'unavailable' : 'idle');
     if (!this.destroyed && this.conversationStage() === 'closing') {
       this.conversationStage.set('recap');
-      queueMicrotask(() => { if (!this.destroyed) document.getElementById('talking-card-recap-email')?.focus(); });
+      this.focusRecapForm();
+    }
+  }
+
+  private focusRecapForm(): void {
+    afterNextRender(() => {
+      if (this.destroyed || this.conversationStage() !== 'recap') return;
+      const scroll = this.host.nativeElement.querySelector<HTMLElement>('.talking-chat__recap-scroll');
+      if (scroll) scroll.scrollTop = 0;
+      this.host.nativeElement.querySelector<HTMLInputElement>('#talking-card-recap-email')?.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
+
+  trapDialogFocus(event: Event): void {
+    const keyboard = event as KeyboardEvent;
+    if (keyboard.key !== 'Tab') return;
+    const elements = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex="0"]'))
+      .filter(element => element.getClientRects().length > 0);
+    const first = elements[0], last = elements[elements.length - 1];
+    if (!first || !last) return;
+    if (keyboard.shiftKey && (document.activeElement === first || !this.host.nativeElement.contains(document.activeElement))) {
+      keyboard.preventDefault(); last.focus();
+    } else if (!keyboard.shiftKey && document.activeElement === last) {
+      keyboard.preventDefault(); first.focus();
     }
   }
 

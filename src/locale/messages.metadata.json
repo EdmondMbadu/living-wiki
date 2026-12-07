@@ -29410,5 +29410,29 @@
   "tourWizardSourceDetected": {
     "source": " Detected {$INTERPOLATION} stops. Your stop order, narration, and directions will be preserved, including any return stop. ",
     "file": "src/app/boards/boards.html"
+  },
+  "recap.emailTitle": {
+    "source": "Email your recap",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.ts"
+  },
+  "recap.emailDescription": {
+    "source": "Highlights, useful links, and a transcript of your conversation.",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.ts"
+  },
+  "recap.sponsorDetails": {
+    "source": "Sponsor acknowledgement",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.ts"
+  },
+  "recap.playAcknowledgement": {
+    "source": "Play acknowledgement",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.ts"
+  },
+  "recap.itineraryTitle": {
+    "source": "Email your itinerary",
+    "file": "src/app/event-guide/event-guide-guest.ts"
+  },
+  "recap.itineraryDescription": {
+    "source": "Your itinerary, event details, and conversation transcript in one email.",
+    "file": "src/app/event-guide/event-guide-guest.ts"
   }
 }

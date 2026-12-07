@@ -7354,6 +7354,12 @@
     "tourWizardEditSource": "تعديل مسار الرحلة الأصلي",
     "tourWizardInputHelp": "وتتوقف العجينات المرقمة مع الاتجاهات &quot; النص: &quot; الاختيارية، حتى ٠٠٠ ٣٠ شخص.",
     "tourWizardInputLabel": "صفوا جولتكم أو معجونكم",
-    "tourWizardSourceDetected": " Detected {$INTERPOLATION} توقّف، أوامرك بالتوقّف، التنافر، والاتجاهات ستُحفظ، بما في ذلك أيّ محطة عودة. "
+    "tourWizardSourceDetected": " Detected {$INTERPOLATION} توقّف، أوامرك بالتوقّف، التنافر، والاتجاهات ستُحفظ، بما في ذلك أيّ محطة عودة. ",
+    "recap.emailTitle": "ملخصك عبر البريد الإلكتروني",
+    "recap.emailDescription": "أبرز النقاط والروابط المفيدة ونص محادثتك.",
+    "recap.sponsorDetails": "شكر الجهة الراعية",
+    "recap.playAcknowledgement": "تشغيل رسالة الشكر",
+    "recap.itineraryTitle": "برنامجك عبر البريد الإلكتروني",
+    "recap.itineraryDescription": "برنامجك وتفاصيل الفعالية ونص المحادثة في رسالة واحدة."
   }
 }

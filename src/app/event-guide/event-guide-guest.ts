@@ -40,8 +40,11 @@ export class EventGuideGuest implements OnInit {
     return design?.theme === 'spotlight' ? design.bannerUrl || '' : '';
   });
   readonly emailHeading = computed(() => this.plan()
-    ? $localize`Take your ${this.displaySettings().name}:EVENT_NAME: plan with you.`
-    : $localize`Keep your conversation highlights.`);
+    ? $localize`:@@recap.itineraryTitle:Email your itinerary`
+    : $localize`:@@recap.emailTitle:Email your recap`);
+  readonly recapDescription = $localize`:@@recap.emailDescription:Highlights, useful links, and a transcript of your conversation.`;
+  readonly itineraryDescription = $localize`:@@recap.itineraryDescription:Your itinerary, event details, and conversation transcript in one email.`;
+  readonly avatarInitials = computed(() => (this.avatarName() || this.displaySettings().name).trim().split(/\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase());
   readonly dates = computed(() => eventDates(this.displaySettings().startDate, this.displaySettings().endDate));
   readonly plan = signal<EventPlan | null>(null);
   readonly expanded = signal(false);

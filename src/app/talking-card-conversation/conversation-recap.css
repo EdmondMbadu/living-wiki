@@ -58,3 +58,34 @@
 .conversation-recap :is(button, input, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 .conversation-recap__benefit > :last-child { min-width: 0; }
+
+/* A compact, form-first completion view shared by card and event recaps. */
+.conversation-recap { justify-items: stretch; gap: 16px; padding: 4px 0 12px; text-align: start; }
+.conversation-recap .material-symbols-outlined { flex: 0 0 1em; width: 1em; height: 1em; overflow: hidden; white-space: nowrap; line-height: 1; }
+.conversation-recap__status { justify-self: start; gap: 7px; margin: 0; padding: 0; color: var(--accent, #21563b); background: none; font-size: 13px; }
+.conversation-recap .conversation-recap__heading h3 { margin: 0; font-size: clamp(24px, 5.8vw, 29px); line-height: 1.22; font-weight: 800; letter-spacing: -.035em; }
+.conversation-recap .conversation-recap__heading p { max-width: none; margin: 9px 0 0; font-size: 14px; line-height: 1.55; }
+.conversation-recap__context { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 10px 12px; border-radius: 11px; background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.conversation-recap__context img, .conversation-recap__initials { display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, var(--surface)); font-size: 12px; font-weight: 750; }
+.conversation-recap__context strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; font-size: 14px; line-height: 1.4; }
+.conversation-recap .conversation-recap__form { gap: 8px; }
+.conversation-recap .conversation-recap__form label { font-size: 13px; }
+.conversation-recap .conversation-recap__form input[type=email] { min-height: 48px; border-radius: 10px; padding: 11px 13px; }
+.conversation-recap .conversation-recap__form input[type=email]:focus { border-color: var(--accent); outline: 2px solid color-mix(in srgb, var(--accent) 15%, transparent); outline-offset: 1px; }
+.conversation-recap .conversation-recap__form button { min-height: 48px; margin: 4px 0 0; border-radius: 10px; background: #174c33; border-color: #174c33; }
+.conversation-recap .conversation-recap__form :is(small, p) { margin: 0; font-size: 11px; line-height: 1.5; }
+.conversation-recap .conversation-recap__skip { justify-self: center; min-height: 36px; padding: 6px 12px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.conversation-recap__cover { min-height: 0; padding-top: 0; place-items: center; }
+.conversation-recap__avatar { width: 48px; height: 48px; border-width: 2px; }
+@media (max-height: 600px) {
+  .conversation-recap { gap: 10px; }
+  .conversation-recap .conversation-recap__heading h3 { font-size: 23px; }
+  .conversation-recap .conversation-recap__heading p { margin-top: 6px; font-size: 13px; }
+  .conversation-recap__context { padding: 7px 10px; }
+}
+@media (max-height: 500px) {
+  .conversation-recap__context, .conversation-recap .conversation-recap__heading p { display: none; }
+  .conversation-recap .conversation-recap__form { gap: 6px; }
+  .conversation-recap .conversation-recap__form :is(input[type=email], button) { min-height: 44px; }
+}
+@media (max-height: 420px) { .conversation-recap__status { display: none; } }

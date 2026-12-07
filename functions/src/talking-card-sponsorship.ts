@@ -62,20 +62,26 @@ export function resolveSponsorship(board: unknown, choice: unknown): Sponsorship
   return normalized.mode === 'off' ? null : normalized.mode === 'custom'
     ? normalizeSponsorship(normalized) : normalizeSponsorship(board);
 }
-/** The caller supplies a server-issued tracking URL; editor previews use the destination directly. */
-export function sponsorBannerEmail(sponsor: Sponsorship | null, trackingUrl?: string, label = 'Visit {sponsor}') {
+/** One acknowledgement and one proportionate image; previews use the destination directly. */
+export function sponsorBannerEmail(sponsor: Sponsorship | null, trackingUrl?: string, label = 'Visit sponsor', heading = 'Supported by') {
   const banner = normalizeSponsorBanner(sponsor?.banner);
   if (!sponsor || !banner) return { text: '', html: '' };
-  const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  const url = trackingUrl && /^https:\/\/www\.livingwiki\.com\/sponsor-click\/[a-f0-9]{64}$/.test(trackingUrl) ? trackingUrl : banner.url;
+  return renderSponsorFooter(sponsor, banner, trackingUrl, label, heading);
+}
+function renderSponsorFooter(sponsor: Sponsorship, banner: SponsorBanner | null, trackingUrl: string | undefined, label: string, heading: string) {
+  const escape = (value: string) => value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);
+  const url = banner ? trackingUrl && /^https:\/\/www\.livingwiki\.com\/sponsor-click\/[a-f0-9]{64}$/.test(trackingUrl) ? trackingUrl : banner.url : '';
   const title = label.replace('{sponsor}', () => sponsor.name);
+  const wide = !!banner && banner.width / banner.height >= 2.5;
+  const scale = banner ? Math.min(1, (wide ? 552 : 72) / banner.width, (wide ? 120 : 72) / banner.height) : 1;
+  const width = banner ? Math.max(1, Math.round(banner.width * scale)) : 0;
+  const height = banner ? Math.max(1, Math.round(banner.height * scale)) : 0;
+  const image = banner ? `<a href="${escape(url)}" style="display:inline-block;text-decoration:none;"><img src="${escape(banner.imageUrl)}" alt="${escape(sponsor.name)}" width="${width}" height="${height}" style="display:block;width:${width}px;max-width:100%;height:auto;border:0;border-radius:8px;"></a>` : '';
   return {
-    text: `\n${title}: ${url}\n`,
-    html: `<div style="border-top:1px solid #e0e5e0;margin-top:24px;padding:24px 16px;text-align:center;background:#ffffff;"><a href="${escape(url)}" style="display:block;text-decoration:none;"><img src="${escape(banner.imageUrl)}" alt="${escape(sponsor.name)}" width="${Math.min(600, banner.width)}" style="display:block;width:100%;max-width:${Math.min(600, banner.width)}px;height:auto;margin:0 auto;border:0;"></a><p style="margin:12px 0 0;font:14px/1.5 Arial,Helvetica,sans-serif;"><a href="${escape(url)}" style="color:#3659ce;text-decoration:underline;">${escape(title)}</a></p></div>`,
+    text: `\n${heading}\n${sponsor.name}\n${sponsor.message}\n${url ? `${title}: ${url}\n` : ''}`,
+    html: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:24px;border:1px solid #dfe7db;border-radius:14px;background:#f2f6ef;table-layout:fixed;"><tr><td style="padding:20px;overflow-wrap:anywhere;word-break:break-word;"><p style="margin:0 0 16px;font:700 11px/1.5 Arial,Helvetica,sans-serif;letter-spacing:1.5px;text-transform:uppercase;color:#55705b;">${escape(heading)}</p>${wide ? `<div style="margin:0 0 16px;text-align:center;">${image}</div>` : ''}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>${banner && !wide ? `<td width="88" valign="top" style="width:88px;padding:0 16px 0 0;box-sizing:border-box;">${image}</td>` : ''}<td valign="top" style="overflow-wrap:anywhere;word-break:break-word;"><p dir="auto" style="margin:0 0 8px;font:700 18px/1.4 Arial,Helvetica,sans-serif;color:#183d29;">${escape(sponsor.name)}</p><p dir="auto" style="margin:0;font:14px/1.65 Arial,Helvetica,sans-serif;color:#47594b;">${escape(sponsor.message).replace(/\r?\n/g, '<br>')}</p>${url ? `<p style="margin:14px 0 0;"><a href="${escape(url)}" style="display:inline-block;padding:9px 13px;border:1px solid #1c5538;border-radius:8px;text-decoration:none;font:700 13px/1.5 Arial,Helvetica,sans-serif;color:#1c5538;">${escape(title)} &#8599;</a></p>` : ''}</td></tr></table></td></tr></table>`,
   };
 }
 export function sponsorshipEmail(sponsor: Sponsorship | null, heading = 'Sponsorship acknowledgement'): { text: string; html: string } {
-  if (!sponsor) return { text: '', html: '' };
-  const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  return { text: `\n${heading}\n${sponsor.message}\n`, html: `<div style="border-top:1px solid #dde5df;margin-top:24px;padding-top:18px;color:#526057;font-size:14px;line-height:1.6;"><strong>${escape(heading)}</strong><p>${escape(sponsor.message)}</p></div>` };
+  return sponsor ? renderSponsorFooter(sponsor, null, undefined, '', heading) : { text: '', html: '' };
 }

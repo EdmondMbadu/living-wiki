@@ -47,7 +47,7 @@ import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, type DocumentReference } from 'firebase-admin/firestore';
 import sgMail from '@sendgrid/mail';
-import { sendApplicationEmail } from './email-config';
+import { sendApplicationEmail, recapTranscriptAttachments } from './email-config';
 import Stripe from 'stripe';
 import { allowedCheckoutOrigins, getStripeClient, stripeSecretKey, stripeWebhookSecret } from './stripe-client';
 import stackNarratorVoiceCatalog from './stack-narrator-voices.json';
@@ -19201,6 +19201,7 @@ export const sendVoiceConversationSummary = onCall(
       placeLinks: resolvedPlaces.links, continueChatUrl,
       talkingCardActions: talkingCardContext?.actions ?? [],
       realEstate, talkingCardAvatar, sponsorship: sponsorTracking?.sponsor ?? talkingCardContext?.sponsorship ?? null,
+      transcriptTurns: transcript.map(turn => ({ role: turn.role === 'user' ? 'user' as const : 'assistant' as const, text: turn.text })),
     };
     const createAnswerCard = request.data?.createAnswerCard !== false;
     // Collect the recap link labels before creating an answer card so translation failures leave no orphaned card.
@@ -19248,6 +19249,7 @@ export const sendVoiceConversationSummary = onCall(
       subject: email.subject,
       text: email.text,
       html: email.html,
+      ...(email.transcript ? { attachments: recapTranscriptAttachments(email.transcript) } : {}),
       ...(sponsorTracking ? { trackingSettings: { clickTracking: { enable: false, enableText: false } } } : {}),
     }).catch(async error => {
       await failSponsorEmailSend(sponsorTracking, error);

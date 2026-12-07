@@ -7354,6 +7354,12 @@
     "tourWizardEditSource": "Modifica itinerario originale",
     "tourWizardInputHelp": "Paste si ferma con narrazione e indicazioni “Next:” opzionali. Fino a 30.000 caratteri.",
     "tourWizardInputLabel": "Descrivi il tuo tour o incolla un itinerario completo",
-    "tourWizardSourceDetected": " Detetto {$INTERPOLATION} il vostro ordine di arresto, la narrazione e le indicazioni saranno conservate, compreso qualsiasi fermata di ritorno. "
+    "tourWizardSourceDetected": " Detetto {$INTERPOLATION} il vostro ordine di arresto, la narrazione e le indicazioni saranno conservate, compreso qualsiasi fermata di ritorno. ",
+    "recap.emailTitle": "Il riepilogo via email",
+    "recap.emailDescription": "I punti salienti, i link utili e la trascrizione della tua conversazione.",
+    "recap.sponsorDetails": "Ringraziamento allo sponsor",
+    "recap.playAcknowledgement": "Ascolta il ringraziamento",
+    "recap.itineraryTitle": "Il tuo itinerario via email",
+    "recap.itineraryDescription": "Il tuo itinerario, i dettagli dell’evento e la trascrizione della conversazione in un’unica email."
   }
 }

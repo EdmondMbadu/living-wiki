@@ -467,3 +467,35 @@
 .talking-chat__memory-panel button { width: fit-content; flex: none; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--accent); background: var(--soft-fill); font: inherit; cursor: pointer; }
 .talking-chat__memory-panel button:disabled { opacity: .5; cursor: wait; }
 .talking-chat__memory-toggle:focus-visible, .talking-chat__memory-panel button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* Completion dialogs shrink to their content and follow the mobile keyboard viewport. */
+.talking-chat-backdrop.is-recap { background: rgba(8, 18, 12, .58); }
+.talking-chat.has-recap { width: min(480px, 100%); height: auto; max-height: calc(100% - 36px); background: var(--surface); }
+.talking-chat.has-recap .talking-chat__header { flex-wrap: nowrap; align-items: center; gap: 12px; padding: 18px var(--conversation-gutter) 12px; }
+.talking-chat.has-recap .talking-chat__brand img { width: 132px; height: 30px; }
+.talking-chat.has-recap .talking-chat__eyebrow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.talking-chat.has-recap .talking-chat__close { width: 36px; height: 36px; border: 0; background: transparent; }
+.talking-chat.has-recap .talking-chat__recap-scroll { padding-top: 8px; scroll-padding-block: 12px; }
+.talking-chat.has-recap .talking-chat__sponsor-note { padding: 0; border: 0; color: var(--muted); font-size: 12px; }
+.talking-chat__sponsor-note summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.talking-chat__sponsor-note[open] { padding: 12px!important; background: color-mix(in srgb, var(--accent) 5%, var(--surface)); border-radius: 10px; }
+.talking-chat.has-recap .talking-chat__recap-privacy { margin: 0; font-size: 11px; }
+.talking-chat.has-event-guide.has-recap .talking-chat__event { justify-content: start; }
+@media (max-width: 600px) {
+  .talking-chat-backdrop.is-recap { place-items: end center; padding: 12px 0 0; }
+  .talking-chat.has-recap { width: 100%; max-height: calc(100% - 12px); border-radius: 24px 24px 0 0; border-bottom: 0; }
+  .talking-chat.has-recap .talking-chat__header { padding-top: 14px; padding-bottom: 8px; }
+}
+@media (max-height: 500px) {
+  .talking-chat.has-recap .talking-chat__header { padding-block: 8px; }
+  .talking-chat.has-recap .talking-chat__recap-scroll { padding-top: 4px; }
+}
+
+/* iOS can shrink the visual viewport without changing height media queries. */
+.is-keyboard-recap .conversation-recap { gap: 10px; }
+.is-keyboard-recap .conversation-recap__status,
+.is-keyboard-recap .conversation-recap__context,
+.is-keyboard-recap .conversation-recap__heading p { display: none; }
+.is-keyboard-recap .conversation-recap__heading h3 { font-size: 23px; }
+.is-keyboard-recap .talking-chat__header { padding-block: 8px; }
+.is-keyboard-recap .talking-chat__recap-scroll { padding-top: 4px; }

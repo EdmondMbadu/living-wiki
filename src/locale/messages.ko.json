@@ -7354,6 +7354,12 @@
     "tourWizardEditSource": "원본 itinerary 편집",
     "tourWizardInputHelp": "narration와 선택적인 “Next:” 방향을 가진 붙여진 정지. 30,000까지 특성.",
     "tourWizardInputLabel": "투어를 설명하거나 완전한 여정을 풀",
-    "tourWizardSourceDetected": " 관련 기사 {$INTERPOLATION} 멈춘다. 멈춘다. 멈춘다. 멈춘다. 멈춘다. "
+    "tourWizardSourceDetected": " 관련 기사 {$INTERPOLATION} 멈춘다. 멈춘다. 멈춘다. 멈춘다. 멈춘다. ",
+    "recap.emailTitle": "대화 요약을 이메일로 받기",
+    "recap.emailDescription": "대화의 주요 내용, 유용한 링크, 대화 기록을 받아보세요.",
+    "recap.sponsorDetails": "후원사 감사 인사",
+    "recap.playAcknowledgement": "감사 인사 재생",
+    "recap.itineraryTitle": "일정을 이메일로 받기",
+    "recap.itineraryDescription": "일정, 행사 세부 정보, 대화 기록을 하나의 이메일로 받아보세요."
   }
 }

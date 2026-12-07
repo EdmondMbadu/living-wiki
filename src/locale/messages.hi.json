@@ -7354,6 +7354,12 @@
     "tourWizardEditSource": "मूल itinerary",
     "tourWizardInputHelp": "\"अगला:\" निर्देश के साथ पेस्ट नंबर स्टॉप। 30,000 अक्षर तक।",
     "tourWizardInputLabel": "अपने दौरे का वर्णन करें या पूरी यात्रा करें",
-    "tourWizardSourceDetected": " पता लगाना {$INTERPOLATION} रुकना। आपके स्टॉप ऑर्डर, कथा और दिशा को किसी भी रिटर्न स्टॉप सहित संरक्षित किया जाएगा। "
+    "tourWizardSourceDetected": " पता लगाना {$INTERPOLATION} रुकना। आपके स्टॉप ऑर्डर, कथा और दिशा को किसी भी रिटर्न स्टॉप सहित संरक्षित किया जाएगा। ",
+    "recap.emailTitle": "अपना सारांश ईमेल पर पाएँ",
+    "recap.emailDescription": "आपकी बातचीत के मुख्य बिंदु, उपयोगी लिंक और लिखित विवरण।",
+    "recap.sponsorDetails": "प्रायोजक का आभार",
+    "recap.playAcknowledgement": "आभार संदेश सुनें",
+    "recap.itineraryTitle": "अपना यात्रा कार्यक्रम ईमेल पर पाएँ",
+    "recap.itineraryDescription": "आपका यात्रा कार्यक्रम, आयोजन की जानकारी और बातचीत का लिखित विवरण एक ईमेल में।"
   }
 }
