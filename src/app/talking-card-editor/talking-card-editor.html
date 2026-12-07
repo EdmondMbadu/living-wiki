@@ -636,12 +636,13 @@
                 @if (sponsorBanner(); as banner) {
                   <div class="talking-editor__sponsor-banner-image"><img [src]="banner.imageUrl" [alt]="sponsorName() || 'Sponsor banner'" /></div>
                 }
-                <input #sponsorBannerInput type="file" accept="image/png,.png" hidden (change)="onSponsorBannerSelected(sponsorBannerInput)" />
+                <input #sponsorBannerInput type="file" [accept]="sponsorBannerAccept" hidden (change)="onSponsorBannerSelected(sponsorBannerInput)" />
                 <div class="talking-editor__sponsor-banner-actions">
-                  <button type="button" class="talking-editor__secondary" [disabled]="sponsorBannerBusy()" (click)="sponsorBannerInput.click()"><span class="material-symbols-outlined" aria-hidden="true">upload</span>{{ sponsorBannerBusy() ? 'Uploading…' : sponsorBanner() ? 'Replace PNG' : 'Upload PNG' }}</button>
+                  <button type="button" class="talking-editor__secondary" [disabled]="sponsorBannerBusy()" (click)="sponsorBannerInput.click()"><span class="material-symbols-outlined" aria-hidden="true">upload</span>{{ sponsorBannerBusy() ? 'Uploading…' : sponsorBanner() ? 'Replace image' : 'Upload image' }}</button>
                   @if (sponsorBanner()) { <button type="button" class="talking-editor__secondary" [disabled]="sponsorBannerBusy()" (click)="removeSponsorBanner()">Remove</button> }
                 </div>
-                <small>PNG up to 2 MB. Recommended: 1200 × 300 px. Transparency is preserved.</small>
+                <small>Common image formats up to 10 MB. Recommended: 1200 × 300 px.</small>
+                <small>Transparency is preserved. Animated images use their first frame.</small>
                 @if (sponsorBannerBusy()) { <p role="status">Uploading your sponsor banner…</p> }
                 @if (sponsorBannerError()) { <p class="talking-editor__error" role="alert">{{ sponsorBannerError() }}</p> }
                 @if (sponsorBanner()) {

@@ -2,24 +2,25 @@ import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { db, storage } from './firebase';
+import { SPONSOR_BANNER_MAX_BYTES } from './talking-card-sponsorship';
 
-/** Originals never enter public storage. Decode and re-encode one bounded PNG first. */
+/** Decode the first frame/page, apply orientation, and store only bounded PNG pixels. */
 export async function prepareSponsorPng(base64: unknown) {
-  if (typeof base64 !== 'string' || !base64.length || base64.length > 2_796_204 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) {
-    throw new HttpsError('invalid-argument', 'Choose a PNG image up to 2 MB.');
+  if (typeof base64 !== 'string' || !base64.length || base64.length > Math.ceil(SPONSOR_BANNER_MAX_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) {
+    throw new HttpsError('invalid-argument', 'Choose an image up to 10 MB.');
   }
   const bytes = Buffer.from(base64, 'base64');
-  if (!bytes.length || bytes.length > 2 * 1024 * 1024 || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') {
-    throw new HttpsError('invalid-argument', 'Choose a PNG image up to 2 MB.');
+  if (!bytes.length || bytes.length > SPONSOR_BANNER_MAX_BYTES) {
+    throw new HttpsError('invalid-argument', 'Choose an image up to 10 MB.');
   }
   try {
-    const image = sharp(bytes, { limitInputPixels: 16_000_000, failOn: 'warning' });
+    const image = sharp(bytes, { pages: 1, limitInputPixels: 64_000_000, failOn: 'warning' });
     const metadata = await image.metadata();
-    if (metadata.format !== 'png' || (metadata.pages ?? 1) > 1) throw new Error('Not a static PNG');
-    const { data, info } = await image.resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true }).png().toBuffer({ resolveWithObject: true });
+    if (!['png', 'jpeg', 'webp', 'gif', 'svg', 'heif', 'tiff'].includes(metadata.format || '')) throw new Error('Unsupported image');
+    const { data, info } = await image.rotate().resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true }).png().toBuffer({ resolveWithObject: true });
     return { data, width: info.width, height: info.height };
   } catch {
-    throw new HttpsError('invalid-argument', 'This PNG could not be read. Choose a different image.');
+    throw new HttpsError('invalid-argument', 'This image could not be read. Choose a different image.');
   }
 }
 

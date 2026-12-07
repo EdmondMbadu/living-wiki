@@ -356,6 +356,29 @@ describe('TalkingCardEditorComponent', () => {
     fixture.destroy();
   });
 
+  it('accepts common image formats, including files with an empty browser MIME type', async () => {
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent), page = fixture.componentInstance;
+    fixture.componentRef.setInput('boardId', 'sponsor-board'); fixture.detectChanges(); await fixture.whenStable();
+    page.selectedAtlasId.set('george'); page.setSponsorEnabled(true); page.updateSponsorName('Sponsor');
+    const banner = { imageUrl: 'https://example.com/sponsor.png', storagePath: `sponsor-banners/sponsor-board/${'a'.repeat(64)}.png`, width: 1200, height: 300 };
+    atlasService.uploadSponsorBanner.and.resolveTo(banner);
+    const input = document.createElement('input'); input.type = 'file';
+    for (const [name, type] of [['logo.jpg', 'image/jpeg'], ['logo.jpeg', 'image/jpeg'], ['logo.JPEG', ''], ['logo.webp','image/webp'], ['logo.gif','image/gif'], ['logo.svg','image/svg+xml'], ['logo.avif','image/avif'], ['logo.bmp','image/bmp'], ['logo.tiff','image/tiff'], ['photo.heic','image/heic'], ['photo.heif','image/heif'], ['logo.ico','image/x-icon']]) {
+      const file = new File(['jpeg fixture'], name, { type });
+      const transfer = new DataTransfer(); transfer.items.add(file); input.files = transfer.files;
+      await page.onSponsorBannerSelected(input);
+      expect(atlasService.uploadSponsorBanner.calls.mostRecent().args).toEqual(['sponsor-board', file]);
+      expect(page.sponsorBannerError()).toBe(''); expect(page.sponsorBanner()).toEqual(banner);
+    }
+    fixture.detectChanges();
+    const panel: HTMLElement = fixture.nativeElement.querySelector('.talking-editor__sponsor-banner');
+    expect(panel.querySelector<HTMLInputElement>('input[type=file]')?.accept).toContain('image/jpeg');
+    expect(panel.textContent).toContain('Replace image'); expect(panel.textContent).toContain('Common image formats up to 10 MB');
+    expect(panel.textContent).toContain('Animated images use their first frame');
+    page.sponsorUrl.set('https://sponsor.example'); expect(page.canSave()).toBeTrue();
+    fixture.destroy();
+  });
+
   it('preserves the previous banner on an invalid upload or a failed replacement and blocks save while uploading', async () => {
     const fixture = TestBed.createComponent(TalkingCardEditorComponent), page = fixture.componentInstance;
     fixture.componentRef.setInput('boardId', 'sponsor-board'); fixture.detectChanges(); await fixture.whenStable();
@@ -364,8 +387,8 @@ describe('TalkingCardEditorComponent', () => {
     page.sponsorBanner.set(banner); page.sponsorUrl.set('https://sponsor.example');
     const input = document.createElement('input'); input.type = 'file';
     const choose = (file: File) => { const transfer = new DataTransfer(); transfer.items.add(file); input.files = transfer.files; };
-    choose(new File(['jpg'], 'wrong.jpg', { type: 'image/jpeg' })); await page.onSponsorBannerSelected(input);
-    expect(atlasService.uploadSponsorBanner).not.toHaveBeenCalled(); expect(page.sponsorBannerError()).toContain('PNG');
+    choose(new File(['pdf'], 'wrong.pdf', { type: 'application/pdf' })); await page.onSponsorBannerSelected(input);
+    expect(atlasService.uploadSponsorBanner).not.toHaveBeenCalled(); expect(page.sponsorBannerError()).toContain('common image format');
     let reject!: (error: Error) => void;
     atlasService.uploadSponsorBanner.and.returnValue(new Promise((_resolve, fail) => reject = fail));
     choose(new File(['png'], 'logo.png', { type: 'image/png' })); const pending = page.onSponsorBannerSelected(input);

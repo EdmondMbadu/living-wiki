@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { normalizeSponsorship, resolveSponsorship, sponsorHttpsUrl, sponsorBannerEmail, type SponsorBanner, type Sponsorship, type SponsorshipChoice } from '../../../functions/src/talking-card-sponsorship';
+import { normalizeSponsorship, resolveSponsorship, sponsorHttpsUrl, sponsorBannerEmail, sponsorBannerFileError, SPONSOR_BANNER_ACCEPT, type SponsorBanner, type Sponsorship, type SponsorshipChoice } from '../../../functions/src/talking-card-sponsorship';
 import { afterNextRender, Component, computed, effect, ElementRef, HostListener, inject, Injector, input, OnDestroy, OnInit, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer } from '@angular/platform-browser';
@@ -176,6 +176,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   readonly sponsorBanner = signal<Omit<SponsorBanner, 'url'> | null>(null);
   readonly sponsorUrl = signal('');
   readonly sponsorBannerBusy = signal(false);
+  readonly sponsorBannerAccept = SPONSOR_BANNER_ACCEPT;
   readonly sponsorBannerError = signal('');
   readonly sponsorUrlValid = computed(() => !this.sponsorBanner() || !!sponsorHttpsUrl(this.sponsorUrl()));
   readonly sponsorFooterPreview = computed(() => {
@@ -197,8 +198,9 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     input.value = '';
     if (!file || this.sponsorBannerBusy() || this.saving()) return;
     this.sponsorBannerError.set('');
-    if (file.type !== 'image/png' || !file.size || file.size > 2 * 1024 * 1024) {
-      this.sponsorBannerError.set('Choose a PNG image up to 2 MB.');
+    const validationError = sponsorBannerFileError(file);
+    if (validationError) {
+      this.sponsorBannerError.set(validationError);
       return;
     }
     this.sponsorBannerBusy.set(true);

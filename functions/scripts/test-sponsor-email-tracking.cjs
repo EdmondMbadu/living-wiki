@@ -4,6 +4,7 @@ const sharp = require('sharp');
 const { db, storage } = require('../lib/firebase');
 const { reserveSponsorEmail, beginSponsorEmailSend, failSponsorEmailSend, markSponsorEmailSent, sponsorEmailRedirect } = require('../lib/sponsor-email-tracking');
 const { prepareSponsorPng, uploadSponsorBanner } = require('../lib/sponsor-banner-upload');
+const { sponsorBannerFileError, SPONSOR_BANNER_MAX_BYTES } = require('../lib/talking-card-sponsorship');
 const sponsor = { name: 'Sponsor', message: 'Thank you.', banner: { imageUrl: 'https://example.com/logo.png', storagePath: `sponsor-banners/board/${'a'.repeat(64)}.png`, url: 'https://sponsor.example/page?x=1#thanks', width: 1200, height: 300 } };
 let docs, failWrites;
 beforeEach(() => {
@@ -79,14 +80,13 @@ test('PNG processor preserves transparency, bounds dimensions and rejects disgui
   const output = await prepareSponsorPng(original.toString('base64'));
   assert.equal(output.width, 2400); assert.equal(output.height, 240);
   assert.equal((await sharp(output.data).metadata()).hasAlpha, true);
-  const jpeg = await sharp(original).jpeg().toBuffer();
-  for (const value of ['', 'not base64', jpeg.toString('base64'), Buffer.from('89504e470d0a1a0a00','hex').toString('base64'), 'a'.repeat(2_796_208)]) {
+  for (const value of ['', 'not base64', Buffer.from('ffd8ff00','hex').toString('base64'), Buffer.from('89504e470d0a1a0a00','hex').toString('base64'), 'a'.repeat(Math.ceil(SPONSOR_BANNER_MAX_BYTES / 3) * 4 + 4)]) {
     await assert.rejects(prepareSponsorPng(value), { code: 'invalid-argument' });
   }
 });
 
 
-test('authorized uploads store a validated immutable PNG and reuse the same object for identical artwork', async () => {
+test('authorized JPEG uploads store a validated immutable PNG and reuse the same object for identical artwork', async () => {
   docs.set('boards/board', { owner_user_id: 'owner' });
   const objects = new Map();
   mock.method(storage, 'bucket', () => ({ name: 'fixture-bucket', file: path => ({
@@ -94,12 +94,56 @@ test('authorized uploads store a validated immutable PNG and reuse the same obje
     save: async (data, options) => { if (objects.has(path)) throw Object.assign(new Error('exists'), { code: 412 }); objects.set(path, { data, options }); },
     getMetadata: async () => [{ metadata: objects.get(path).options.metadata.metadata }],
   }) }));
-  const png = await sharp({ create: { width: 120, height: 30, channels: 4, background: '#ff000080' } }).png().toBuffer();
-  const request = { auth: { uid: 'owner' }, data: { boardId: 'board', base64: png.toString('base64') } };
+  const jpeg = await sharp({ create: { width: 120, height: 30, channels: 3, background: '#ff0000' } }).jpeg().toBuffer();
+  const request = { auth: { uid: 'owner' }, data: { boardId: 'board', base64: jpeg.toString('base64') } };
   const first = await uploadSponsorBanner.run(request), second = await uploadSponsorBanner.run(request);
   assert.deepEqual(first, second); assert.equal(objects.size, 1);
   assert.match(first.storagePath, /^sponsor-banners\/board\/[a-f0-9]{64}\.png$/);
   assert.equal(first.width, 120); assert.equal(first.height, 30);
   assert.ok(first.imageUrl.includes('token='));
   assert.equal(objects.get(first.storagePath).options.preconditionOpts.ifGenerationMatch, 0);
+});
+
+
+test('JPEG banners are decoded, oriented from EXIF and normalized to email-safe PNG', async () => {
+  const jpeg = await sharp({ create: { width: 120, height: 40, channels: 3, background: '#336633' } })
+    .withMetadata({ orientation: 6 }).jpeg().toBuffer();
+  const output = await prepareSponsorPng(jpeg.toString('base64'));
+  assert.equal(output.width, 40); assert.equal(output.height, 120);
+  const metadata = await sharp(output.data).metadata();
+  assert.equal(metadata.format, 'png');
+  assert.equal(metadata.orientation, undefined, 'orientation is applied to pixels and removed from metadata');
+});
+
+test('shared file validation accepts common image types and extensions with a 10 MB limit', () => {
+  const types = [['logo.png','image/png'],['logo.jpg','image/jpeg'],['logo.jpeg','image/jpeg'],['logo.JPEG',''],['logo.webp','image/webp'],['logo.gif','image/gif'],['logo.svg','image/svg+xml'],['logo.avif','image/avif'],['logo.bmp','image/bmp'],['logo.tif','image/tiff'],['logo.tiff',''],['photo.heic','image/heic'],['photo.HEIF','application/octet-stream'],['icon.ico','image/x-icon'],['logo.jfif','']];
+  for (const [name,type] of types) assert.equal(sponsorBannerFileError({name,type,size:3*1024*1024}), null, name);
+  for (const file of [{name:'doc.pdf',type:'application/pdf',size:1024},{name:'logo.png',type:'image/png',size:0},{name:'photo.jpg',type:'image/jpeg',size:SPONSOR_BANNER_MAX_BYTES+1},{name:'unknown',type:'',size:1024}]) {
+    assert.match(sponsorBannerFileError(file), /common image format.*10 MB/);
+  }
+});
+
+test('WebP, GIF, SVG, AVIF and TIFF are decoded into bounded PNG artwork', async () => {
+  for (const format of ['webp','gif','avif','tiff']) {
+    const input = await sharp({create:{width:120,height:30,channels:4,background:'#00663380'}}).toFormat(format).toBuffer();
+    const output = await prepareSponsorPng(input.toString('base64'));
+    assert.equal(output.width,120,format); assert.equal(output.height,30,format);
+    assert.equal((await sharp(output.data).metadata()).format,'png',format);
+  }
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="30"><rect width="120" height="30" fill="green"/></svg>');
+  const output = await prepareSponsorPng(svg.toString('base64'));
+  assert.equal(output.width,120); assert.equal(output.height,30);
+  assert.equal((await sharp(output.data).metadata()).format,'png');
+});
+
+test('animated GIF and WebP banners use only the first frame', async () => {
+  const pixels=Buffer.from([255,0,0,255,0,255,0,255]);
+  for (const format of ['gif','webp']) {
+    const animation = await sharp(pixels,{raw:{width:1,height:2,channels:4,pageHeight:1}}).toFormat(format,{loop:0,delay:[100,100],lossless:true}).toBuffer();
+    assert.equal((await sharp(animation).metadata()).pages,2,format);
+    const output = await prepareSponsorPng(animation.toString('base64'));
+    assert.equal(output.width,1); assert.equal(output.height,1,format);
+    const pixel=await sharp(output.data).ensureAlpha().raw().toBuffer();
+    assert.ok(pixel[0]>200 && pixel[1]<30,format+' keeps the red first frame');
+  }
 });

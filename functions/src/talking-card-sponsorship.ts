@@ -5,6 +5,16 @@ export type SponsorBannerAsset = { imageUrl: string; storagePath: string; width:
 export type SponsorBanner = SponsorBannerAsset & { url: string };
 export type Sponsorship = { name: string; message: string; banner?: SponsorBanner };
 export type SponsorshipChoice = { mode: 'inherit' | 'off' } | ({ mode: 'custom' } & Sponsorship);
+export const SPONSOR_BANNER_MAX_BYTES = 10 * 1024 * 1024;
+export const SPONSOR_BANNER_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/avif,image/bmp,image/tiff,image/heic,image/heif,image/x-icon,image/vnd.microsoft.icon,.png,.apng,.jpg,.jpeg,.jpe,.jfif,.webp,.gif,.svg,.avif,.bmp,.tif,.tiff,.heic,.heif,.ico';
+/** Some browsers omit or generalize image MIME types; the decoder verifies the actual bytes. */
+export function sponsorBannerFileError(file: { name: string; type: string; size: number }): string | null {
+  const type = file.type.toLowerCase();
+  const supported = /^image\/(png|apng|jpeg|jpg|pjpeg|webp|gif|svg\+xml|avif|bmp|x-bmp|x-ms-bmp|tiff|x-tiff|heic(?:-sequence)?|heif(?:-sequence)?|x-icon|vnd\.microsoft\.icon)$/.test(type)
+    || ((!type || type === 'application/octet-stream') && /\.(png|apng|jpe?g|jpe|jfif|webp|gif|svg|avif|bmp|tiff?|hei[cf]|ico)$/i.test(file.name));
+  return supported && file.size > 0 && file.size <= SPONSOR_BANNER_MAX_BYTES
+    ? null : 'Choose a common image format up to 10 MB (JPG, PNG, WebP, GIF, SVG, AVIF, BMP, TIFF, HEIC/HEIF, or ICO).';
+}
 export function sponsorHttpsUrl(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const url = qrLinkDestination(value.trim());
