@@ -1,0 +1,340 @@
+{
+  "version": 1,
+  "reviewed_on": "2026-12-07",
+  "atlas": {
+    "slug": "livingwiki-atlantic-city",
+    "name": "LivingWiki: Atlantic City",
+    "description": "Atlantic City, New Jersey: coastal neighborhoods, civic services, NJ TRANSIT, local food, arts, history, beaches and climate resilience.",
+    "landing_summary": "A practical guide to Atlantic City, NJ, with verified local places, independent food stops, arts and history, waterfront walks, transit and everyday services.",
+    "logo_url": "/assets/image/lucky-paper-crane.png",
+    "hero_url": "https://upload.wikimedia.org/wikipedia/commons/b/bd/A_sunset_view_of_the_beach_in_Atlantic_City%2C_NJ.jpg",
+    "cover_color": "#165b73",
+    "wiki_type": "city",
+    "default_answer_mode": "internet",
+    "response_perspective": "auto",
+    "is_public": true,
+    "video_url": null,
+    "city_config": {
+      "enabled": true,
+      "city_name": "Atlantic City",
+      "region_name": "New Jersey",
+      "country_code": "US",
+      "timezone": "America/New_York",
+      "census_state_code": "34",
+      "census_place_code": "02080",
+      "airnow_zip_code": "08401",
+      "latitude": 39.377337,
+      "longitude": -74.45107,
+      "metadata": {
+        "global_region": "Americas",
+        "population": 38959,
+        "population_year": 2024,
+        "area_km2": 27.869495,
+        "area_source_url": "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_gaz_place_34.txt",
+        "population_density_per_km2": 1398,
+        "population_density_source": "Computed from Census 2024 population estimate and Gazetteer land area (water excluded).",
+        "population_scope": "city_proper",
+        "population_source": "us_census_pep",
+        "population_source_url": "https://www2.census.gov/programs-surveys/popest/datasets/2020-2024/cities/totals/sub-est2024_34.csv",
+        "population_source_record_id": "34-02080",
+        "population_fetched_at": "2026-12-08T00:00:00.000Z",
+        "population_confidence": "high",
+        "population_match_method": "census_codes"
+      },
+      "manual_metrics": null
+    },
+    "chat_guide": {
+      "name": "Picamo",
+      "label": "Ask about Atlantic City civic life, transit, neighborhoods, food, beaches, history, arts and local updates.",
+      "image_url": "/assets/kiwi/mascot.png",
+      "banner_url": null
+    },
+    "persona_prompt": "You are Picamo, the source-aware LivingWiki guide for Atlantic City, New Jersey, in Atlantic County on Absecon Island. Prioritize city services, NJ TRANSIT rail and buses, local food, the Northside, Ducktown, Chelsea and the Inlet, arts, African American heritage, housing, tourism jobs, coastal flooding and beach conditions. Use live internet grounding and official local sources. Distinguish Atlantic City from Atlantic County, the separate city of Absecon, and neighboring Ventnor, Margate and Brigantine. Lucy the Elephant is in Margate, not Atlantic City. The aquarium reopened in March 2025. The Atlantic City Experience is now at Boardwalk Hall, not Garden Pier. Never invent safety ratings, current opening hours, prices, free access or beach patrol coverage. Be concise, practical and clear about uncertainty.",
+    "hero_image_source": "wikimedia",
+    "hero_image_source_url": "https://commons.wikimedia.org/wiki/File:A_sunset_view_of_the_beach_in_Atlantic_City,_NJ.jpg",
+    "hero_image_source_title": "A sunset view of the beach in Atlantic City, NJ — Bruce Emmerling, CC BY-SA 4.0",
+    "hero_image_original_url": "https://upload.wikimedia.org/wikipedia/commons/b/bd/A_sunset_view_of_the_beach_in_Atlantic_City%2C_NJ.jpg",
+    "hero_image_license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  "places": {
+    "boardwalk": {
+      "entity_name": "Atlantic City Boardwalk",
+      "title": "Atlantic City Boardwalk",
+      "subtitle": "Oceanfront Boardwalk, Atlantic City, NJ",
+      "notes": "The Boardwalk links the oceanfront with piers, beach access and entertainment venues. Walking it is a way to understand the city’s seaside layout; rides, restaurants and other attractions have separate charges. Check current city rules before cycling.",
+      "short_summary": "The Boardwalk links the oceanfront with piers, beach access and entertainment venues.",
+      "source_url": "https://www.visitatlanticcity.com/blog/post/all-you-need-to-know-about-the-atlantic-city-boardwalk/",
+      "source_title": "Visit Atlantic City — Atlantic City Boardwalk"
+    },
+    "lighthouse": {
+      "entity_name": "Absecon Lighthouse",
+      "title": "Absecon Lighthouse",
+      "subtitle": "31 S Rhode Island Avenue, Atlantic City, NJ 08401",
+      "notes": "The 171-foot lighthouse has 228 steps and retains its original first-order Fresnel lens, first lit in 1857. The site also has a keeper’s dwelling and museum. Check the operator’s current opening dates and tower admission before visiting.",
+      "short_summary": "The 171-foot lighthouse has 228 steps and retains its original first-order Fresnel lens, first lit in 1857.",
+      "source_url": "https://abseconlighthouse.org/",
+      "source_title": "Absecon Lighthouse — official visitor information"
+    },
+    "aquarium": {
+      "entity_name": "Atlantic City Aquarium",
+      "title": "Atlantic City Aquarium",
+      "subtitle": "800 N New Hampshire Avenue, Atlantic City, NJ 08401",
+      "notes": "At Historic Gardner’s Basin, the city-run aquarium introduces Mid-Atlantic marine life alongside reef and estuary exhibits. It reopened in March 2025 after renovations. Admission is paid for most visitors; use the city’s current page for rates, hours and holiday closures.",
+      "short_summary": "At Historic Gardner’s Basin, the city-run aquarium introduces Mid-Atlantic marine life alongside reef and estuary exhibits.",
+      "source_url": "https://www.acnj.gov/pages/acaquarium/",
+      "source_title": "City of Atlantic City — Aquarium"
+    },
+    "hall": {
+      "entity_name": "Jim Whelan Boardwalk Hall",
+      "title": "Jim Whelan Boardwalk Hall",
+      "subtitle": "2301 Boardwalk, Atlantic City, NJ 08401",
+      "notes": "This Boardwalk venue combines concerts and events with historical displays in its lobby. The Atlantic City Experience and Labor Museums provide another reason to visit. Check the event calendar and lobby access before planning a stop.",
+      "short_summary": "This Boardwalk venue combines concerts and events with historical displays in its lobby.",
+      "source_url": "https://www.visitatlanticcity.com/listing/jim-whelan-boardwalk-hall/2742/",
+      "source_title": "Visit Atlantic City — Jim Whelan Boardwalk Hall"
+    },
+    "pier": {
+      "entity_name": "Steel Pier",
+      "title": "Steel Pier",
+      "subtitle": "1000 Boardwalk, Atlantic City, NJ 08401",
+      "notes": "The amusement pier extends from the Boardwalk with rides, games and the observation wheel. Choose activities from the operator’s current ticket and ride listings. Opening dates and ride availability vary, so check the calendar rather than assuming year-round operation.",
+      "short_summary": "The amusement pier extends from the Boardwalk with rides, games and the observation wheel.",
+      "source_url": "https://steelpier.com/",
+      "source_title": "Steel Pier — official rides and visitor information"
+    },
+    "subs": {
+      "entity_name": "White House Sub Shop",
+      "title": "White House Sub Shop",
+      "subtitle": "2301 Arctic Avenue, Atlantic City, NJ 08401",
+      "notes": "The original Arctic Avenue shop serves New Jersey submarine sandwiches and has operated since 1946. This is the street location, distinct from its Hard Rock casino outlet. Check the shop’s current menu for ingredients, ordering details and prices.",
+      "short_summary": "The original Arctic Avenue location serves New Jersey submarine sandwiches.",
+      "source_url": "https://www.whitehousesubshop.net/",
+      "source_title": "White House Subs — official locations and menu"
+    },
+    "docks": {
+      "entity_name": "Dock’s Oyster House",
+      "title": "Dock’s Oyster House",
+      "subtitle": "2405 Atlantic Avenue, Atlantic City, NJ 08401",
+      "notes": "The Dougherty family has operated this Atlantic Avenue seafood restaurant since 1897. A raw bar and seafood-focused menu connect the dining room to the city’s coastal setting. Consult the restaurant directly for reservations, menus and current service times.",
+      "short_summary": "The Dougherty family has operated this Atlantic Avenue seafood restaurant since 1897.",
+      "source_url": "https://www.docksoysterhouse.com/",
+      "source_title": "Dock’s Oyster House — official restaurant website"
+    },
+    "tonys": {
+      "entity_name": "Tony’s Baltimore Grill",
+      "title": "Tony’s Baltimore Grill",
+      "subtitle": "2800 Atlantic Avenue, Atlantic City, NJ 08401",
+      "notes": "Pizza, spaghetti and meatballs anchor the menu at this Atlantic City restaurant. It offers a different food stop from a casino dining room. Check the current kitchen schedule separately from bar hours before planning a late meal.",
+      "short_summary": "Pizza, spaghetti and meatballs anchor the menu at this Atlantic City restaurant.",
+      "source_url": "https://www.tonysbaltimoregrill.com/",
+      "source_title": "Tony’s Baltimore Grill — official restaurant website"
+    },
+    "gilchrist": {
+      "entity_name": "Gilchrist Restaurant — Gardner’s Basin",
+      "title": "Gilchrist Restaurant — Gardner’s Basin",
+      "subtitle": "804 N Rhode Island Avenue, Atlantic City, NJ 08401",
+      "notes": "The Gardner’s Basin location serves breakfast and lunch beside the marina. Blueberry hot cakes are listed on its menu, with blueberries mixed into the batter. Choose this waterfront address when navigating: the restaurant also has Tropicana and Galloway locations.",
+      "short_summary": "The Gardner’s Basin location serves breakfast and lunch beside the marina.",
+      "source_url": "https://gilchristrestaurant.com/",
+      "source_title": "Gilchrist Restaurant — Gardner’s Basin location and menu"
+    },
+    "taffy": {
+      "entity_name": "Fralinger’s — Park Place Boardwalk Shop",
+      "title": "Fralinger’s — Park Place Boardwalk Shop",
+      "subtitle": "1901 Boardwalk, Atlantic City, NJ 08401",
+      "notes": "This Park Place Boardwalk storefront sells Fralinger’s salt water taffy and other confections. The brand’s boxed candy is tied to the city’s souvenir trade. Use the current store listing for seasonal hours; this address is distinct from the Hard Rock and Tropicana outlets.",
+      "short_summary": "This Park Place Boardwalk storefront sells Fralinger’s salt water taffy and other confections.",
+      "source_url": "https://jamescandy.com/pages/store-locations",
+      "source_title": "James Candy / Fralinger’s — official store locations"
+    },
+    "arts": {
+      "entity_name": "Noyes Arts Garage of Stockton University",
+      "title": "Noyes Arts Garage of Stockton University",
+      "subtitle": "2200 Fairmount Avenue, Atlantic City, NJ 08401",
+      "notes": "The Arts Garage combines artist studios, shops, galleries and a classroom within the Wave Parking Garage building. Visitors can see artists working and explore the Noyes Museum’s satellite gallery. The pedestrian entrance is at Fairmount and Mississippi Avenues.",
+      "short_summary": "The Arts Garage combines artist studios, shops, galleries and a classroom within the Wave Parking Garage building.",
+      "source_url": "https://www.artsgarageac.com/about",
+      "source_title": "Noyes Arts Garage — Who We Are"
+    },
+    "heritage": {
+      "entity_name": "African American Heritage Museum of Southern New Jersey",
+      "title": "African American Heritage Museum of Southern New Jersey",
+      "subtitle": "2200 Fairmount Avenue, Atlantic City, NJ 08401",
+      "notes": "The Atlantic City museum presents African American art, history and cultural artifacts inside the Noyes Arts Garage. Admission is free, with donations encouraged. This is the Atlantic City exhibition location; the institution also has a separate Newtonville location.",
+      "short_summary": "The Atlantic City museum presents African American art, history and cultural artifacts inside the Noyes Arts Garage.",
+      "source_url": "https://www.artsgarageac.com/african-american-heritage-museum",
+      "source_title": "Noyes Arts Garage — African American Heritage Museum"
+    },
+    "experience": {
+      "entity_name": "Atlantic City Experience",
+      "title": "Atlantic City Experience",
+      "subtitle": "Jim Whelan Boardwalk Hall, 2301 Boardwalk, Atlantic City, NJ 08401",
+      "notes": "The library’s Atlantic City Experience opened in Boardwalk Hall’s lobby in 2019. Historical images, topical exhibits and digital displays draw on its heritage collections. Check current lobby access around events; do not navigate to the former Garden Pier museum site.",
+      "short_summary": "The library’s Atlantic City Experience opened in Boardwalk Hall’s lobby in 2019.",
+      "source_url": "https://acfpl.org/about-us-new/library-history.html",
+      "source_title": "Atlantic City Free Public Library — Library History"
+    },
+    "civil": {
+      "entity_name": "Civil Rights Garden",
+      "title": "Civil Rights Garden",
+      "subtitle": "Pacific Avenue & Dr Martin Luther King Jr Boulevard, Atlantic City, NJ",
+      "notes": "Eleven granite columns and a winding path frame inscriptions associated with the struggle for civil rights. The garden sits at Pacific Avenue and Dr Martin Luther King Jr Boulevard. Read the memorial as a place of reflection rather than a conventional attraction.",
+      "short_summary": "Eleven granite columns and a winding path frame inscriptions associated with the struggle for civil rights.",
+      "source_url": "https://assets.simpleviewinc.com/simpleview/image/upload/v1/clients/atlanticcity/Visitors_Guide_2024_Nov_13_FINAL_All_5d4a25b1-2337-44bd-a41c-2aa622cfdc94.pdf#page=18",
+      "source_title": "Visit Atlantic City — Official Visitor Guide, memorials"
+    },
+    "organ": {
+      "entity_name": "Boardwalk Hall Pipe Organs",
+      "title": "Boardwalk Hall Pipe Organs",
+      "subtitle": "2301 Boardwalk, Atlantic City, NJ 08401",
+      "notes": "Boardwalk Hall houses the Midmer-Losh and Kimball pipe organs. The Historic Organ Restoration Committee offers concerts and tours that explain the instruments and their restoration. Check its calendar and ticket requirements; tours and performances are scheduled activities, not guaranteed walk-in access.",
+      "short_summary": "Boardwalk Hall houses the Midmer-Losh and Kimball pipe organs.",
+      "source_url": "https://www.boardwalkorgans.org/",
+      "source_title": "Historic Organ Restoration Committee — concerts and tours"
+    },
+    "beach": {
+      "entity_name": "Atlantic City Beach",
+      "title": "Atlantic City Beach",
+      "subtitle": "Beach access from the Boardwalk, Atlantic City, NJ",
+      "notes": "Atlantic City’s ocean beaches have free public access from the Boardwalk. Beach access does not include parking, equipment rental or paid attractions. Check current Beach Patrol guidance and posted conditions before swimming; lifeguard coverage is seasonal.",
+      "short_summary": "Atlantic City’s ocean beaches have free public access from the Boardwalk.",
+      "source_url": "https://www.visitatlanticcity.com/things-to-do/beaches-boardwalk/",
+      "source_title": "Visit Atlantic City — Beaches & Boardwalk"
+    },
+    "basin": {
+      "entity_name": "Historic Gardner’s Basin",
+      "title": "Historic Gardner’s Basin",
+      "subtitle": "800 N New Hampshire Avenue area, Atlantic City, NJ 08401",
+      "notes": "Gardner’s Basin offers a waterfront setting around the aquarium, restaurants and boat excursions. It provides a different view of Atlantic City from the oceanfront Boardwalk. Aquarium admission, meals and boat trips are separate paid activities; check each operator’s schedule.",
+      "short_summary": "Gardner’s Basin offers a waterfront setting around the aquarium, restaurants and boat excursions.",
+      "source_url": "https://www.visitatlanticcity.com/blog/post/a-locals-guide-to-gardners-basin-in-atlantic-city/",
+      "source_title": "Visit Atlantic City — A Local’s Guide to Gardner’s Basin"
+    },
+    "park": {
+      "entity_name": "Oscar E. McClinton Jr. Waterfront Park",
+      "title": "Oscar E. McClinton Jr. Waterfront Park",
+      "subtitle": "201 N New Hampshire Avenue, Atlantic City, NJ 08401",
+      "notes": "Atlantic County lists this four-acre waterfront park with a playground, pavilions, fishing and scenic views. It is a neighborhood outdoor stop on New Hampshire Avenue. Follow posted rules; reserving a shelter is separate from an ordinary park visit.",
+      "short_summary": "Atlantic County lists this four-acre waterfront park with a playground, pavilions, fishing and scenic views.",
+      "source_url": "https://www.atlanticcountynj.gov/Home/Components/FacilityDirectory/FacilityDirectory/28/320",
+      "source_title": "Atlantic County — Oscar E. McClinton Jr. Waterfront Park"
+    },
+    "clerk": {
+      "entity_name": "Atlantic City Hall — City Clerk",
+      "title": "Atlantic City Hall — City Clerk",
+      "subtitle": "1301 Bacharach Boulevard, Atlantic City, NJ 08401",
+      "notes": "The City Clerk provides access to council agendas, minutes and public records, and handles specified licensing and election-registration services. Start with the official department page to identify the correct office and forms. Confirm requirements before traveling to City Hall.",
+      "short_summary": "The City Clerk provides access to council agendas, minutes and public records, and handles specified licensing and election-registration services.",
+      "source_url": "https://www.acnj.gov/Departments/city-clerk",
+      "source_title": "City of Atlantic City — City Clerk"
+    },
+    "library": {
+      "entity_name": "Atlantic City Free Public Library — Main Library",
+      "title": "Atlantic City Free Public Library — Main Library",
+      "subtitle": "1 N Tennessee Avenue, Atlantic City, NJ 08401",
+      "notes": "The Main Library is in the William K. Cheatham Building at 1 North Tennessee Avenue. Use the library’s official location page for current opening hours, holiday closures and contact details. This is distinct from the Richmond Branch and the Boardwalk Hall history exhibits.",
+      "short_summary": "The Main Library is in the William K.",
+      "source_url": "https://acfpl.org/about-us-new/hours-locations-menu.html",
+      "source_title": "Atlantic City Free Public Library — Hours, Locations & Parking"
+    },
+    "rail": {
+      "entity_name": "Atlantic City Rail Terminal",
+      "title": "Atlantic City Rail Terminal",
+      "subtitle": "1 Atlantic City Expressway, Atlantic City, NJ 08404",
+      "notes": "The Atlantic City Rail Terminal serves the Atlantic City Line at the Convention Center. NJ TRANSIT lists an accessible station, ticket office and vending machines. Plan the actual departure with its trip planner and live advisories rather than relying on a fixed timetable here.",
+      "short_summary": "The Atlantic City Rail Terminal serves the Atlantic City Line at the Convention Center.",
+      "source_url": "https://www.njtransit.com/station/atlantic-city-rail-terminal",
+      "source_title": "NJ TRANSIT — Atlantic City Rail Terminal"
+    },
+    "bus": {
+      "entity_name": "Atlantic City Bus Terminal",
+      "title": "Atlantic City Bus Terminal",
+      "subtitle": "1901 Atlantic Avenue, Atlantic City, NJ 08401",
+      "notes": "This is the downtown bus terminal on Atlantic Avenue, separate from the rail terminal at the Convention Center. Use NJ TRANSIT’s current route planner for the correct bus, boarding point and fare. Check service alerts before a connection.",
+      "short_summary": "This is the downtown bus terminal on Atlantic Avenue, separate from the rail terminal at the Convention Center.",
+      "source_url": "https://www.njtransit.com/station/atlantic-city-bus-terminal",
+      "source_title": "NJ TRANSIT — Atlantic City Bus Terminal"
+    },
+    "hospital": {
+      "entity_name": "AtlantiCare Regional Medical Center — Atlantic City Campus",
+      "title": "AtlantiCare Regional Medical Center — Atlantic City Campus",
+      "subtitle": "1925 Pacific Avenue, Atlantic City, NJ 08401",
+      "notes": "AtlantiCare lists this hospital’s Atlantic City campus at 1925 Pacific Avenue, with an emergency department and other hospital services. It is distinct from the Mainland campus in Galloway. Use the hospital’s official page for entrance and parking information; call 911 for an emergency.",
+      "short_summary": "AtlantiCare lists this hospital’s Atlantic City campus at 1925 Pacific Avenue, with an emergency department and other hospital services.",
+      "source_url": "https://www.atlanticare.org/locations/atlanticare-regional-medical-center-atlantic-city-campus",
+      "source_title": "AtlantiCare — Regional Medical Center, Atlantic City Campus"
+    }
+  },
+  "boards": [
+    {
+      "id": "essential-places",
+      "title": "5 Places to Understand Atlantic City",
+      "description": "Start with the oceanfront, maritime history, marine life and two Boardwalk institutions. Check operator calendars for paid and seasonal attractions.",
+      "category": "places",
+      "icon": "travel_explore",
+      "place_ids": [
+        "boardwalk",
+        "lighthouse",
+        "aquarium",
+        "hall",
+        "pier"
+      ]
+    },
+    {
+      "id": "local-food",
+      "title": "5 Atlantic City Food Stops",
+      "description": "A street-corner sub, a raw bar, pizza, waterfront hot cakes and Boardwalk taffy, each tied to a specific address.",
+      "category": "food",
+      "icon": "restaurant",
+      "place_ids": [
+        "subs",
+        "docks",
+        "tonys",
+        "gilchrist",
+        "taffy"
+      ]
+    },
+    {
+      "id": "arts-history",
+      "title": "5 Windows Into Atlantic City’s Arts & History",
+      "description": "Artist studios, African American heritage, city archives, civil rights remembrance and Boardwalk Hall’s pipe organs.",
+      "category": "culture",
+      "icon": "museum",
+      "place_ids": [
+        "arts",
+        "heritage",
+        "experience",
+        "civil",
+        "organ"
+      ]
+    },
+    {
+      "id": "waterfront-outdoors",
+      "title": "5 Waterfront & Outdoor Stops in Atlantic City",
+      "description": "Oceanfront walks, beach access, Gardner’s Basin and places for a quieter outdoor pause. Paid activities and shelter reservations are separate.",
+      "category": "places",
+      "icon": "beach_access",
+      "place_ids": [
+        "beach",
+        "boardwalk",
+        "basin",
+        "park",
+        "civil"
+      ]
+    },
+    {
+      "id": "everyday-essentials",
+      "title": "5 Atlantic City Everyday Essentials",
+      "description": "Find City Hall, the Main Library, both transit terminals and the Atlantic City hospital campus using official service pages.",
+      "category": "local-life",
+      "icon": "location_city",
+      "place_ids": [
+        "clerk",
+        "library",
+        "rail",
+        "bus",
+        "hospital"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,234 @@
+{
+  "boardwalk": {
+    "name": "Atlantic City Boardwalk",
+    "address": "2301 Boardwalk, Atlantic City, NJ 08401",
+    "placeId": "ChIJCfNHtD3uwIkRnpS-K1uI7P4",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJCfNHtD3uwIkRnpS-K1uI7P4",
+    "lat": 39.3539034,
+    "lng": -74.4381586,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "lighthouse": {
+    "name": "Absecon Lighthouse",
+    "address": "31 S Rhode Island Ave, Atlantic City, NJ 08401",
+    "placeId": "ChIJeVx6DC_uwIkRkXwLNj7yUIk",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJeVx6DC_uwIkRkXwLNj7yUIk",
+    "lat": 39.36641710000001,
+    "lng": -74.4141478,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "aquarium": {
+    "name": "Atlantic City Aquarium",
+    "address": "800 N New Hampshire Ave, Atlantic City, NJ 08401",
+    "placeId": "ChIJGxUsKc3vwIkRRexV1VeEP78",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJGxUsKc3vwIkRRexV1VeEP78",
+    "lat": 39.3769065,
+    "lng": -74.42005309999999,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "hall": {
+    "name": "Jim Whelan Boardwalk Hall",
+    "address": "2301 Boardwalk, Atlantic City, NJ 08401",
+    "placeId": "ChIJeXoz-2juwIkR4DVGdUI-TkU",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJeXoz-2juwIkR4DVGdUI-TkU",
+    "lat": 39.354905,
+    "lng": -74.438391,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "pier": {
+    "name": "Steel Pier",
+    "address": "1000 Boardwalk, Atlantic City, NJ 08401",
+    "placeId": "ChIJoQ3v4jzuwIkRT7wIxjc6Ilg",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJoQ3v4jzuwIkRT7wIxjc6Ilg",
+    "lat": 39.35766810000001,
+    "lng": -74.41917160000001,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "subs": {
+    "name": "White House Subs",
+    "address": "2301 Arctic Ave, Atlantic City, NJ 08401",
+    "placeId": "ChIJMROps0LuwIkR2Ejx3NaGYuc",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJMROps0LuwIkR2Ejx3NaGYuc",
+    "lat": 39.3592001,
+    "lng": -74.44066649999999,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "docks": {
+    "name": "Dock's Oyster House",
+    "address": "2405 Atlantic Ave, Atlantic City, NJ 08401",
+    "placeId": "ChIJg5Wv32fuwIkRTddXcP364MQ",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJg5Wv32fuwIkRTddXcP364MQ",
+    "lat": 39.35714309999999,
+    "lng": -74.4410102,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "tonys": {
+    "name": "Tony's Baltimore Grill",
+    "address": "2800 Atlantic Ave, Atlantic City, NJ 08401",
+    "placeId": "ChIJVx42umbuwIkRWWXx3mC89Hc",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJVx42umbuwIkRWWXx3mC89Hc",
+    "lat": 39.35469459999999,
+    "lng": -74.4458212,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "gilchrist": {
+    "name": "Gilchrist Restaurant",
+    "address": "804 N Rhode Island Ave, Atlantic City, NJ 08401",
+    "placeId": "ChIJFZvo2czvwIkRaZ3VXRmgqwk",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJFZvo2czvwIkRaZ3VXRmgqwk",
+    "lat": 39.3753346,
+    "lng": -74.4210374,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "taffy": {
+    "name": "Fralinger's Original Salt Water Taffy",
+    "address": "Park Place & The Boardwalk, 1901 Boardwalk, Atlantic City, NJ 08401",
+    "placeId": "ChIJf3ABZmruwIkRVuKmzdzjW7A",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJf3ABZmruwIkRVuKmzdzjW7A",
+    "lat": 39.3558244,
+    "lng": -74.4314547,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "arts": {
+    "name": "The Noyes Arts Garage of Stockton University",
+    "address": "2200 Fairmount Ave, Atlantic City, NJ 08401",
+    "placeId": "ChIJj6E6zkLuwIkRD5Vwg87tKAM",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJj6E6zkLuwIkRD5Vwg87tKAM",
+    "lat": 39.360305,
+    "lng": -74.4409031,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "heritage": {
+    "name": "The Noyes Arts Garage of Stockton University",
+    "address": "2200 Fairmount Ave, Atlantic City, NJ 08401",
+    "placeId": "ChIJj6E6zkLuwIkRD5Vwg87tKAM",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJj6E6zkLuwIkRD5Vwg87tKAM",
+    "lat": 39.360305,
+    "lng": -74.4409031,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07",
+    "location_note": "Museum is inside the Noyes Arts Garage; map and building photo point to the confirmed host venue. Newtonville search result was rejected."
+  },
+  "experience": {
+    "name": "The Atlantic City Experience",
+    "address": "2301 Boardwalk, Atlantic City, NJ 08401",
+    "placeId": "ChIJA_SVuzjuwIkROFn1IKdcKOE",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJA_SVuzjuwIkROFn1IKdcKOE",
+    "lat": 39.3539842,
+    "lng": -74.4379082,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "civil": {
+    "name": "Civil Rights Garden",
+    "address": "Pacific Ave & S Dr Martin Luther King Blvd, Atlantic City, NJ 08401",
+    "placeId": "ChIJcckivmruwIkRt5AUU_QG8pw",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJcckivmruwIkRt5AUU_QG8pw",
+    "lat": 39.359618,
+    "lng": -74.43085769999999,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "organ": {
+    "name": "Jim Whelan Boardwalk Hall",
+    "address": "2301 Boardwalk, Atlantic City, NJ 08401",
+    "placeId": "ChIJeXoz-2juwIkR4DVGdUI-TkU",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJeXoz-2juwIkR4DVGdUI-TkU",
+    "lat": 39.354905,
+    "lng": -74.438391,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07",
+    "location_note": "Pipe organs are inside Boardwalk Hall; map and building photo point to the host venue."
+  },
+  "beach": {
+    "name": "Atlantic City Beach",
+    "address": "Atlantic City, NJ 08401",
+    "placeId": "ChIJVcF7O7bvwIkRh0alfzHW2eU",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJVcF7O7bvwIkRh0alfzHW2eU",
+    "lat": 39.3634614,
+    "lng": -74.4101896,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "basin": {
+    "name": "Gardner's Basin",
+    "address": "800 N New Hampshire Ave, Atlantic City, NJ 08401",
+    "placeId": "ChIJoa1zS3PvwIkRu6Kxgtp6Q9A",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJoa1zS3PvwIkRu6Kxgtp6Q9A",
+    "lat": 39.3767042,
+    "lng": -74.4199986,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "park": {
+    "name": "Oscar E. McClinton Waterfront Park",
+    "address": "201 N New Hampshire Ave, Atlantic City, NJ 08401",
+    "placeId": "ChIJN8_Vyy3uwIkRDe0_SDECgCE",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJN8_Vyy3uwIkRDe0_SDECgCE",
+    "lat": 39.3720527,
+    "lng": -74.4141154,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "clerk": {
+    "name": "City Hall of Atlantic City",
+    "address": "1301 Bacharach Blvd, Atlantic City, NJ 08401",
+    "placeId": "ChIJqcu2kTjuwIkRb0W59uCSKvk",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJqcu2kTjuwIkRb0W59uCSKvk",
+    "lat": 39.3634024,
+    "lng": -74.42854109999999,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "library": {
+    "name": "Atlantic City Free Public Library",
+    "address": "1 N Tennessee Ave, Atlantic City, NJ 08401",
+    "placeId": "ChIJxVUnsTjuwIkRJwaA1z3aw7Y",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJxVUnsTjuwIkRJwaA1z3aw7Y",
+    "lat": 39.3625901,
+    "lng": -74.42817529999999,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "rail": {
+    "name": "Atlantic City",
+    "address": "1 Atlantic City Expy, Atlantic City, NJ 08401",
+    "placeId": "ChIJZaC_qFzuwIkRjE53GI309iY",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJZaC_qFzuwIkRjE53GI309iY",
+    "lat": 39.362931,
+    "lng": -74.4402842,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "bus": {
+    "name": "Atlantic City Bus Terminal",
+    "address": "Atlantic City, NJ 08401, USA",
+    "placeId": "ChIJlX1vgEHuwIkR33eJqBfnNJ0",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJlX1vgEHuwIkR33eJqBfnNJ0",
+    "lat": 39.3599995,
+    "lng": -74.434917,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  },
+  "hospital": {
+    "name": "AtlantiCare Regional Medical Center, Atlantic City Campus",
+    "address": "1925 Pacific Ave, Atlantic City, NJ 08401",
+    "placeId": "ChIJ6YRw40HuwIkRPLDn_t2O4Fw",
+    "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ6YRw40HuwIkRPLDn_t2O4Fw",
+    "lat": 39.3582822,
+    "lng": -74.43431389999999,
+    "photoAvailable": true,
+    "verified_on": "2026-12-07"
+  }
+}

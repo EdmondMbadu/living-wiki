@@ -75,6 +75,54 @@ function chatGuide(cityName: string): AtlasChatGuideConfig {
 
 export const CITY_ATLAS_TEMPLATES: CityAtlasTemplate[] = [
   {
+    slug: 'livingwiki-atlantic-city',
+    name: 'LivingWiki: Atlantic City',
+    description: $localize`Atlantic City, New Jersey: coastal neighborhoods, civic services, NJ TRANSIT, local food, arts, history, beaches and climate resilience.`,
+    landingSummary: 'A practical guide to Atlantic City, NJ, with verified local places, independent food stops, arts and history, waterfront walks, transit and everyday services.',
+    sources: 'City of Atlantic City, Atlantic County, NJ TRANSIT, Atlantic City Free Public Library, Stockton University, Visit Atlantic City, Census Bureau',
+    priority: 'med',
+    badges: ['geo', 'evergreen'],
+    coverColor: '#165b73',
+    logoUrl: '/assets/image/lucky-paper-crane.png',
+    heroUrl: 'https://upload.wikimedia.org/wikipedia/commons/b/bd/A_sunset_view_of_the_beach_in_Atlantic_City%2C_NJ.jpg',
+    cityConfig: {
+      enabled: true,
+      city_name: 'Atlantic City',
+      region_name: 'New Jersey',
+      country_code: 'US',
+      timezone: 'America/New_York',
+      census_state_code: '34',
+      census_place_code: '02080',
+      airnow_zip_code: '08401',
+      latitude: 39.377337,
+      longitude: -74.45107,
+      metadata: {
+        global_region: 'Americas',
+        population: 38959,
+        population_year: 2024,
+        area_km2: 27.869495,
+        area_source_url: 'https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_gaz_place_34.txt',
+        population_density_per_km2: 1398,
+        population_density_source: 'Computed from Census 2024 population estimate and Gazetteer land area (water excluded).',
+        population_scope: 'city_proper',
+        population_source: 'us_census_pep',
+        population_source_url: 'https://www2.census.gov/programs-surveys/popest/datasets/2020-2024/cities/totals/sub-est2024_34.csv',
+        population_source_record_id: '34-02080',
+        population_fetched_at: '2026-12-08T00:00:00.000Z',
+        population_confidence: 'high',
+        population_match_method: 'census_codes'
+      },
+      manual_metrics: null
+    },
+    chatGuide: {
+      name: 'Picamo',
+      label: 'Ask about Atlantic City civic life, transit, neighborhoods, food, beaches, history, arts and local updates.',
+      image_url: '/assets/kiwi/mascot.png',
+      banner_url: null
+    },
+    personaPrompt: 'You are Picamo, the source-aware LivingWiki guide for Atlantic City, New Jersey, in Atlantic County on Absecon Island. Prioritize city services, NJ TRANSIT rail and buses, local food, the Northside, Ducktown, Chelsea and the Inlet, arts, African American heritage, housing, tourism jobs, coastal flooding and beach conditions. Use live internet grounding and official local sources. Distinguish Atlantic City from Atlantic County, the separate city of Absecon, and neighboring Ventnor, Margate and Brigantine. Lucy the Elephant is in Margate, not Atlantic City. The aquarium reopened in March 2025. The Atlantic City Experience is now at Boardwalk Hall, not Garden Pier. Never invent safety ratings, current opening hours, prices, free access or beach patrol coverage. Be concise, practical and clear about uncertainty.'
+  },
+  {
     slug: 'philly',
     name: 'LivingWiki: Philly',
     description:
