@@ -1,3 +1,4 @@
+import { ALTER_EGO_DEFAULTS } from '../../../functions/src/alter-ego-model';
 import { BoardMemoryService } from '../board-memory.service';
 import { boardMemoryGreeting } from './board-memory-greeting';
 import { conversationClosingInstruction, isConversationGoodbye } from './conversation-closing';
@@ -126,6 +127,27 @@ describe('TalkingCardConversationComponent', () => {
         { provide: VoiceCreditsService, useValue: voiceCredits },
       ],
     }).compileComponents();
+  });
+
+  it('keeps Alter Ego interviews out of shared memory and ordinary recap emails, including interruptions', async () => {
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', atlas.id);
+    fixture.componentRef.setInput('boardId', 'ego-board');
+    fixture.componentRef.setInput('cardId', 'ego-card');
+    fixture.componentRef.setInput('alterEgoSession', {sessionId:'private-session',key:'a'.repeat(64)});
+    fixture.componentRef.setInput('alterEgoSettings', ALTER_EGO_DEFAULTS);
+    fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
+    expect(memoryService.load).not.toHaveBeenCalled();
+    expect(chatService.createElevenLabsVoiceSession).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('.talking-chat__memory')).toBeNull();
+    const c=fixture.componentInstance;
+    c.recapTranscript.set([{role:'user',text:'I would listen before making a plan.'}]);
+    const completed=jasmine.createSpy('privateCompleted'); c.alterEgoFinished.subscribe(completed);
+    await c.finishConversation('interrupted');
+    expect(completed).toHaveBeenCalledWith({turns:[{role:'user',text:'I would listen before making a plan.'}],interrupted:true,language:'en'});
+    expect(chatService.sendVoiceConversationSummary).not.toHaveBeenCalled();
+    expect(memoryService.finish).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('input[type=email]')).toBeNull();
   });
 
   it('shows one event conversation action with flags and defers the itinerary and email until recap', async () => {

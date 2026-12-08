@@ -155,6 +155,8 @@ export { getTeamInsights, submitTeamContact, manageTeamContacts, getTeamConversa
 import { issueTeamVoiceSession, teamVoiceBinding, teamWorkingBoard } from './team-voice';
 import { loadTalkingCardAtlas } from './talking-card-access';
 import { isEventVoiceCard } from './event-guide-functions';
+import { alterEgoVoiceContext } from './alter-ego-functions';
+export { createAlterEgoSession, askAlterEgo, saveAlterEgoInterview, completeAlterEgoInterview, generateAlterEgoSouvenir, readAlterEgoSession, retryAlterEgoEmail, deleteAlterEgoSession, cleanupAlterEgoSessions } from './alter-ego-functions';
 import { EVENT_VOICE_HISTORY_VERSION } from './event-guide-model';
 export { previewEventGuideImport, loadCesEventGuideDemo, saveEventGuideDataset, readEventGuide, askEventGuide, createEventGuideItinerary, sendEventGuideItinerary, readEventGuideItinerary, updateEventGuideItinerary } from './event-guide-functions';
 import { fulfillVoiceCreditPurchase, refundVoiceCreditPurchase, reserveBoardVoice, voiceCreditsBoardHost, voiceCreditsEnabled } from './voice-credits';
@@ -16469,7 +16471,8 @@ export const createElevenLabsVoiceSession = onCall(
 
     const atlasId = normalizeAtlasId(request.data?.atlasId);
     const anonymousVisitorId = normalizeAnonymousVisitorId(request.data?.anonymousVisitorId);
-    const boardMemoryPromise = tryBoardMemory(request, atlasId || undefined);
+    const alterEgoInstruction = await alterEgoVoiceContext(request.data, request.auth?.uid ?? null);
+    const boardMemoryPromise = alterEgoInstruction ? Promise.resolve(null) : tryBoardMemory(request, atlasId || undefined);
     const uid = request.auth?.uid ?? null;
     if (!uid && !anonymousVisitorId) {
       throw new HttpsError('unauthenticated', 'Authentication or anonymousVisitorId is required.');
@@ -16533,7 +16536,7 @@ export const createElevenLabsVoiceSession = onCall(
     const voiceOverrideEnabled = eventVoice || isTruthyParam(elevenLabsTtsVoiceOverridesEnabled.value());
     const firstMessageOverrideEnabled = eventVoice || isTruthyParam(elevenLabsFirstMessageOverridesEnabled.value());
     const languageOverrideEnabled = eventVoice || isTruthyParam(elevenLabsLanguageOverridesEnabled.value());
-    const nativeLanguage = (eventVoice || request.data?.experience === 'talking-card')
+    const nativeLanguage = (eventVoice || !!alterEgoInstruction || request.data?.experience === 'talking-card')
       && voicePreference.languageCode !== 'en'
       && isBoardTranslationLanguage(voicePreference.languageCode)
       ? voicePreference.languageCode as Exclude<BoardTranslationLanguage, 'en'> : null;
@@ -16652,7 +16655,7 @@ export const createElevenLabsVoiceSession = onCall(
     const boardMemory = await withinMemoryBudget(boardMemoryPromise);
     timings.boardMemoryWaitMs = Date.now() - memoryWaitStarted;
     if (boardMemory) boardMemory.view.instruction = memoryContext(boardMemory, '', request.data.memoryHandoff);
-    if ((!eventVoice || recordEvent) && atlasRecord && atlasId && request.data?.boardId && request.data?.cardId) {
+    if (!alterEgoInstruction && (!eventVoice || recordEvent) && atlasRecord && atlasId && request.data?.boardId && request.data?.cardId) {
       try {
         const analyticsSession = await issueCardVoice(request, { ...atlasRecord, id: atlasId }, agentId, listingVoice ? {sessionId:visitorId,board:listingVoice.board,internal:listingVoice.internal} : undefined, recordEvent, boardMemory?.binding);
         if (analyticsSession) visitorId = analyticsSession;
@@ -16686,8 +16689,8 @@ export const createElevenLabsVoiceSession = onCall(
     });
 
     const runtimeIdentity = atlasRecord ? atlasRuntimeIdentity(atlasRecord) : null;
-    const runtimePersonaInstruction = atlasRecord ? atlasRuntimePersonaInstruction(atlasRecord) : '';
-    const runtimeWikiContextInstruction = runtimeIdentity && atlasName
+    const runtimePersonaInstruction = alterEgoInstruction || (atlasRecord ? atlasRuntimePersonaInstruction(atlasRecord) : '');
+    const runtimeWikiContextInstruction = alterEgoInstruction || (runtimeIdentity && atlasName
       ? [
           `This voice conversation is for the ${runtimeIdentity.wikiType} Wiki about ${atlasName}.`,
           runtimeIdentity.effectivePerspective === 'first_person'
@@ -16699,7 +16702,7 @@ export const createElevenLabsVoiceSession = onCall(
           runtimePersonaInstruction,
           `Invite questions about ${atlasName}, while still answering broader questions when asked.`,
         ].filter(Boolean).join(' ').trim()
-      : '';
+      : '');
 
     let reservation: Awaited<ReturnType<typeof reserveBoardVoice>> = null;
     if (voiceBoardId && voiceCardId && atlasId && (managedBoardVoice || await voiceCreditsEnabled())) {
@@ -16747,7 +16750,9 @@ export const createElevenLabsVoiceSession = onCall(
         atlas_name: atlasName ?? '',
         answer_mode: atlasRecord?.['default_answer_mode'] === 'internet' ? 'internet' : 'wiki',
         visitor_id: visitorId,
-        link_delivery_instruction: eventVoice
+        link_delivery_instruction: alterEgoInstruction
+          ? 'After the approved interview questions, invite the guest to finish. The private delivery form collects their email and sends their fictional character souvenir. Do not request an email address in the conversation.'
+          : eventVoice
           ? 'Use the in-card itinerary preview. Send recap includes any itinerary and an edit link. The visitor enters their email in the form.'
           : 'If the user asks for links, websites, maps, addresses, or asks you to send links, tell them the relevant links will be collected and included in the recap email after they hang up. Do not say you cannot send links directly.',
         preferred_language_code: voicePreference.languageCode ?? '',

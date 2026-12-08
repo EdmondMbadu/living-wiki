@@ -679,7 +679,9 @@ export class ChatService {
     memoryGuestToken?: string;
     memoryHandoff?: unknown;
     analyticsVisitorId?: string;
-    experience?: 'talking-card' | 'event-talking-card';
+    experience?: 'talking-card' | 'event-talking-card' | 'alter-ego';
+    alterEgoSessionId?: string;
+    alterEgoKey?: string;
     eventVoiceHistoryVersion?: number;
     voiceCreditMode?: 'paid';
     boardId?: string | null;
@@ -703,7 +705,9 @@ export class ChatService {
         memoryGuestToken?: string;
         memoryHandoff?: unknown;
         analyticsVisitorId?: string;
-        experience?: 'talking-card' | 'event-talking-card';
+        experience?: 'talking-card' | 'event-talking-card' | 'alter-ego';
+    alterEgoSessionId?: string;
+    alterEgoKey?: string;
         eventVoiceHistoryVersion?: number;
         voiceCreditMode?: 'paid';
         boardId?: string | null;

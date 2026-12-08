@@ -3,7 +3,7 @@
     <header class="talking-editor__header">
       <div>
         <span class="talking-editor__eyebrow">{{ boardTitle() }}</span>
-        <h2 id="talking-editor-title">{{ isEventSetup() ? eventEditorTitle() : isEditing() ? templateText.message1 : isRealEstateSetup() ? templateText.message2 : templateText.message3 }}</h2>
+        <h2 id="talking-editor-title">{{ isAlterEgoSetup() ? (isEditing() ? 'Edit Alter Ego Talking Card' : 'Add Alter Ego Talking Card') : isEventSetup() ? eventEditorTitle() : isEditing() ? templateText.message1 : isRealEstateSetup() ? templateText.message2 : templateText.message3 }}</h2>
         @if (isEventSetup()) {
           <p i18n>Add the schedule and event details, then choose or create the guide.</p>
         } @else {
@@ -93,6 +93,24 @@
     </ng-template>
 
     <div class="talking-editor__body" [hidden]="isEventSetup() && eventStep() !== 'avatar'">
+      @if (isAlterEgoSetup() && (!isEditing() || editorSection() === 'card')) {
+        <section class="talking-editor__alter-ego" aria-labelledby="ego-setup-title">
+          <h3 id="ego-setup-title">Character interview &amp; souvenir</h3>
+          <p>Choose or create the host below. Visitors upload their own photo, answer your approved questions, and receive a private front-and-back character card. Questions stay fixed; AI invents the fictional result.</p>
+          <label>Experience title<input maxlength="120" [ngModel]="alterEgoDraft().title" (ngModelChange)="updateAlterEgo('title',$event)" /></label>
+          <label>World &amp; setting<textarea rows="3" maxlength="1200" [ngModel]="alterEgoDraft().world" (ngModelChange)="updateAlterEgo('world',$event)"></textarea></label>
+          <label>Portrait art direction<textarea rows="3" maxlength="1200" [ngModel]="alterEgoDraft().portraitStyle" (ngModelChange)="updateAlterEgo('portraitStyle',$event)"></textarea></label>
+          <h4>Approved questions (3–8)</h4><p>Ask one at a time, in this order. The host can react and clarify. Traits are playful story stats, not a personality assessment.</p>
+          @for(question of alterEgoDraft().questions; track question.id; let i=$index) {
+            <fieldset><legend>Question {{i+1}}</legend><label>Question<textarea maxlength="400" rows="2" [ngModel]="question.text" (ngModelChange)="updateAlterEgoQuestion(i,'text',$event)"></textarea></label><label>What does it help reveal?<input maxlength="60" [ngModel]="question.trait" (ngModelChange)="updateAlterEgoQuestion(i,'trait',$event)" /></label>
+            <div><button type="button" [disabled]="i===0" (click)="moveAlterEgoQuestion(i,-1)">Move up</button><button type="button" [disabled]="i===alterEgoDraft().questions.length-1" (click)="moveAlterEgoQuestion(i,1)">Move down</button><button type="button" [disabled]="alterEgoDraft().questions.length<=3" (click)="removeAlterEgoQuestion(i)">Remove</button></div></fieldset>
+          }
+          <button type="button" [disabled]="alterEgoDraft().questions.length>=8" (click)="addAlterEgoQuestion()">Add question</button>
+          <p><strong>Souvenir:</strong> a personalized portrait and nickname on the front; six fictional stats and signature moves on the back. The email shows both sides in one image. The private web page supports flipping and downloads.</p>
+          <small>Required photo consent, private storage, deletion, and delivery-only email handling are enforced by LivingWiki. Visitor photos never become the host’s avatar image or shared knowledge.</small>
+        </section>
+      }
+
       @if (isEventSetup()) {
         <h3 id="event-avatar-heading" tabindex="-1" class="talking-editor__event-heading" i18n>Choose or create an avatar</h3>
         @if (!isEditing()) { <p class="talking-editor__event-help" i18n>Select an existing avatar, or create one here with its own instructions.</p> }

@@ -1303,7 +1303,7 @@ function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-export async function generateBoardCardImageAsset(prompt: string): Promise<{
+export async function generateBoardCardImageAsset(prompt: string, reference?: { base64: string; mimeType: string; aspectRatio?: string }): Promise<{
   base64: string;
   mimeType: string;
   model: string;
@@ -1313,11 +1313,11 @@ export async function generateBoardCardImageAsset(prompt: string): Promise<{
     try {
       const response = await generateContentWithRetry({
         model: imageModel,
-        contents: prompt,
+        contents: reference ? [{ role: 'user', parts: [{ text: prompt }, { inlineData: { data: reference.base64, mimeType: reference.mimeType } }] }] : prompt,
         config: {
           responseModalities: ['IMAGE'],
           imageConfig: {
-            aspectRatio: '3:2',
+            aspectRatio: reference?.aspectRatio || '3:2',
             ...(imageModel === 'gemini-3.1-flash-image' ? { imageSize: '1K' } : {}),
           },
         },

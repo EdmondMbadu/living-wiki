@@ -157,7 +157,10 @@ test('a shared board-library voice can be previewed, saved, and used by a Talkin
   } });
   assert.equal(session.voiceId, voice.providerVoiceId);
   assert.equal(session.voiceName, voice.name);
-  assert.equal(provider.mock.callCount(), 2);
+  // Saving verifies the voice, and starting a session deliberately rechecks it fresh.
+  assert.deepEqual(provider.mock.calls.map(c=>new URL(String(c.arguments[0])).pathname), [
+    `/v1/voices/${voice.providerVoiceId}`, `/v1/voices/${voice.providerVoiceId}`, '/v1/convai/conversation/get-signed-url',
+  ]);
 });
 
 test('sponsor speech uses server-approved text and rechecks board/card access before using cached audio', async () => {

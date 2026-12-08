@@ -1,3 +1,4 @@
+import { ALTER_EGO_DEFAULTS, alterEgoSettings, type AlterEgoSettings } from '../../../functions/src/alter-ego-model';
 import { NgTemplateOutlet } from '@angular/common';
 import { normalizeSponsorship, resolveSponsorship, sponsorHttpsUrl, sponsorBannerEmail, sponsorBannerFileError, SPONSOR_BANNER_ACCEPT, type SponsorBanner, type Sponsorship, type SponsorshipChoice } from '../../../functions/src/talking-card-sponsorship';
 import { afterNextRender, Component, computed, effect, ElementRef, HostListener, inject, Injector, input, OnDestroy, OnInit, output, signal, viewChild } from '@angular/core';
@@ -269,6 +270,13 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   readonly publicAtlasesLoaded = signal(false);
   readonly draftReady = signal(false);
   readonly draftStatus = signal<'restored' | 'saved' | null>(null);
+  readonly alterEgoDraft = signal<AlterEgoSettings>(structuredClone(ALTER_EGO_DEFAULTS));
+  readonly isAlterEgoSetup = computed(() => this.prefill()?.experience === 'alter-ego' || !!this.editingCard()?.conversation.alterEgo);
+  updateAlterEgo(field: 'title'|'world'|'portraitStyle', value: string): void { this.alterEgoDraft.update(d => ({...d,[field]:value})); }
+  updateAlterEgoQuestion(index: number, field: 'text'|'trait', value: string): void { this.alterEgoDraft.update(d=>({...d,questions:d.questions.map((q,i)=>i===index?{...q,[field]:value}:q)})); }
+  moveAlterEgoQuestion(index: number, delta: number): void { this.alterEgoDraft.update(d=>{const questions=[...d.questions];const next=index+delta;if(next<0||next>=questions.length)return d;[questions[index],questions[next]]=[questions[next],questions[index]];return {...d,questions};}); }
+  addAlterEgoQuestion(): void { if(this.alterEgoDraft().questions.length<8)this.alterEgoDraft.update(d=>({...d,questions:[...d.questions,{id:crypto.randomUUID(),text:'',trait:''}]})); }
+  removeAlterEgoQuestion(index: number): void { if(this.alterEgoDraft().questions.length>3)this.alterEgoDraft.update(d=>({...d,questions:d.questions.filter((_,i)=>i!==index)})); }
   readonly isEventSetup = computed(() => this.prefill()?.experience === 'event' || !!this.editingCard()?.conversation.event);
   readonly eventSettingsDraft = signal<EventGuideSettings>({
     datasetId: '', name: '', startDate: '', endDate: '', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
@@ -657,6 +665,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     return null;
   });
   readonly canSave = computed(() => {
+    if (this.isAlterEgoSetup() && !alterEgoSettings(this.alterEgoDraft())) return false;
     if (this.voiceChoice() === 'catalog' && (!this.availableCatalogVoiceIds()?.includes(this.catalogVoiceId()) || this.catalogVoicesLoading())) return false;
     if (this.isEventSetup()) {
       return !this.saving() && !this.eventBusyMessage() && !this.eventSetupIssue() && !this.eventAvatarIssue();
@@ -686,6 +695,8 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
 
   async ngOnInit(): Promise<void> {
     if (this.editingCard()) {
+      const savedAlterEgo = alterEgoSettings(this.editingCard()?.conversation.alterEgo);
+      if (savedAlterEgo) this.alterEgoDraft.set(savedAlterEgo);
       const settings = this.editingCard()?.conversation.event;
       if (settings) this.eventSettingsDraft.set(settings);
       await this.initializeEditingCard();
@@ -1541,6 +1552,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
         subtitle,
         imageUrl,
         ...(event ? { event } : {}),
+        ...(this.isAlterEgoSetup() ? {alterEgo:alterEgoSettings(this.alterEgoDraft())!} : {}),
         ...(this.isEditing() || this.isRealEstateSetup() ? { personaPrompt: this.personaPrompt().trim().slice(0, 40000) } : {}),
         openingMessage: this.openingMessage().trim().slice(0, 500),
         ctaLabel: this.ctaLabel().trim().slice(0, 48) || 'Talk to me',
@@ -1605,6 +1617,8 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     }
     const record = await this.draftStore.load(key);
     if (record) {
+      const savedAlterEgo = alterEgoSettings(record.alterEgoDraft, true);
+      if (this.isAlterEgoSetup() && savedAlterEgo) this.alterEgoDraft.set(savedAlterEgo);
       this.mode.set(record.mode);
       this.selectedAtlasId.set(record.selectedAtlasId);
       this.createdAtlasId.set(record.createdAtlasId);
@@ -1709,6 +1723,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
       uploadedImageUrl: this.uploadedImageUrl(),
       documentFiles: this.documentFiles(),
       emailBannerFile: this.eventEmailBannerFile(),
+      ...(this.isAlterEgoSetup() ? {alterEgoDraft:this.alterEgoDraft()} : {}),
       ...(this.isEventSetup() ? { eventDraft: { settings: this.eventSettingsDraft(), dataset: this.eventDatasetDraft() } } : {}),
       updatedAt: new Date().toISOString(),
     };

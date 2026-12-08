@@ -1,6 +1,7 @@
 import { RenderMode, ServerRoute } from '@angular/ssr';
 
 export const serverRoutes: ServerRoute[] = [
+  { path: 'alter-ego/:sessionId', renderMode: RenderMode.Client },
   { path: 'guest-terms', renderMode: RenderMode.Client },
   { path: 'admin/analytics', renderMode: RenderMode.Client },
   { path: 'off-grids/**', renderMode: RenderMode.Client },

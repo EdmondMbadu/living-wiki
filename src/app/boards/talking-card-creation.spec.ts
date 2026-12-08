@@ -20,6 +20,7 @@ function harness(): any {
     talkingCardEditorBoardId: signal(null),
     talkingCardEditingCardId: signal(null),
     eventTalkingCardSetup: signal(false),
+    alterEgoTalkingCardSetup: signal(false),
     listingTalkingCardSetup: signal(null),
     openGeneralCardEditor: jasmine.createSpy('openGeneralCardEditor'),
     openSpecialCardEditor: jasmine.createSpy('openSpecialCardEditor'),
@@ -30,6 +31,15 @@ function harness(): any {
 }
 
 describe('Adding a Talking Card from the board card chooser', () => {
+  it('opens the additive Alter Ego setup and clears it when returning to a regular card', () => {
+    const {component,board}=harness();
+    component.openCreateCard(board.id);component.selectCardCreationType('alter-ego');
+    expect(component.alterEgoTalkingCardSetup()).toBeTrue();
+    expect(component.eventTalkingCardSetup()).toBeFalse();
+    component.closeTalkingCardEditor();component.openTalkingCardEditor(board.id);
+    expect(component.alterEgoTalkingCardSetup()).toBeFalse();
+  });
+
   it('opens the existing avatar editor for the chosen board without a board-level toggle', () => {
     const { component, board } = harness();
     component.listingTalkingCardSetup.set({ boardId: 'old-listing', placeholderCardId: 'setup' });

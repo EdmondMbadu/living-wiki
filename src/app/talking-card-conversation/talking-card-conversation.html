@@ -37,7 +37,7 @@
           }
         </nav>
       }
-      @if (boardId() && cardId() && conversationStage() === 'conversation') {
+      @if (!alterEgoSession() && boardId() && cardId() && conversationStage() === 'conversation') {
         <div class="talking-chat__memory">
           <button type="button" class="talking-chat__memory-toggle" [attr.aria-expanded]="memoryOpen()" aria-controls="talking-board-memory" (click)="showMemory()">
             <span class="material-symbols-outlined" aria-hidden="true">neurology</span><span i18n>Memory for this board</span>
@@ -109,7 +109,7 @@
         }
       </div>
     }
-    @if (!eventGuide() && conversationStage() === 'conversation') {<p class="talking-chat__analytics-note" i18n>Conversations may be reviewed by this avatar’s administrators.</p>}
+    @if (!alterEgoSession() && !eventGuide() && conversationStage() === 'conversation') {<p class="talking-chat__analytics-note" i18n>Conversations may be reviewed by this avatar’s administrators.</p>}
 
     @if (conversationStage() === 'closing') {
       <div class="talking-chat__sponsor-closing" aria-live="polite">

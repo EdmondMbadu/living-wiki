@@ -1,0 +1,242 @@
+:host {
+  --ego-ink: #192d32;
+  --ego-gold: #c49b50;
+  --ego-wine: #641e2a;
+  --ego-paper: #fff6e7;
+  color: var(--ego-ink);
+  font-family: inherit;
+}
+.ego-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  background: #102321b8;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  backdrop-filter: blur(8px);
+}
+.ego-dialog {
+  position: relative;
+  width: min(780px, 100%);
+  max-height: 92dvh;
+  overflow-y: auto;
+  background: var(--ego-paper);
+  border: 1px solid #d8bb80;
+  border-radius: 26px;
+  padding: clamp(22px, 5vw, 46px);
+  box-shadow: 0 24px 100px #0005;
+}
+.ego-close {
+  position: absolute;
+  right: 18px;
+  top: 12px;
+  font-size: 30px !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+.ego-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: #805c2a;
+  font-weight: 800;
+}
+.ego-dialog h1,
+.ego-result h2 {
+  font-family: Georgia, serif;
+  font-size: clamp(26px, 5vw, 40px);
+  line-height: 1.12;
+  margin: 14px 0;
+}
+.ego-host {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 3px solid var(--ego-gold);
+}
+.ego-dialog p,
+.ego-private-page p {
+  line-height: 1.65;
+}
+.ego-dialog form {
+  display: grid;
+  gap: 18px;
+  margin: 24px 0;
+}
+.ego-dialog label {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.ego-dialog input:not([type='checkbox']) {
+  width: 100%;
+  box-sizing: border-box;
+  background: #fffdf8;
+  border: 1px solid #cdbf9f;
+  padding: 12px;
+  border-radius: 10px;
+  font: inherit;
+}
+.ego-consent {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 12px !important;
+  line-height: 1.5;
+}
+.ego-consent input {
+  margin-top: 5px;
+}
+.ego-primary,
+.ego-dialog button,
+.ego-private-page button,
+.ego-view-controls button {
+  border: 1px solid #c7ad7c;
+  background: #fff8e9;
+  padding: 12px 18px;
+  border-radius: 12px;
+  font: inherit;
+  cursor: pointer;
+  color: var(--ego-ink);
+}
+.ego-primary {
+  background: var(--ego-wine) !important;
+  color: #fff6e7 !important;
+  border-color: var(--ego-wine) !important;
+  display: inline-block;
+  text-decoration: none;
+  font-weight: 700;
+}
+.ego-dialog button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.ego-privacy {
+  background: #f1e6ce;
+  border-radius: 12px;
+  padding: 16px;
+  font-size: 13px;
+  margin: 0;
+}
+.ego-hint {
+  font-size: 12px;
+  color: #665a46;
+}
+.ego-selfie {
+  width: 120px;
+  height: 140px;
+  object-fit: cover;
+  border-radius: 14px;
+}
+.ego-error {
+  color: #8e1728;
+  background: #fde8e3;
+  padding: 14px;
+  border-radius: 12px;
+}
+.ego-delete {
+  font-size: 12px !important;
+  margin-top: 26px;
+  background: transparent !important;
+}
+.ego-progress {
+  text-align: center;
+  padding: 42px 10px;
+}
+.ego-progress .material-symbols-outlined {
+  font-size: 40px;
+  color: var(--ego-gold);
+}
+.ego-result {
+  text-align: center;
+}
+.ego-view-controls {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 20px;
+}
+.ego-view-controls [aria-pressed='true'] {
+  background: var(--ego-ink);
+  color: white;
+}
+.ego-combined {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+.ego-flip {
+  display: block;
+  width: min(360px, 100%);
+  aspect-ratio: 720/1000;
+  background: none !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 auto;
+  perspective: 1400px;
+}
+.ego-flip-inner {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ego-flip.is-back .ego-flip-inner {
+  transform: rotateY(180deg);
+}
+.ego-flip img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  backface-visibility: hidden;
+  border-radius: 18px;
+  box-shadow: 0 14px 35px #38271c40;
+}
+.ego-back {
+  transform: rotateY(180deg);
+}
+.ego-downloads {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  padding: 18px;
+  font-size: 13px;
+}
+.ego-downloads a {
+  color: var(--ego-wine);
+}
+.ego-private-page {
+  max-width: 920px;
+  margin: 40px auto;
+  padding: 24px;
+  background: var(--ego-paper);
+  border-radius: 24px;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 3px solid #a46b26;
+  outline-offset: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ego-flip-inner {
+    transition: none;
+  }
+}
+@media (max-width: 520px) {
+  .ego-backdrop {
+    padding: 8px;
+  }
+  .ego-dialog {
+    max-height: 96dvh;
+    border-radius: 18px;
+  }
+  .ego-view-controls button {
+    padding: 10px;
+  }
+}

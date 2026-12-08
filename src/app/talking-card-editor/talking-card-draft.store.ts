@@ -1,3 +1,4 @@
+import { alterEgoSettings, type AlterEgoSettings } from '../../../functions/src/alter-ego-model';
 import { isPlatformBrowser } from '@angular/common';
 import { inject, Injectable, PLATFORM_ID } from '@angular/core';
 import type { EventDataset, EventGuideSettings } from '../../../functions/src/event-guide-model';
@@ -32,6 +33,7 @@ export interface TalkingCardDraftRecord {
   uploadedImageUrl: string;
   documentFiles: File[];
   emailBannerFile?: File | null;
+  alterEgoDraft?: AlterEgoSettings;
   eventDraft?: { settings: EventGuideSettings; dataset: Partial<EventDataset> };
   updatedAt: string;
 }
@@ -205,6 +207,7 @@ export class TalkingCardDraftStore {
       uploadedImageUrl: this.stringValue(record.uploadedImageUrl).slice(0, 2000),
       documentFiles,
       emailBannerFile: typeof File !== 'undefined' && record.emailBannerFile instanceof File ? record.emailBannerFile : null,
+      ...(alterEgoSettings(record.alterEgoDraft, true) ? {alterEgoDraft:alterEgoSettings(record.alterEgoDraft, true)!} : {}),
       ...(record.eventDraft?.settings && record.eventDraft.dataset ? { eventDraft: record.eventDraft } : {}),
       updatedAt: this.stringValue(record.updatedAt),
     };

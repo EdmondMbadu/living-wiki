@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.spec.json",
+  "files": [
+    "src/app/talking-card-conversation/talking-card-conversation.spec.ts",
+    "src/app/talking-card-editor/talking-card-editor.spec.ts",
+    "src/app/boards/talking-card.spec.ts",
+    "src/app/boards/card-creation.spec.ts",
+    "src/app/boards/talking-card-creation.spec.ts",
+    "src/app/boards/talking-card-persistence.spec.ts",
+    "src/app/event-guide/event-guide-guest.spec.ts",
+    "src/app/alter-ego/alter-ego.spec.ts"
+  ],
+  "include": [
+    "src/**/*.d.ts"
+  ]
+}

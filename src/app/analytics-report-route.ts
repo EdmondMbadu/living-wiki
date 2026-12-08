@@ -5,5 +5,5 @@ export function isAnalyticsReportPath(path: string): boolean {
 
 export function isPrivateLinkPath(path: string): boolean {
   return isAnalyticsReportPath(path)
-    || /^(?:\/(?:fr|ja|pt|es|de|zh|it|ko|ar|hi|ru))?\/event-itinerary(?:[/?#]|$)/.test(path);
+    || /^(?:\/(?:fr|ja|pt|es|de|zh|it|ko|ar|hi|ru))?\/(?:event-itinerary|alter-ego)(?:[/?#]|$)/.test(path);
 }

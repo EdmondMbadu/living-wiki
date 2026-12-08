@@ -1,3 +1,4 @@
+import { AlterEgoGuest } from '../alter-ego/alter-ego-guest';
 import { VoiceCreditsService } from '../voice-credits.service';
 import { normalizeSponsorship, resolveSponsorship, type Sponsorship } from '../../../functions/src/talking-card-sponsorship';
 import { BoardTranslationCache, boardTranslationSourceSignature, mergeBoardTranslationProgress } from './board-translation-cache';
@@ -1743,7 +1744,7 @@ type BoardLoadContext = {
 
 @Component({
   selector: 'app-boards',
-  imports: [StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
+  imports: [StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
   templateUrl: './boards.html',
   styleUrls: ['../teams/team-board-context.css', './boards.css', './boards-mobile-create.css', './tour-experience.css', './board-wizard-drafts.css', './board-wizard-media-mode.css', './board-narration-style.css', './board-wizard-redesign.css', './real-estate-wizard-modal.css', './card-image-tools.css', './wizard-card-editor.css', './youtube-video.css', './board-live-entry.css', './board-learning.css', './tour-order.css', './tour-stop-editor.css', './stack-audio.css', './stack-voice.css', './stack-script.css', './stack-listing-groups.css', './listing-contact-card.css', './listing-talking-card.css', './card-type-chooser.css', './stack-cover-final.css', './stack-doc-export.css', './stack-studio-redesign.css', './board-city-tag.css', './board-custom-link.css', './nearby-gems-gallery.css', './talking-card.css', './board-settings.css', './live-language.css', './talk-drop/board-talk-drop.css'],
 })
@@ -2520,7 +2521,9 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       conversation: card.conversation,
     };
   });
+  readonly alterEgoTalkingCardSetup = signal(false);
   readonly talkingCardEditorPrefill = computed<TalkingCardEditorPrefill | null>(() => {
+    if (this.alterEgoTalkingCardSetup()) return { experience: 'alter-ego', draftKey: 'alter-ego', role: 'Character host', ctaLabel: 'Discover my alter ego', openingMessage: 'Welcome. Let us discover your fictional character.', personaPrompt: 'You are a theatrical character host. Run the approved fictional entertainment interview warmly. Never infer traits from appearance or claim to be the actual historical person.' };
     if (this.eventTalkingCardSetup()) return {
       experience: 'event', draftKey: 'event-guide',
       role: $localize`Event guide`,
@@ -8238,6 +8241,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     }
     this.listingTalkingCardSetup.set(null);
     this.eventTalkingCardSetup.set(false);
+    this.alterEgoTalkingCardSetup.set(false);
     this.talkingCardEditingCardId.set(null);
     this.talkingCardEditorBoardId.set(board.id);
   }
@@ -8255,6 +8259,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       return;
     }
     this.eventTalkingCardSetup.set(false);
+    this.alterEgoTalkingCardSetup.set(false);
     this.listingTalkingCardSetup.set({
       boardId: board.id,
       placeholderCardId: placeholderCard && this.isListingTalkingCardPlaceholder(placeholderCard) ? placeholderCard.id : '',
@@ -8273,6 +8278,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     }
     this.listingTalkingCardSetup.set(null);
     this.eventTalkingCardSetup.set(false);
+    this.alterEgoTalkingCardSetup.set(false);
     this.talkingCardEditingCardId.set(card.id);
     this.talkingCardEditorBoardId.set(board.id);
   }
@@ -8286,6 +8292,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     }
     this.listingTalkingCardSetup.set(null);
     this.eventTalkingCardSetup.set(false);
+    this.alterEgoTalkingCardSetup.set(false);
     this.boardSettingsBoardId.set(null);
     this.boardSettingsError.set(null);
     this.talkingCardEditingCardId.set(null);
@@ -8294,6 +8301,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
 
   closeTalkingCardEditor(): void {
     this.eventTalkingCardSetup.set(false);
+    this.alterEgoTalkingCardSetup.set(false);
     this.talkingCardEditorBoardId.set(null);
     this.talkingCardEditingCardId.set(null);
     this.listingTalkingCardSetup.set(null);
@@ -8329,6 +8337,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
           openingMessage: result.openingMessage,
           ctaLabel: result.ctaLabel,
           ...(result.sponsorship ? { sponsorship: result.sponsorship } : existing.conversation.sponsorship ? { sponsorship: existing.conversation.sponsorship } : {}),
+          ...((result.alterEgo || existing.conversation.alterEgo) ? {alterEgo: result.alterEgo || existing.conversation.alterEgo} : {}),
           ...((result.event || existing.conversation.event) ? { event: result.event || existing.conversation.event } : {}),
           ...(existing.conversation.starters?.length ? { starters: existing.conversation.starters } : {}),
           ...(result.actions.length ? { actions: result.actions } : {}),
@@ -8399,7 +8408,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       rating: 5,
       imageUrl: result.imageUrl,
       imageUrls: result.imageUrl ? [result.imageUrl] : [],
-      tags: ['talking-card', 'conversational-guide', ...(result.event ? ['event-talking-card'] : [])],
+      tags: ['talking-card', 'conversational-guide', ...(result.event ? ['event-talking-card'] : []), ...(result.alterEgo ? ['alter-ego-talking-card'] : [])],
       tour: null,
       conversation: {
         version: 1,
@@ -8408,6 +8417,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
         openingMessage: result.openingMessage,
         ctaLabel: result.ctaLabel,
         ...(result.sponsorship ? { sponsorship: result.sponsorship } : {}),
+        ...(result.alterEgo ? {alterEgo:result.alterEgo} : {}),
         ...(result.event ? { event: result.event, starters: [$localize`What’s on today?`, $localize`What are the exhibit hours?`, $localize`Build my itinerary`] } : {}),
         ...(result.actions.length ? { actions: result.actions } : {}),
       },
@@ -8674,6 +8684,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       this.openEventTalkingCardEditor(board);
       return;
     }
+    if (kind === 'alter-ego') { this.openTalkingCardEditor(board.id); this.alterEgoTalkingCardSetup.set(true); return; }
     this.openSpecialCardEditor(board, kind);
   }
 

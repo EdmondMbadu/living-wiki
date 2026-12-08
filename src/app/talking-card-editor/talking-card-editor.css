@@ -406,3 +406,5 @@
   .talking-editor--event .talking-editor__footer { gap: .42rem; }
   .talking-editor--event .talking-editor__draft-state { font-size: .68rem; }
 }
+
+.talking-editor__alter-ego{display:grid;gap:16px;padding:22px;border:1px solid #c9ab72;border-radius:18px;background:#fbf5e9;color:#2a3836;margin-bottom:24px}.talking-editor__alter-ego h3,.talking-editor__alter-ego h4{margin:0;font-family:Georgia,serif}.talking-editor__alter-ego p,.talking-editor__alter-ego small{margin:0;line-height:1.6}.talking-editor__alter-ego fieldset{border:1px solid #dac9a9;border-radius:12px;padding:16px;display:grid;gap:12px}.talking-editor__alter-ego fieldset div{display:flex;flex-wrap:wrap;gap:8px}.talking-editor__alter-ego button{border:1px solid #c9ab72;border-radius:8px;padding:8px 12px;background:#fffaf0;color:#5b2630}.talking-editor__alter-ego button:disabled{opacity:.45}

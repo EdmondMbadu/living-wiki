@@ -1,3 +1,4 @@
+import { ALTER_EGO_DEFAULTS } from '../../../functions/src/alter-ego-model';
 import {
   normalizeBoardCardConversation,
   normalizeTalkingCardActions,
@@ -102,3 +103,13 @@ describe('Talking Card model', () => {
     ]);
   });
 });
+
+ describe('Alter Ego conversation compatibility', () => {
+  it('round-trips the optional experience without changing legacy talking cards', () => {
+    const base = {version:1,provider:'atlas',atlasId:'nucky',openingMessage:'Hello'};
+    const normalized = normalizeBoardCardConversation({...base,alterEgo:ALTER_EGO_DEFAULTS});
+    expect(normalized?.alterEgo).toEqual(ALTER_EGO_DEFAULTS);
+    expect(normalizeBoardCardConversation(base)?.alterEgo).toBeUndefined();
+    expect(normalizeBoardCardConversation({...base,alterEgo:{version:2}})?.alterEgo).toBeUndefined();
+  });
+ });

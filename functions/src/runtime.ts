@@ -3,9 +3,11 @@
 const offGridTargets = new Set([
   'offGridCommand', 'offGridDirectory', 'offGridMedia', 'offGridShare', 'syncOffGridSpots',
 ]);
+const alterEgoTargets = new Set(['createAlterEgoSession','askAlterEgo','saveAlterEgoInterview','completeAlterEgoInterview','generateAlterEgoSouvenir','readAlterEgoSession','retryAlterEgoEmail','deleteAlterEgoSession','cleanupAlterEgoSessions']);
 const translations: Record<string, string> = { translateBoard: './translate-board', translateLiveCard: './translate-live-card' };
 const translationModule = translations[process.env.FUNCTION_TARGET || ''];
-module.exports = process.env.FUNCTION_TARGET === 'sponsorEmailRedirect' ? require('./sponsor-email-tracking')
+module.exports = alterEgoTargets.has(process.env.FUNCTION_TARGET || '') ? require('./alter-ego-functions')
+  : process.env.FUNCTION_TARGET === 'sponsorEmailRedirect' ? require('./sponsor-email-tracking')
   : process.env.FUNCTION_TARGET === 'uploadSponsorBanner' ? require('./sponsor-banner-upload')
   : ['createQrLink', 'qrLinkRedirect'].includes(process.env.FUNCTION_TARGET || '')
   ? require('./qr-links') : translationModule ? require(translationModule) : offGridTargets.has(process.env.FUNCTION_TARGET || '')

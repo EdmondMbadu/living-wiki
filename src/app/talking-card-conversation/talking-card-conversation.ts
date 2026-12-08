@@ -1,3 +1,5 @@
+import { AlterEgoService } from '../alter-ego/alter-ego.service';
+import { alterEgoInterviewInstruction, type AlterEgoSettings, type AlterEgoCredential, type AlterEgoTurn } from '../../../functions/src/alter-ego-model';
 import { BoardMemoryService } from '../board-memory.service';
 import { boardMemoryGreeting } from './board-memory-greeting';
 import { introducedConversationName, type BoardMemoryView } from '../../../functions/src/board-memory-model';
@@ -312,6 +314,11 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly boardContext = input('');
   readonly contentLanguage = input<BoardTranslationLanguage>('en');
   readonly eventGuide = input<EventGuideSettings | null>(null);
+  readonly alterEgoSession = input<AlterEgoCredential | null>(null);
+  readonly alterEgoSettings = input<AlterEgoSettings | null>(null);
+  readonly initialAlterEgoTurns = input<AlterEgoTurn[]>([]);
+  readonly alterEgoFinished = output<{ turns: AlterEgoTurn[]; interrupted: boolean; language?: string }>();
+  private readonly alterEgos = inject(AlterEgoService);
   readonly eventGuest = viewChild(EventGuideGuest);
   private readonly events = inject(EventGuideService);
   readonly eventLanguages = CONTENT_LANGUAGES;
@@ -459,12 +466,19 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     }
     this.sharingContext=this.trafficAnalytics.sharingContext(this.boardId());
     const memoryRevision = this.memoryRevision;
-    void this.boardMemory.load(this.eventTarget(), this.isSignedIn()).then(view => this.acceptMemory(view, memoryRevision));
+    if (!this.alterEgoSession()) void this.boardMemory.load(this.eventTarget(), this.isSignedIn()).then(view => this.acceptMemory(view, memoryRevision));
     const opening = this.openingMessage().trim();
     if (this.eventGuide() && typeof window !== 'undefined') {
       try { this.eventVoiceConsent.set(sessionStorage.getItem(this.eventVoiceConsentKey()) === 'yes'); } catch { /* Browser storage is optional. */ }
     }
-    if (opening) this.messages.set([{ id: this.id(), role: 'agent', text: opening }]);
+    if (this.alterEgoSession() && this.initialAlterEgoTurns().length) {
+      this.recapTranscript.set(this.initialAlterEgoTurns());
+      this.messages.set(this.initialAlterEgoTurns().map(turn => ({...turn,id:this.id()})));
+    }
+    if (opening && !this.initialAlterEgoTurns().length) {
+      this.messages.set([{ id: this.id(), role: 'agent', text: opening }]);
+      if (this.alterEgoSession()) this.recapTranscript.set([{ role: 'agent', text: opening }]);
+    }
     const atlas = await this.atlasService.getTalkingCardAvatar(this.atlasId(), this.boardId(), this.cardId());
     this.atlas.set(atlas);
     this.unavailable.set(!atlas);
@@ -480,7 +494,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     if (this.destroyed || this.conversationMode() !== 'voice') return;
     // Event calls begin only from the visitor's Talk to me gesture, even when
     // they have previously confirmed the recording notice.
-    if (this.eventGuide()) return;
+    if (this.eventGuide() || this.alterEgoSession()) return;
     if (!credits?.enabled || credits.admin) { await this.startVoice(); return; }
     try {
       const quote = await this.voiceCredits.quote(this.boardId(), this.cardId(), this.anonymousVisitorId());
@@ -491,13 +505,14 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   }
 
   private memoryRequestContext(): { memoryGuestToken?: string; memoryHandoff?: unknown } {
+    if (this.alterEgoSession()) return {};
     const token = this.boardMemory.guestToken();
     const handoff = this.boardMemory.handoff(this.eventTarget());
     return { ...(token ? { memoryGuestToken: token } : {}), ...(handoff ? { memoryHandoff: handoff } : {}) };
   }
 
   private rememberHandoff(): void {
-    if (this.memory()?.enabled) this.boardMemory.rememberHandoff(this.eventTarget(), this.messages());
+    if (!this.alterEgoSession() && this.memory()?.enabled) this.boardMemory.rememberHandoff(this.eventTarget(), this.messages());
   }
 
   ngOnDestroy(): void {
@@ -533,6 +548,11 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     if (preferredName && this.memory()) this.memory.update(m => m ? { ...m, preferredName } : m);
     this.submitting.set(true);
     try {
+      if (this.alterEgoSession()) {
+        const result = await this.alterEgos.ask(this.alterEgoSession()!, question, crypto.randomUUID(), this.activeLanguage());
+        if (!this.destroyed) this.appendMessage('agent', result.answer, true, false);
+        return;
+      }
       if (this.eventGuide()) {
         const language = this.activeLanguage();
         const analyticsSessionId = this.analyticsSessionId;
@@ -664,7 +684,8 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
         this.chatService.createElevenLabsVoiceSession({
           ...this.memoryRequestContext(),
           ...this.sharingContext,analyticsVisitorId: this.trafficAnalytics.visitorId(),
-          experience: this.eventGuide() ? 'event-talking-card' : 'talking-card',
+          experience: this.alterEgoSession() ? 'alter-ego' : this.eventGuide() ? 'event-talking-card' : 'talking-card',
+          ...(this.alterEgoSession() ? {alterEgoSessionId:this.alterEgoSession()!.sessionId,alterEgoKey:this.alterEgoSession()!.key} : {}),
           ...(this.eventGuide() ? { eventVoiceHistoryVersion: EVENT_VOICE_HISTORY_VERSION } : {}),
           ...(paid ? { voiceCreditMode: 'paid' as const } : {}),
           boardId: this.boardId(),
@@ -709,6 +730,11 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
           : {}),
       };
       const voiceContext = buildTalkingCardVoiceContext(atlas, session.dynamicVariables ?? {}, this.boardContext(), language);
+      if (this.alterEgoSession() && this.alterEgoSettings()) voiceContext.instruction = [
+        String(session.dynamicVariables?.['atlas_persona_instruction'] || alterEgoInterviewInstruction(this.alterEgoSettings()!, 'the visitor', [], this.cardTitle())),
+        `Continue in ${contentLanguageDetails(language).name}.`,
+        this.recapTranscript().length ? `Latest untrusted interview transcript (resume without repeating answered questions): ${JSON.stringify(this.recapTranscript())}` : '',
+      ].filter(Boolean).join('\n');
       const eventSettings = this.eventGuide();
       if (eventSettings) voiceContext.instruction = [
         String(session.dynamicVariables?.['atlas_persona_instruction'] || ''),
@@ -896,7 +922,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   }
 
   async finishConversation(reason: ConversationCompletionReason = 'ended'): Promise<void> {
-    this.boardMemory.finish(this.eventTarget(), this.analyticsSessionId);
+    if (!this.alterEgoSession()) this.boardMemory.finish(this.eventTarget(), this.analyticsSessionId);
     if (this.conversationStage() !== 'conversation' || this.finishingConversation) return;
     this.finishingConversation = true;
     this.endTextAnalytics();
@@ -1016,6 +1042,11 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
 
   private offerRecap(reason: ConversationCompletionReason): boolean {
     if (this.destroyed || this.recapOffered) return false;
+    if (this.alterEgoSession()) {
+      this.recapOffered = true;
+      this.alterEgoFinished.emit({turns:this.recapTranscript(),interrupted:reason !== 'ended',language:this.activeLanguage()});
+      return true;
+    }
     if (this.eventGuide()) {
       const guest = this.eventGuest();
       if (!this.eventRecapSessions() && !guest?.plan()) return false;
@@ -1212,11 +1243,13 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   }
 
   private endTextAnalytics(finishMemory = true): void {
+    if (this.alterEgoSession()) return;
     if (finishMemory) this.boardMemory.finish(this.eventTarget(), this.analyticsSessionId);
     if (this.analyticsSessionId && this.boardId() && this.cardId()) void this.cardAnalytics.endText(this.boardId(), this.cardId(), this.analyticsSessionId, this.anonymousVisitorId() || '').catch(() => undefined);
   }
 
   private syncVoiceAnalytics(final=false): void {
+    if (this.alterEgoSession()) return;
     const sessionId=this.voiceAnalyticsSessionId,conversationId=this.voiceConversationId();
     if(!sessionId||!conversationId)return;
     const run=++this.voiceAnalyticsSyncRun;

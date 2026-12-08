@@ -1,3 +1,4 @@
+import { alterEgoSettings, type AlterEgoSettings } from '../../../functions/src/alter-ego-model';
 import { normalizeSponsorshipChoice, type Sponsorship, type SponsorshipChoice } from '../../../functions/src/talking-card-sponsorship';
 import { eventSettings, type EventGuideSettings } from '../../../functions/src/event-guide-model';
 import type { BoardTranslationLanguage } from './board-translation';
@@ -21,10 +22,11 @@ export type BoardCardConversation = {
   starters?: string[];
   sponsorship?: SponsorshipChoice;
   event?: EventGuideSettings;
+  alterEgo?: AlterEgoSettings;
 };
 
 export type TalkingCardEditorPrefill = {
-  experience?: 'real-estate' | 'event';
+  experience?: 'real-estate' | 'event' | 'alter-ego';
   draftKey?: string;
   propertyTitle?: string;
   imageUrl?: string;
@@ -43,6 +45,7 @@ export type TalkingCardEditorResult = {
   sponsorship?: SponsorshipChoice;
   boardSponsorship?: Sponsorship | null;
   event?: EventGuideSettings;
+  alterEgo?: AlterEgoSettings;
   atlasId: string;
   title: string;
   subtitle: string;
@@ -154,6 +157,7 @@ export function normalizeBoardCardConversation(value: unknown): BoardCardConvers
   const ctaLabel = cleanString(data['ctaLabel'], CTA_LABEL_MAX_LENGTH);
   const actions = normalizeTalkingCardActions(data['actions']);
   const event = eventSettings(data['event']);
+  const alterEgo = event ? null : alterEgoSettings(data['alterEgo']);
   const starters = Array.isArray(data['starters'])
     ? Array.from(new Set(data['starters']
         .map((item) => cleanString(item, STARTER_MAX_LENGTH))
@@ -169,6 +173,7 @@ export function normalizeBoardCardConversation(value: unknown): BoardCardConvers
     ...(ctaLabel ? { ctaLabel } : {}),
     ...(actions.length ? { actions } : {}),
     ...(event ? { event } : {}),
+    ...(alterEgo ? { alterEgo } : {}),
     ...(starters.length ? { starters } : {}),
   };
 }
