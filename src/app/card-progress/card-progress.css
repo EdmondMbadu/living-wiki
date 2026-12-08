@@ -1,0 +1,97 @@
+:host {
+  display: block;
+  margin: 14px 0;
+  text-align: left;
+}
+.card-progress {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  --activity-color: #a06a29;
+}
+.card-progress[data-state='waiting'] {
+  --activity-color: #4c78a5;
+}
+.card-progress[data-state='success'] {
+  --activity-color: #27815a;
+}
+.card-progress[data-state='error'] {
+  --activity-color: #ae3c3c;
+}
+.card-progress[data-state='notice'] {
+  --activity-color: #927228;
+}
+.card-progress__marker {
+  display: grid;
+  flex: 0 0 22px;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 3px;
+  border: 2px solid var(--activity-color);
+  border-radius: 50%;
+  color: var(--activity-color);
+  font: 700 14px/1 system-ui;
+  box-sizing: border-box;
+}
+.card-progress__marker.is-spinning {
+  border-right-color: transparent;
+  animation: card-progress-spin 0.85s linear infinite;
+}
+.card-progress__copy {
+  flex: 1;
+  min-width: 0;
+}
+.card-progress__state {
+  display: block;
+  margin-bottom: 3px;
+  font: 700 10px/1.4 system-ui;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.card-progress strong {
+  display: block;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.card-progress p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0.8;
+}
+.card-progress .card-progress__slow {
+  margin-top: 8px;
+  font-weight: 600;
+}
+.card-progress__elapsed {
+  flex-shrink: 0;
+  font: 12px/1.5 system-ui;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.65;
+}
+@keyframes card-progress-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 480px) {
+  .card-progress {
+    flex-wrap: wrap;
+  }
+  .card-progress__elapsed {
+    width: 100%;
+    padding-left: 34px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-progress__marker.is-spinning {
+    animation: none;
+    border-style: dotted;
+  }
+}

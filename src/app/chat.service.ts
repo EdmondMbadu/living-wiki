@@ -731,6 +731,10 @@ export class ChatService {
       memoryHandoff: options.memoryHandoff,
       analyticsVisitorId: options.analyticsVisitorId,
       experience: options.experience,
+      ...(options.experience === 'alter-ego' ? {
+        alterEgoSessionId: options.alterEgoSessionId,
+        alterEgoKey: options.alterEgoKey,
+      } : {}),
       ...(options.eventVoiceHistoryVersion === undefined ? {} : { eventVoiceHistoryVersion: options.eventVoiceHistoryVersion }),
       voiceCreditMode: options.voiceCreditMode,
       boardId: options.boardId ?? null,

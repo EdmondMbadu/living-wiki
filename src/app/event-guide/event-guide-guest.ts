@@ -1,3 +1,4 @@
+import { CardProgress } from '../card-progress/card-progress';
 import { Component, computed, inject, input, output, signal, type OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
@@ -10,7 +11,7 @@ import { eventGuideConversationUrl } from '../../../functions/src/event-guide-li
 
 @Component({
   selector: 'app-event-guide-guest',
-  imports: [FormsModule],
+  imports: [FormsModule, CardProgress],
   templateUrl: './event-guide-guest.html',
   styleUrls: ['./event-guide.css', '../talking-card-conversation/conversation-recap.css'],
 })

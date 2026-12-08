@@ -8,7 +8,9 @@
     "src/app/boards/talking-card-creation.spec.ts",
     "src/app/boards/talking-card-persistence.spec.ts",
     "src/app/event-guide/event-guide-guest.spec.ts",
-    "src/app/alter-ego/alter-ego.spec.ts"
+    "src/app/alter-ego/alter-ego.spec.ts",
+    "src/app/chat-voice-session.spec.ts",
+    "src/app/card-progress/card-progress.spec.ts"
   ],
   "include": [
     "src/**/*.d.ts"

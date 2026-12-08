@@ -1601,6 +1601,35 @@ describe('TalkingCardConversationComponent', () => {
     expect(closed).toHaveBeenCalledTimes(1);
   });
 
+  it('shows voice connection and reply progress, then clears it as speaking starts', async () => {
+    const f=TestBed.createComponent(TalkingCardConversationComponent);
+    f.componentRef.setInput('atlasId',atlas.id);
+    f.componentRef.setInput('alterEgoSession',{sessionId:'private-test',key:'private-key'});
+    f.componentRef.setInput('alterEgoSettings',ALTER_EGO_DEFAULTS);
+    f.detectChanges(); await f.whenStable();
+    const page=f.componentInstance;
+    page.voiceStatus.set('connecting'); f.detectChanges();
+    expect(f.nativeElement.querySelector('app-card-progress').textContent).toContain('Connecting to the character');
+    page.voiceStatus.set('connected');
+    const callbacks=page as unknown as {handleVoiceMessage(role:'user'|'agent',text:string):void;handleVoiceMode(mode:'speaking'|'listening'):void};
+    callbacks.handleVoiceMessage('user','What would you do next?'); f.detectChanges();
+    expect(f.nativeElement.querySelector('app-card-progress').textContent).toContain('Preparing a reply');
+    callbacks.handleVoiceMode('speaking'); f.detectChanges();
+    expect(f.nativeElement.querySelector('app-card-progress')).toBeNull();
+    f.destroy();
+  });
+
+  it('ends loading with a useful error if fetching the character fails', async () => {
+    atlasService.getTalkingCardAvatar.and.rejectWith(new Error('Network unavailable'));
+    const f=TestBed.createComponent(TalkingCardConversationComponent);
+    f.componentRef.setInput('atlasId',atlas.id);
+    f.detectChanges(); await f.whenStable(); f.detectChanges();
+    expect(f.componentInstance.loadingAtlas()).toBeFalse();
+    expect(f.nativeElement.textContent).toContain('Check your connection and reopen the card');
+    expect(chatService.createElevenLabsVoiceSession).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
 });
 
 describe('Event conversation closing policy', () => {

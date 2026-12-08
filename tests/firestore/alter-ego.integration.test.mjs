@@ -41,11 +41,19 @@ gemini.generateBoardCardImageAsset = async () => {
 const mail = require('@sendgrid/mail');
 const originalSend = mail.send;
 let emailed = 0;
+let rejectMail = false;
 mail.send = async (message) => {
   emailed++;
   assert.equal(message.to, 'guest@example.org');
   assert.equal(message.attachments.length, 1);
   assert.match(message.html, /cid:alter-ego-frame/);
+  const {
+    classes: { Mail },
+  } = require('@sendgrid/helpers');
+  const wire = Mail.create(message).toJSON();
+  assert.equal(wire.attachments[0].content_id, 'alter-ego-frame');
+  assert.equal(wire.attachments[0].contentId, undefined);
+  if (rejectMail) throw { code: 400 };
   return [{ statusCode: 202 }, {}];
 };
 const files = new Map();
@@ -91,24 +99,22 @@ before(async () => {
   await db
     .doc('atlases/ego-test-atlas')
     .set({ user_id: 'ego-owner', is_public: false, name: 'Nucky' });
-  await db
-    .doc('boards/ego-test-board')
-    .set({
-      owner_user_id: 'ego-owner',
-      visibility: 'public',
-      cards: [
-        {
-          id: target.cardId,
-          title: 'Nucky',
-          imageUrl: 'https://example.org/host.jpg',
-          conversation: {
-            provider: 'atlas',
-            atlasId: 'ego-test-atlas',
-            alterEgo: ALTER_EGO_DEFAULTS,
-          },
+  await db.doc('boards/ego-test-board').set({
+    owner_user_id: 'ego-owner',
+    visibility: 'public',
+    cards: [
+      {
+        id: target.cardId,
+        title: 'Nucky',
+        imageUrl: 'https://example.org/host.jpg',
+        conversation: {
+          provider: 'atlas',
+          atlasId: 'ego-test-atlas',
+          alterEgo: ALTER_EGO_DEFAULTS,
         },
-      ],
-    });
+      },
+    ],
+  });
 });
 after(async () => {
   genai.GoogleGenAI = OriginalAI;
@@ -264,6 +270,45 @@ test('missing answers block rendering; a complete interview queues exactly one j
   assert.match(result.images.combined, /^data:image\/png;base64,/);
   assert.equal(result.keyHash, undefined);
   assert.equal(result.viewKeyHash, undefined);
+});
+test('a rejected email retries the existing card without rerendering or losing its private link', async () => {
+  const photo =
+    'data:image/jpeg;base64,' +
+    (
+      await sharp({ create: { width: 40, height: 40, channels: 3, background: '#c6a46a' } })
+        .jpeg()
+        .toBuffer()
+    ).toString('base64');
+  const c = await call(f.createAlterEgoSession, {
+    ...target,
+    name: 'Alex',
+    photo,
+    consent: true,
+    consentVersion: 1,
+  });
+  modelReply = { coveredQuestionIds: ALTER_EGO_DEFAULTS.questions.map((q) => q.id), profile };
+  await call(f.completeAlterEgoInterview, { ...c, email: 'guest@example.org', turns });
+  const ref = db.doc(`alter_ego_sessions/${c.sessionId}`);
+  const queued = (await ref.get()).data();
+  rejectMail = true;
+  await f.generateAlterEgoSouvenir.run({
+    data: { before: { data: () => ({ status: 'interview' }) }, after: { ref, data: () => queued } },
+  });
+  rejectMail = false;
+  const failed = (await ref.get()).data();
+  assert.equal(failed.status, 'ready');
+  assert.equal(failed.emailStatus, 'failed');
+  assert(failed.deliveryKey);
+  assert.equal(failed.email, 'guest@example.org');
+  const renders = generated;
+  const retried = await call(f.retryAlterEgoEmail, c);
+  assert.equal(retried.status, 'sent');
+  assert.equal(generated, renders);
+  const sent = (await ref.get()).data();
+  assert.equal(sent.email, undefined);
+  assert.equal(sent.deliveryKey, undefined);
+  assert.equal(sent.viewKeyHash, failed.viewKeyHash);
+  await call(f.deleteAlterEgoSession, c);
 });
 test('deletion revokes the capability and removes all private assets', async () => {
   await call(f.deleteAlterEgoSession, credential);

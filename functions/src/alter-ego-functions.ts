@@ -7,6 +7,8 @@ import { defineSecret } from 'firebase-functions/params';
 import { GoogleGenAI } from '@google/genai';
 import sharp from 'sharp';
 import sgMail from '@sendgrid/mail';
+import Attachment from '@sendgrid/helpers/classes/attachment';
+import * as logger from 'firebase-functions/logger';
 import { db, storage } from './firebase';
 import { geminiApiKey, generateBoardCardImageAsset } from './gemini';
 import { loadTalkingCardAtlas, boardGrantsTalkingCardAccess } from './talking-card-access';
@@ -375,13 +377,13 @@ async function sendResult(ref: FirebaseFirestore.DocumentReference, record: Data
       to: record.email,
       ...copy,
       attachments: [
-        {
+        new Attachment({
           content: combined.toString('base64'),
           filename: 'my-alter-ego-front-and-back.png',
           type: 'image/png',
           disposition: 'inline',
           contentId: 'alter-ego-frame',
-        },
+        }),
       ],
     });
     await ref.update({
@@ -400,7 +402,12 @@ async function sendResult(ref: FirebaseFirestore.DocumentReference, record: Data
       )?.code,
     );
     const state = code >= 400 && code < 500 ? 'failed' : 'uncertain';
-    await ref.update({ emailStatus: state });
+    logger.warn('Alter Ego email submission did not complete.', {
+      sessionId: ref.id,
+      providerStatus: Number.isFinite(code) ? code : null,
+      emailStatus: state,
+    });
+    await ref.update({ emailStatus: state, emailFailedAt: Timestamp.now() });
   }
 }
 export const generateAlterEgoSouvenir = onDocumentUpdated(

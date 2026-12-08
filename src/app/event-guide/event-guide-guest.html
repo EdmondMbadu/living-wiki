@@ -35,6 +35,9 @@
             @else { <span class="conversation-recap__initials" aria-hidden="true">{{ avatarInitials() }}</span> }
             <strong dir="auto">{{ avatarName() || displaySettings().name }}</strong>
           </div>
+          @if (sending()) {
+            <app-card-progress label="Preparing and sending your event email…" detail="Collecting your recap, itinerary and attachments. Please wait for confirmation." />
+          }
           <form class="event-guide__email-form conversation-recap__form" (submit)="send($event)" [attr.aria-busy]="sending()">
             <label for="event-recap-email" i18n>Email address</label>
             <input id="event-recap-email" type="email" name="eventEmail" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com" i18n-placeholder required maxlength="254" [attr.aria-invalid]="error() && !emailValid() ? 'true' : null" [attr.aria-describedby]="error() ? 'event-recap-privacy event-recap-error' : 'event-recap-privacy'" [disabled]="busy()" [ngModel]="email()" (ngModelChange)="email.set($event); error.set('')">
@@ -75,7 +78,7 @@
         </button>
       </fieldset>
       }
-      @if (busy() && !recapMode()) { <p role="status" i18n>Working on your itinerary…</p> }
+      @if (busy() && !recapMode()) { <app-card-progress label="Working on your itinerary…" detail="Checking event times, locations and your preferences." /> }
       @if (saved()) { <p role="status" i18n>Itinerary saved.</p> }
       @if (error()) { <p [id]="recapMode() ? 'event-recap-error' : null" role="alert">{{ error() }}</p> }
       @if (!recapMode() && plan(); as itinerary) {

@@ -1,3 +1,4 @@
+import { CardProgress } from '../card-progress/card-progress';
 import { AlterEgoService } from '../alter-ego/alter-ego.service';
 import { alterEgoInterviewInstruction, type AlterEgoSettings, type AlterEgoCredential, type AlterEgoTurn } from '../../../functions/src/alter-ego-model';
 import { BoardMemoryService } from '../board-memory.service';
@@ -145,7 +146,7 @@ export function talkingCardScopedQuestion(
 
 @Component({
   selector: 'app-talking-card-conversation',
-  imports: [FormsModule, VoiceFluidVisualComponent, BackdropDismissDirective, EventGuideGuest],
+  imports: [FormsModule, VoiceFluidVisualComponent, BackdropDismissDirective, EventGuideGuest, CardProgress],
   templateUrl: './talking-card-conversation.html',
   styleUrls: ['./talking-card-conversation.css', './conversation-recap.css'],
 })
@@ -285,7 +286,9 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   private voiceMeterLastSampleAt = 0;
   private voiceAttempt = 0;
   private voiceActivityActive = false;
-  private finishingConversation = false;
+  readonly finishingConversation = signal(false);
+  readonly voiceConnectingDetail = signal('Preparing your voice session. Please wait.');
+  readonly voiceAwaitingReply = signal(false);
   private conversationClosingRequested = false;
   private conversationClosingSpoke = false;
   private conversationClosingReply = false;
@@ -430,6 +433,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     if (this.voiceStatus() === 'connecting') return $localize`Connecting…`;
     if (this.voiceStatus() === 'error') return this.eventGuide() ? $localize`Voice unavailable` : $localize`Voice needs attention`;
     if (this.voiceStatus() !== 'connected') return $localize`Voice conversation`;
+    if (this.voiceAwaitingReply()) return 'Preparing a reply…';
     if (this.eventGuide() && this.voiceMuted()) return $localize`Your microphone is muted`;
     return this.voiceMode() === 'speaking' ? `${this.avatarName()} is speaking` : $localize`Listening`;
   });
@@ -437,6 +441,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     if (this.voiceStatus() === 'connecting') return $localize`Preparing the microphone and voice`;
     if (this.voiceStatus() === 'error') return $localize`Try again or switch to text`;
     if (this.voiceStatus() !== 'connected') return $localize`Start a live conversation`;
+    if (this.voiceAwaitingReply()) return 'Your message was received. The character is preparing an answer.';
     if (this.voiceMuted()) return $localize`Your microphone is muted`;
     return this.voiceMode() === 'speaking' ? $localize`The avatar is answering you` : $localize`Go ahead—ask your question`;
   });
@@ -479,7 +484,13 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.messages.set([{ id: this.id(), role: 'agent', text: opening }]);
       if (this.alterEgoSession()) this.recapTranscript.set([{ role: 'agent', text: opening }]);
     }
-    const atlas = await this.atlasService.getTalkingCardAvatar(this.atlasId(), this.boardId(), this.cardId());
+    let atlas: AtlasItem | null;
+    try {
+      atlas = await this.atlasService.getTalkingCardAvatar(this.atlasId(), this.boardId(), this.cardId());
+    } catch {
+      this.errorMessage.set('The character could not be loaded. Check your connection and reopen the card.');
+      atlas = null;
+    }
     this.atlas.set(atlas);
     this.unavailable.set(!atlas);
     this.loadingAtlas.set(false);
@@ -650,6 +661,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     if (!question || !conversation || this.voiceStatus() !== 'connected') return;
     this.draft.set('');
     this.appendMessage('user', question);
+    this.voiceAwaitingReply.set(true);
     this.updateConversationClosingIntent(question);
     conversation.sendUserMessage(question);
     this.activity.emit('message');
@@ -669,6 +681,8 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       return;
     }
     this.voiceStatus.set('connecting');
+    this.voiceAwaitingReply.set(false);
+    this.voiceConnectingDetail.set('Preparing your voice session and loading the audio connection.');
     this.voiceMode.set(null);
     this.errorMessage.set(null);
     this.creditPrompt.set(null);
@@ -745,6 +759,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       if (!eventSettings) voiceContext.instruction += `\n${this.conversationClosingInstruction()}`;
       const memoryInstruction = String(session.dynamicVariables?.['board_visitor_memory'] || session.boardMemory?.instruction || '');
       if (memoryInstruction) voiceContext.instruction += `\n${memoryInstruction}`;
+      this.voiceConnectingDetail.set('Opening the live connection. If your browser asks, allow microphone access.');
       const conversation = await client.Conversation.startSession({
         ...connection,
         userId: session.userId,
@@ -923,8 +938,8 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
 
   async finishConversation(reason: ConversationCompletionReason = 'ended'): Promise<void> {
     if (!this.alterEgoSession()) this.boardMemory.finish(this.eventTarget(), this.analyticsSessionId);
-    if (this.conversationStage() !== 'conversation' || this.finishingConversation) return;
-    this.finishingConversation = true;
+    if (this.conversationStage() !== 'conversation' || this.finishingConversation()) return;
+    this.finishingConversation.set(true);
     this.endTextAnalytics();
     try {
       await this.endVoice();
@@ -937,7 +952,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
         this.closed.emit();
       }
     } finally {
-      this.finishingConversation = false;
+      this.finishingConversation.set(false);
     }
   }
 
@@ -1084,7 +1099,9 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   private handleVoiceMessage(role: ConversationMessage['role'], text: string): void {
     if (!text) return;
     const appended = this.appendMessage(role, text);
+    if (role === 'agent') this.voiceAwaitingReply.set(false);
     if (role === 'user' && appended) {
+      this.voiceAwaitingReply.set(true);
       this.updateConversationClosingIntent(text);
       this.activity.emit('message');
     }
@@ -1128,6 +1145,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
 
   private handleVoiceMode(mode: Exclude<VoiceMode, null>): void {
     this.voiceMode.set(mode);
+    if (mode === 'speaking') this.voiceAwaitingReply.set(false);
     if (this.conversationClosingTimer) clearTimeout(this.conversationClosingTimer);
     if (this.conversationClosingRequested && mode === 'speaking') this.conversationClosingSpoke = true;
     this.scheduleConversationClosing();

@@ -6,7 +6,7 @@ Creators configure a title, world, portrait direction and 3–8 ordered question
 
 ## Guest experience
 
-A display name, portrait and explicit photo consent are required before starting. A private capability is issued by the server; it is also required by the existing voice-session endpoint when the card has an Alter Ego configuration. Voice still uses the existing client/session/credit/interruption machinery. Text uses a private endpoint with fixed question progression. Paused voice transcripts can be saved to the private interview and resumed. Guests can switch between voice and text.
+A display name, portrait and explicit photo consent are required before starting. Signed-in visitors start with their editable account display name; signed-out and anonymous visitors enter one. A private capability is issued by the server; it is also required by the existing voice-session endpoint when the card has an Alter Ego configuration. Voice still uses the existing client/session/credit/interruption machinery. Text uses a private endpoint with fixed question progression. Paused voice transcripts can be saved to the private interview and resumed. Guests can switch between voice and text.
 
 After the interview, a delivery email is entered explicitly. The backend validates that the approved questions were answered (an explicit pass counts); incomplete interviews return the missing questions. The result and portrait brief are generated, validated, and queued. Background rendering continues if the guest leaves the page.
 
@@ -33,7 +33,7 @@ SendGrid submission is separately reserved. Confirmed rejections can be retried.
 
 ## Checks and deployment
 
-Validation passed: 195 Angular regression tests, 27 Firebase integration tests covering the new flow plus existing Talking Cards and Event Talking Cards, and six model/rendering/email checks. The localized production build and bundle budgets passed. Live Gemini checks exercised both structured profile generation and Nano Banana reference-image rendering with synthetic test data; email submission is mocked in integration tests.
+Validation passed: 207 Angular regression tests, 29 Firebase integration tests covering the new flow plus existing Talking Cards and Event Talking Cards, and six model/rendering/email checks. The localized production build and bundle budgets passed. Live Gemini checks exercised both structured profile generation and Nano Banana reference-image rendering with synthetic test data; email submission is mocked in integration tests.
 
 ```sh
 npm run test:alter-ego
@@ -51,3 +51,13 @@ firebase deploy --only hosting --project living-atlas-7622a
 A parallel deployment hit the project’s regional Cloud Run CPU quota; deploying one function at a time succeeded. The first failed creation also required restoring the normal public invocation policy for the guest callable; private session keys remain mandatory inside the handler. The deployment script stops on failure so the remaining batches can be retried without disturbing successful functions.
 
 The new handlers use the existing `GEMINI_API_KEY` and `SENDGRID_API_KEY`. No new paid provider or credential is required. Billing was enabled and live checks succeeded with `gemini-3.1-flash-image`, including a reference-image request. The exact AI Studio prepaid balance was not exposed by the available CLI and the AI Studio dashboard required Google sign-in; successful requests verify current availability, not the size of a remaining balance.
+
+## Voice startup regression
+
+The shared `ChatService.createElevenLabsVoiceSession` must forward `alterEgoSessionId` and `alterEgoKey` in its callable payload for this experience. Declaring these fields in the TypeScript options alone does not transmit them. Omitting them produces the callable’s HTTP 404 / “This private session is unavailable” response even when the photo session exists. The browser regression suite now exercises the real Firebase callable serializer with a replaced network transport; the backend integration suite also starts the real voice-session factory with valid and invalid private credentials.
+
+## Activity and email delivery feedback
+
+All three talking-card experiences share a visible activity panel for character loading, voice connection, waiting for an answer, saving/ending, itinerary preparation and email submission. Active panels show a spinner, an explicit stage and elapsed time. Longer waits are acknowledged without inventing a completion percentage. Timers stop when panels close, and reduced-motion settings are respected. Alter Ego also distinguishes queued artwork from running generation, reports the last successful status check, allows a manual status refresh and shows email status above the finished card. Expired or deleted sessions stop polling and show a terminal error.
+
+SendGrid’s Mail helper preserves plain attachment objects inside arrays, so a camel-case `contentId` was reaching the API without the required `content_id`. The Alter Ego sender now uses the SDK Attachment helper so its `toJSON` produces the correct wire shape. A live no-delivery sandbox check reproduced the original 400 and accepted the corrected payload with HTTP 200. Integration tests inspect the real SDK wire payload and verify retry reuses the existing artwork and private link. Failed provider submissions log only session ID, numeric status and delivery state; addresses, keys and email content are not logged.

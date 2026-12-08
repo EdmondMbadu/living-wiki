@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 const require = createRequire(new URL('../../functions/package.json', import.meta.url));
 process.env.GCLOUD_PROJECT = 'demo-living-wiki';
 const { db } = require('./lib/firebase');
@@ -108,6 +109,35 @@ test('voice sessions follow board access without publishing the avatar or callin
     globalThis.fetch = originalFetch;
     keys.forEach((key, index) => { if (previous[index] === undefined) delete process.env[key]; else process.env[key] = previous[index]; });
   }
+});
+
+test('Alter Ego voice startup accepts the private session credentials and rejects missing or wrong keys', async (context) => {
+  const { createElevenLabsVoiceSession } = require('./lib/index');
+  const { ALTER_EGO_DEFAULTS } = require('./lib/alter-ego-model');
+  const { Timestamp } = require('firebase-admin/firestore');
+  const sessionId = 'talking-alter-ego-private-session';
+  const key = 'a'.repeat(64);
+  const ref = db.collection('alter_ego_sessions').doc(sessionId);
+  const keys = { ELEVENLABS_API_KEY: 'local-fixture-key', ELEVENLABS_AGENT_ID: 'agent_local_fixture' };
+  const previous = Object.entries(keys).map(([name]) => [name, process.env[name]]);
+  Object.assign(process.env, keys);
+  context.after(async () => {
+    await ref.delete();
+    for (const [name, value] of previous) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+  });
+  context.mock.method(globalThis, 'fetch', async () => Response.json({signed_url:'wss://example.test/alter-ego',voices:[]}));
+  await db.collection('boards').doc(boardId).set({...board,cards:[{...card,title:'George Washington',conversation:{...card.conversation,alterEgo:ALTER_EGO_DEFAULTS}}]});
+  await ref.set({boardId,cardId,atlasId,name:'Alex',hostName:'George Washington',settings:ALTER_EGO_DEFAULTS,turns:[],status:'interview',keyHash:createHash('sha256').update(key).digest('hex'),expiresAt:Timestamp.fromMillis(Date.now()+3600000)});
+  const data={atlasId,...target,experience:'alter-ego',anonymousVisitorId:'visitor_fixture_12345678',connectionType:'websocket'};
+  await assert.rejects(createElevenLabsVoiceSession.run({data}), {code:'not-found'});
+  await assert.rejects(createElevenLabsVoiceSession.run({data:{...data,alterEgoSessionId:sessionId,alterEgoKey:'b'.repeat(64)}}), {code:'not-found'});
+  const session=await createElevenLabsVoiceSession.run({data:{...data,alterEgoSessionId:sessionId,alterEgoKey:key}});
+  assert.equal(session.signedUrl,'wss://example.test/alter-ego');
+  assert.equal(session.boardMemory,null);
+  assert.match(session.dynamicVariables.atlas_persona_instruction,/approved questions/i);
+  assert.match(session.dynamicVariables.atlas_persona_instruction,/Alex/);
 });
 
 test('a shared board-library voice can be previewed, saved, and used by a Talking Card', async (context) => {

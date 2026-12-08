@@ -75,6 +75,11 @@
       }
     </header>
 
+    @if (finishingConversation()) {
+      <app-card-progress label="Ending the call and saving your conversation…" detail="Please wait while the recap form is prepared." />
+    } @else if (eventLanguageChanging()) {
+      <app-card-progress label="Switching language…" detail="Updating the character and reconnecting voice if needed." />
+    }
     @if (conversationStage() === 'conversation') {
       <nav class="talking-chat__languages" aria-label="Guide language" i18n-aria-label>
         @for (language of featuredEventLanguages(); track language.id) {
@@ -144,6 +149,9 @@
             <strong dir="auto">{{ avatarName() }}</strong>
           </div>
 
+          @if (recapSending()) {
+            <app-card-progress label="Preparing and sending your recap…" detail="Collecting the conversation, useful links and attachments. Please wait for confirmation." />
+          }
           <form class="talking-chat__recap-form conversation-recap__form" (submit)="sendRecap($event)" [attr.aria-busy]="recapSending()">
             <label for="talking-card-recap-email">{{ templateText.message7 }}</label>
             <input
@@ -266,9 +274,9 @@
       }
 
       @if (loadingAtlas()) {
-      <div class="talking-chat__state"><span class="material-symbols-outlined talking-chat__spin">progress_activity</span><p i18n>Preparing the conversation…</p></div>
+      <div class="talking-chat__state"><app-card-progress label="Preparing the conversation…" detail="Loading the character, voice settings and conversation controls." /></div>
       } @else if (unavailable()) {
-        <div class="talking-chat__state"><span class="material-symbols-outlined">lock</span><h3 i18n>This avatar is unavailable</h3><p i18n>It may be private, unpublished, or no longer exist. The card remains visible, but conversation is disabled.</p></div>
+        <div class="talking-chat__state"><span class="material-symbols-outlined">lock</span><h3 i18n>This avatar is unavailable</h3><p i18n>It may be private, unpublished, or no longer exist. The card remains visible, but conversation is disabled.</p>@if (errorMessage()) { <p role="alert">{{ errorMessage() }}</p> }</div>
       } @else if (conversationMode() === 'voice') {
         <div class="talking-chat__voice-experience" [class.is-connected]="voiceStatus() === 'connected'" [class.has-transcript]="voiceStatus() === 'connected' || (!eventGuide() && messages().length > 1)" role="tabpanel" aria-label="Voice conversation" i18n-aria-label>
           <div class="talking-chat__voice-stage">
@@ -300,6 +308,11 @@
             </div>
 
             <div class="talking-chat__voice-details">
+              @if (voiceStatus() === 'connecting') {
+                <app-card-progress label="Connecting to the character…" [detail]="voiceConnectingDetail()" />
+              } @else if (voiceStatus() === 'connected' && voiceAwaitingReply()) {
+                <app-card-progress label="Preparing a reply…" detail="Your message was received. The character is preparing an answer." />
+              }
               @if (voiceStatus() === 'idle') {
                 <h3 class="talking-chat__greeting">{{ greeting() }}</h3>
                 @if (cardSubtitle() || eventGuide()) { <p class="talking-chat__role" [attr.dir]="contentDirection()" [attr.lang]="contentLocale()">{{ cardSubtitle() || templateText.message21 }}</p> }
@@ -405,7 +418,7 @@
               <span>{{ message.role === 'user' ? templateText.message14 : avatarName() }}</span><p dir="auto">{{ message.text }}</p>
             </div>
           }
-          @if (submitting()) { <div class="talking-chat__typing" aria-label="Avatar is answering" i18n-aria-label><i></i><i></i><i></i></div> }
+          @if (submitting()) { <app-card-progress label="Preparing a reply…" detail="Your message was received. The character is preparing an answer." /> }
         </div>
 
         @if (showStarters()) {

@@ -42,6 +42,7 @@ describe('Event Guide itinerary and email', () => {
     await page.send(new Event('submit'));
     fixture.detectChanges();
     expect(events.send).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.querySelector('app-card-progress').textContent).toContain('Preparing and sending your event email');
     expect(fixture.nativeElement.querySelector('.event-guide__email-skip').disabled).toBeTrue();
     await Promise.resolve();
     fixture.detectChanges();

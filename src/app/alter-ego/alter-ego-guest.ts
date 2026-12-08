@@ -1,6 +1,8 @@
+import { CardProgress } from '../card-progress/card-progress';
 import {
   Component,
   computed,
+  effect,
   OnInit,
   OnDestroy,
   inject,
@@ -9,6 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { AuthService } from '../auth.service';
 import { TalkingCardConversationComponent } from '../talking-card-conversation/talking-card-conversation';
 import { AlterEgoService, type AlterEgoView } from './alter-ego.service';
 import { AlterEgoResult } from './alter-ego-result';
@@ -21,7 +24,7 @@ import {
 @Component({
   selector: 'app-alter-ego-guest',
   standalone: true,
-  imports: [FormsModule, TalkingCardConversationComponent, AlterEgoResult],
+  imports: [FormsModule, TalkingCardConversationComponent, AlterEgoResult, CardProgress],
   template: ` @if (talking() && credential(); as session) {
       <app-talking-card-conversation
         [atlasId]="atlasId()"
@@ -63,7 +66,25 @@ import {
             Talk with {{ hostName() }}. Discover your fictional character. Keep a card that is yours
             on both sides.
           </p>
-          @if (!credential()) {
+          @if (busy()) {
+            <app-card-progress
+              [label]="operation()"
+              detail="Please wait for this step to finish. Your progress is kept in this private session."
+            />
+          }
+          @if (connectionIssue()) {
+            <app-card-progress
+              state="waiting"
+              label="Connection interrupted"
+              [detail]="connectionIssue()"
+            />
+          }
+          @if (restoring()) {
+            <app-card-progress
+              label="Opening your private session…"
+              detail="Checking for a saved interview or finished card."
+            />
+          } @else if (!credential()) {
             <form (submit)="$event.preventDefault(); start()">
               <label
                 >Display name<input
@@ -74,6 +95,9 @@ import {
                   autocomplete="nickname"
                   [disabled]="busy()"
               /></label>
+              @if (accountName()) {
+                <p class="ego-hint">From your account. You can change it for this card.</p>
+              }
               <label
                 >Your portrait photo (required)<input
                   type="file"
@@ -81,6 +105,12 @@ import {
                   [disabled]="busy()"
                   (change)="choosePhoto($event)"
               /></label>
+              @if (photoReading()) {
+                <app-card-progress
+                  label="Reading your photo…"
+                  detail="Preparing the portrait preview on this device."
+                />
+              }
               @if (photo()) {
                 <img class="ego-selfie" [src]="photo()" alt="Your selected portrait" /><button
                   type="button"
@@ -107,38 +137,62 @@ import {
               <button
                 class="ego-primary"
                 type="submit"
-                [disabled]="busy() || !photo() || !consent || !name.trim()"
+                [disabled]="busy() || photoReading() || !photo() || !consent || !name.trim()"
               >
                 {{ busy() ? 'Preparing your interview…' : 'Begin my character interview' }}
               </button>
             </form>
+          } @else if (view()?.status === 'unavailable') {
+            <app-card-progress
+              state="error"
+              label="This private session is no longer available"
+              detail="It may have expired or been deleted. Close this window and start a new character experience."
+            />
           } @else if (view()?.status === 'ready') {
-            <app-alter-ego-result [view]="view()" />
-            <p role="status">
-              {{
-                view()?.emailStatus === 'sent'
-                  ? 'Your card was emailed.'
-                  : view()?.emailStatus === 'uncertain'
-                    ? 'Your card is ready. Email delivery is awaiting confirmation; download your copy here.'
-                    : view()?.emailStatus === 'failed'
-                      ? 'Your card is ready, but email delivery failed.'
-                      : 'Your card is ready. Preparing your email…'
-              }}
-            </p>
+            @if (imageLoading()) {
+              <app-card-progress
+                label="Loading both card sides…"
+                detail="Preparing your portrait, stats and downloads."
+              />
+            }
+            @if (!busy()) {
+              <app-card-progress
+                [state]="emailProgressState()"
+                [label]="emailProgressLabel()"
+                [detail]="emailProgressDetail()"
+              />
+            }
             @if (view()?.emailStatus === 'failed') {
               <button type="button" [disabled]="busy()" (click)="retryEmail()">
                 Retry email delivery
               </button>
             }
+            <app-alter-ego-result [view]="view()" />
           } @else if (view()?.status === 'generating' || view()?.status === 'queued') {
-            <div class="ego-progress" role="status">
-              <span class="material-symbols-outlined">auto_awesome</span>
-              <h2>Creating both sides of your card…</h2>
-              <p>
-                Your interview is complete. You can leave this page; we will email your souvenir
-                when it is ready.
-              </p>
-            </div>
+            <app-card-progress
+              [state]="view()?.status === 'queued' ? 'waiting' : 'working'"
+              [label]="
+                view()?.status === 'queued'
+                  ? 'Your artwork is queued'
+                  : 'Creating your portrait and both card sides…'
+              "
+              detail="Image generation can take a few minutes. You can leave this page; we will email your card when it is ready."
+            />
+            <ol class="ego-stages" aria-label="Souvenir progress">
+              <li class="is-done">✓ Interview complete</li>
+              <li class="is-active">
+                {{
+                  view()?.status === 'queued' ? 'Artwork waiting to start' : 'Artwork in progress'
+                }}
+              </li>
+              <li>Email follows when artwork is ready</li>
+            </ol>
+            @if (lastChecked()) {
+              <p class="ego-hint">Last checked: {{ lastChecked() }} · checks every 4 seconds.</p>
+            }
+            <button type="button" [disabled]="checking()" (click)="checkNow()">
+              {{ checking() ? 'Checking status…' : 'Check status now' }}
+            </button>
           } @else {
             <p>
               {{
@@ -183,7 +237,7 @@ import {
           @if (error() || view()?.error) {
             <p role="alert" class="ego-error">{{ error() || view()?.error }}</p>
           }
-          @if (credential()) {
+          @if (credential() && view()?.status !== 'unavailable') {
             <button class="ego-delete" type="button" [disabled]="busy()" (click)="remove()">
               Delete my private session and images
             </button>
@@ -195,6 +249,11 @@ import {
 })
 export class AlterEgoGuest implements OnInit, OnDestroy {
   readonly api = inject(AlterEgoService);
+  private readonly auth = inject(AuthService);
+  readonly accountName = computed(() => {
+    const user = this.auth.user();
+    return user && !user.isAnonymous ? this.auth.displayName().trim().slice(0, 40) : '';
+  });
   readonly boardId = input.required<string>();
   readonly cardId = input.required<string>();
   readonly atlasId = input.required<string>();
@@ -214,6 +273,44 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
   readonly credential = signal<AlterEgoCredential | null>(null);
   readonly talking = signal(false);
   readonly busy = signal(false);
+  readonly operation = signal('Preparing your session…');
+  readonly restoring = signal(true);
+  readonly photoReading = signal(false);
+  readonly checking = signal(false);
+  readonly imageLoading = signal(false);
+  readonly connectionIssue = signal('');
+  readonly lastChecked = signal('');
+  readonly emailProgressState = computed(() =>
+    this.view()?.emailStatus === 'sent'
+      ? 'success'
+      : this.view()?.emailStatus === 'failed'
+        ? 'error'
+        : this.view()?.emailStatus === 'uncertain'
+          ? 'notice'
+          : this.view()?.emailStatus === 'sending'
+            ? 'working'
+            : 'waiting',
+  );
+  readonly emailProgressLabel = computed(() =>
+    this.view()?.emailStatus === 'sent'
+      ? 'Your card was emailed'
+      : this.view()?.emailStatus === 'failed'
+        ? 'Email delivery failed'
+        : this.view()?.emailStatus === 'uncertain'
+          ? 'Email confirmation unavailable'
+          : this.view()?.emailStatus === 'sending'
+            ? 'Sending your card by email…'
+            : 'Your email is queued',
+  );
+  readonly emailProgressDetail = computed(() =>
+    this.view()?.emailStatus === 'sent'
+      ? 'The email service accepted your card. Check your inbox and spam folder.'
+      : this.view()?.emailStatus === 'failed'
+        ? 'Your card is ready. Download it below or use Retry email delivery.'
+        : this.view()?.emailStatus === 'uncertain'
+          ? 'Your card is ready to download. We will not automatically resend an unconfirmed email, to avoid duplicates.'
+          : 'Your artwork is ready and safe to download. Waiting for the email service to confirm submission.',
+  );
   readonly error = signal('');
   readonly view = signal<AlterEgoView | null>(null);
   readonly turns = signal<AlterEgoTurn[]>([]);
@@ -222,11 +319,20 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
   private timer?: ReturnType<typeof setTimeout>;
   private destroyed = false;
   private language = 'en';
+  constructor() {
+    effect(() => {
+      const name = this.accountName();
+      if (name && !this.name.trim()) this.name = name;
+    });
+  }
   private storageKey() {
     return `livingwiki:alter-ego:${this.boardId()}:${this.cardId()}`;
   }
   async ngOnInit() {
-    if (typeof sessionStorage === 'undefined') return;
+    if (typeof sessionStorage === 'undefined') {
+      this.restoring.set(false);
+      return;
+    }
     try {
       const raw = sessionStorage.getItem(this.storageKey());
       if (!raw) return;
@@ -241,6 +347,8 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
         await this.poll();
     } catch {
       sessionStorage.removeItem(this.storageKey());
+    } finally {
+      this.restoring.set(false);
     }
   }
   greeting() {
@@ -259,6 +367,8 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
       this.error.set('Choose a JPEG, PNG or WebP portrait under 4 MB.');
       return;
     }
+    this.photo.set('');
+    this.photoReading.set(true);
     try {
       const data = await new Promise<string>((resolve, reject) => {
         const r = new FileReader();
@@ -269,10 +379,14 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
       this.photo.set(data);
     } catch {
       this.error.set('Your photo could not be read. Please try another.');
+    } finally {
+      this.photoReading.set(false);
     }
   }
   async start() {
-    if (this.busy() || !this.photo() || !this.consent || !this.name.trim()) return;
+    if (this.busy() || this.photoReading() || !this.photo() || !this.consent || !this.name.trim())
+      return;
+    this.operation.set('Uploading your photo and creating a private session…');
     this.busy.set(true);
     this.error.set('');
     try {
@@ -301,6 +415,7 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
     this.talking.set(false);
     const c = this.credential();
     if (c) {
+      this.operation.set('Saving your interview…');
       this.busy.set(true);
       try {
         const saved = await this.api.save(c, value.turns);
@@ -315,6 +430,7 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
   async complete() {
     const c = this.credential();
     if (!c || this.busy()) return;
+    this.operation.set('Checking your answers and preparing your character…');
     this.busy.set(true);
     this.error.set('');
     try {
@@ -336,11 +452,17 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
   }
   async poll() {
     const c = this.credential();
-    if (!c || this.destroyed) return;
+    if (!c || this.destroyed || this.checking()) return;
+    this.checking.set(true);
     try {
       let v = await this.api.read(c);
-      if (v.status === 'ready' && !this.view()?.images) v = await this.api.read(c, true);
-      else if (this.view()?.images) v = { ...v, images: this.view()!.images };
+      this.connectionIssue.set('');
+      this.lastChecked.set(new Date().toLocaleTimeString());
+      if (v.status === 'ready' && !this.view()?.images) {
+        this.view.set(v);
+        this.imageLoading.set(true);
+        v = await this.api.read(c, true);
+      } else if (this.view()?.images) v = { ...v, images: this.view()!.images };
       if (this.destroyed) return;
       this.view.set(v);
       if (
@@ -350,15 +472,36 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
         this.timer = setTimeout(() => void this.poll(), 4000);
     } catch (e) {
       if (!this.destroyed) {
-        this.error.set(this.message(e));
+        const code = (e as { code?: string })?.code;
+        if (
+          code === 'functions/not-found' ||
+          code === 'functions/permission-denied' ||
+          code === 'functions/unauthenticated'
+        ) {
+          this.connectionIssue.set('');
+          this.view.update((view) => (view ? { ...view, status: 'unavailable', error: '' } : null));
+          return;
+        }
+        this.connectionIssue.set(
+          'Rechecking in 10 seconds. You can keep this page open while the connection recovers.',
+        );
         this.timer = setTimeout(() => void this.poll(), 10000);
       }
+    } finally {
+      this.checking.set(false);
+      this.imageLoading.set(false);
     }
+  }
+  checkNow() {
+    clearTimeout(this.timer);
+    void this.poll();
   }
   async retryEmail() {
     const c = this.credential();
-    if (!c) return;
+    if (!c || this.busy()) return;
+    this.operation.set('Retrying email delivery…');
     this.busy.set(true);
+    this.error.set('');
     try {
       await this.api.retryEmail(c);
       await this.poll();
@@ -371,6 +514,7 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
   async remove() {
     const c = this.credential();
     if (!c || this.busy()) return;
+    this.operation.set('Deleting your private session…');
     this.busy.set(true);
     try {
       await this.api.delete(c);

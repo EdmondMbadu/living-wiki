@@ -1,3 +1,4 @@
+import { CardProgress } from '../card-progress/card-progress';
 import { Meta } from '@angular/platform-browser';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
@@ -6,17 +7,31 @@ import { AlterEgoResult } from './alter-ego-result';
 @Component({
   selector: 'app-alter-ego-page',
   standalone: true,
-  imports: [AlterEgoResult],
+  imports: [AlterEgoResult, CardProgress],
   template: `<main class="ego-private-page">
     <a href="/">LivingWiki</a>
     @if (error()) {
-      <p role="alert">{{ error() }}</p>
+      <app-card-progress
+        [state]="deleted() ? 'success' : 'error'"
+        [label]="deleted() ? 'Your private card was deleted' : 'Unable to open your private card'"
+        [detail]="error()"
+      />
     } @else if (view()) {
-      <app-alter-ego-result [view]="view()" /><button type="button" (click)="remove()">
+      <app-alter-ego-result [view]="view()" />
+      @if (deleting()) {
+        <app-card-progress
+          label="Deleting your private web result…"
+          detail="Removing the stored card and images."
+        />
+      }
+      <button type="button" [disabled]="deleting()" (click)="remove()">
         Delete my private web result
       </button>
     } @else {
-      <p role="status">Opening your private card…</p>
+      <app-card-progress
+        label="Opening your private card…"
+        detail="Loading both sides of your card and the download files."
+      />
     }
   </main>`,
   styleUrl: './alter-ego.css',
@@ -27,6 +42,8 @@ export class AlterEgoPage implements OnInit {
   private readonly api = inject(AlterEgoService);
   readonly view = signal<AlterEgoView | null>(null);
   readonly error = signal('');
+  readonly deleting = signal(false);
+  readonly deleted = signal(false);
   private credential = { sessionId: '', key: '' };
   async ngOnInit() {
     this.meta.updateTag({ name: 'robots', content: 'noindex, nofollow, noarchive' });
@@ -42,12 +59,17 @@ export class AlterEgoPage implements OnInit {
     }
   }
   async remove() {
+    if (this.deleting()) return;
+    this.deleting.set(true);
     try {
       await this.api.delete(this.credential);
       this.view.set(null);
+      this.deleted.set(true);
       this.error.set('Your private web result and stored images have been deleted.');
     } catch {
       this.error.set('The result could not be deleted. Please try again.');
+    } finally {
+      this.deleting.set(false);
     }
   }
 }

@@ -240,3 +240,5 @@ input:focus-visible {
     padding: 10px;
   }
 }
+
+.ego-stages {display:grid;gap:10px;list-style:none;padding:0;margin:20px 0;font-size:13px;color:#766a57}.ego-stages li {padding:10px 12px;border-left:3px solid #d5c6aa;background:#f1e6ce;border-radius:0 8px 8px 0}.ego-stages .is-done {border-color:#318260;color:#286247}.ego-stages .is-active {border-color:#a46b26;color:#6e451d;font-weight:600}
