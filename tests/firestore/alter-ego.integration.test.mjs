@@ -262,6 +262,7 @@ test('missing answers block rendering; a complete interview queues exactly one j
   const ready = (await ref.get()).data();
   assert.equal(ready.status, 'ready');
   assert.equal(ready.emailStatus, 'sent');
+  assert.equal(ready.cardBrandVersion, 1);
   assert.equal(ready.turns, undefined);
   assert.equal(ready.email, undefined);
   assert.equal(ready.deliveryKey, undefined);
@@ -270,6 +271,24 @@ test('missing answers block rendering; a complete interview queues exactly one j
   assert.match(result.images.combined, /^data:image\/png;base64,/);
   assert.equal(result.keyHash, undefined);
   assert.equal(result.viewKeyHash, undefined);
+  await ref.update({ cardBrandVersion: 0 });
+  const legacy = await call(f.readAlterEgoSession, { ...credential, includeImages: true });
+  assert(
+    (
+      await sharp(Buffer.from(legacy.images.front.split(',')[1], 'base64'))
+        .raw()
+        .toBuffer()
+    ).equals(
+      await sharp(Buffer.from(result.images.front.split(',')[1], 'base64'))
+        .raw()
+        .toBuffer(),
+    ),
+  );
+  assert.equal(
+    (await ref.get()).data().cardBrandVersion,
+    0,
+    'Viewing an older card does not overwrite private stored assets',
+  );
 });
 test('a rejected email retries the existing card without rerendering or losing its private link', async () => {
   const photo =
@@ -301,6 +320,7 @@ test('a rejected email retries the existing card without rerendering or losing i
   assert(failed.deliveryKey);
   assert.equal(failed.email, 'guest@example.org');
   const renders = generated;
+  await ref.update({ cardBrandVersion: 0 });
   const retried = await call(f.retryAlterEgoEmail, c);
   assert.equal(retried.status, 'sent');
   assert.equal(generated, renders);

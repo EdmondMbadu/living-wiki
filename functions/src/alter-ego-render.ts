@@ -1,5 +1,51 @@
 import sharp from 'sharp';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { AlterEgoProfile } from './alter-ego-model';
+
+// Bundle the existing official logo so images never depend on an external asset request.
+const logo = readFileSync(join(__dirname, '../assets/livingwiki-card-logo.png')).toString('base64');
+const brandedFooter = Buffer.from(
+  `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="636" height="26" viewBox="0 0 636 26"><rect width="636" height="26" fill="#efd7a6"/><image x="113" y="1" width="126" height="24" preserveAspectRatio="xMidYMid meet" xlink:href="data:image/png;base64,${logo}"/><path d="M245 5V21" stroke="#b59a65"/><text x="254" y="16" font-family="DejaVu Sans,sans-serif" font-size="11.5" fill="#76552a" textLength="268" lengthAdjust="spacingAndGlyphs">FICTIONAL CHARACTER · FOR ENTERTAINMENT</text></svg>`,
+);
+let footerImage: Promise<Buffer> | undefined;
+export const ALTER_EGO_CARD_BRAND_VERSION = 1;
+
+/** Also refreshes existing private results, without another portrait generation. */
+export async function brandAlterEgoCards(cards: { front: Buffer; back: Buffer }): Promise<{
+  front: Buffer;
+  back: Buffer;
+  combined: Buffer;
+}> {
+  const footer = await (footerImage ??= sharp(brandedFooter).ensureAlpha().raw().toBuffer());
+  const brandSide = async (input: Buffer) => {
+    const { data, info } = await sharp(input)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    if (info.width !== 720 || info.height !== 1000)
+      throw new Error('Unexpected character card dimensions.');
+    // Replace only the footer pixels, preserving portrait/text pixels and transparent edges exactly.
+    for (let row = 0; row < 26; row++) {
+      footer.copy(data, ((942 + row) * 720 + 42) * 4, row * 636 * 4, (row + 1) * 636 * 4);
+    }
+    return sharp(data, { raw: { width: 720, height: 1000, channels: 4 } })
+      .png()
+      .toBuffer();
+  };
+  const front = await brandSide(cards.front);
+  const back = await brandSide(cards.back);
+  const combined = await sharp({
+    create: { width: 1488, height: 1048, channels: 3, background: '#38271c' },
+  })
+    .composite([
+      { input: front, left: 16, top: 24 },
+      { input: back, left: 752, top: 24 },
+    ])
+    .png()
+    .toBuffer();
+  return { front, back, combined };
+}
 export const escapeEgoHtml = (value: string): string =>
   value.replace(
     /[&<>"']/g,
@@ -53,7 +99,7 @@ function lines(
 }
 const base = (inside: string) =>
   Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="1000" viewBox="0 0 720 1000"><rect width="720" height="1000" rx="34" fill="#efd7a6"/><rect x="14" y="14" width="692" height="972" rx="26" fill="none" stroke="#8c591f" stroke-width="10"/><rect x="30" y="30" width="660" height="940" rx="20" fill="none" stroke="#cfa348" stroke-width="4"/>${inside}<text x="360" y="956" text-anchor="middle" font-family="DejaVu Sans,sans-serif" font-size="13" fill="#76552a">LIVINGWIKI · FICTIONAL CHARACTER · FOR ENTERTAINMENT</text></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="1000" viewBox="0 0 720 1000"><rect width="720" height="1000" rx="34" fill="#efd7a6"/><rect x="14" y="14" width="692" height="972" rx="26" fill="none" stroke="#8c591f" stroke-width="10"/><rect x="30" y="30" width="660" height="940" rx="20" fill="none" stroke="#cfa348" stroke-width="4"/>${inside}</svg>`,
   );
 export async function renderAlterEgoCards(
   profile: AlterEgoProfile,
@@ -102,16 +148,7 @@ export async function renderAlterEgoCards(
   )
     .png()
     .toBuffer();
-  const combined = await sharp({
-    create: { width: 1488, height: 1048, channels: 3, background: '#38271c' },
-  })
-    .composite([
-      { input: front, left: 16, top: 24 },
-      { input: back, left: 752, top: 24 },
-    ])
-    .png()
-    .toBuffer();
-  return { front, back, combined };
+  return brandAlterEgoCards({ front, back });
 }
 export function alterEgoEmail(
   profile: AlterEgoProfile,

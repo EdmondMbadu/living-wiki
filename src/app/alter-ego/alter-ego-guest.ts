@@ -15,6 +15,7 @@ import { AuthService } from '../auth.service';
 import { TalkingCardConversationComponent } from '../talking-card-conversation/talking-card-conversation';
 import { AlterEgoService, type AlterEgoView } from './alter-ego.service';
 import { AlterEgoResult } from './alter-ego-result';
+import { AlterEgoPhoto } from './alter-ego-photo';
 import {
   ALTER_EGO_PRIVACY,
   type AlterEgoCredential,
@@ -24,7 +25,13 @@ import {
 @Component({
   selector: 'app-alter-ego-guest',
   standalone: true,
-  imports: [FormsModule, TalkingCardConversationComponent, AlterEgoResult, CardProgress],
+  imports: [
+    FormsModule,
+    TalkingCardConversationComponent,
+    AlterEgoResult,
+    AlterEgoPhoto,
+    CardProgress,
+  ],
   template: ` @if (talking() && credential(); as session) {
       <app-talking-card-conversation
         [atlasId]="atlasId()"
@@ -98,26 +105,17 @@ import {
               @if (accountName()) {
                 <p class="ego-hint">From your account. You can change it for this card.</p>
               }
-              <label
-                >Your portrait photo (required)<input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  [disabled]="busy()"
-                  (change)="choosePhoto($event)"
-              /></label>
+              <app-alter-ego-photo
+                [photo]="photo()"
+                [disabled]="busy() || photoReading()"
+                (selected)="choosePhoto($event)"
+                (removed)="photo.set('')"
+              />
               @if (photoReading()) {
                 <app-card-progress
                   label="Reading your photo…"
                   detail="Preparing the portrait preview on this device."
                 />
-              }
-              @if (photo()) {
-                <img class="ego-selfie" [src]="photo()" alt="Your selected portrait" /><button
-                  type="button"
-                  (click)="photo.set('')"
-                >
-                  Remove photo
-                </button>
               }
               <p class="ego-privacy">{{ privacy }}</p>
               <p class="ego-hint">
@@ -356,9 +354,8 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
       ? `Welcome back. Let us continue. ${this.missing()[0] || 'Pick up the approved interview where we paused.'}`
       : `${this.openingMessage()} ${this.effectiveSettings().questions[0].text}`;
   }
-  async choosePhoto(event: Event) {
-    const file = (event.target as HTMLInputElement).files?.[0];
-    if (!file) return;
+  async choosePhoto(file: File) {
+    if (this.busy() || this.photoReading()) return;
     this.error.set('');
     if (
       file.size > 4 * 1024 * 1024 ||

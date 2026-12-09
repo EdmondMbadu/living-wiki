@@ -7,7 +7,11 @@ const {
   ALTER_EGO_DEFAULTS,
   alterEgoInterviewInstruction,
 } = require('../lib/alter-ego-model');
-const { renderAlterEgoCards, alterEgoEmail } = require('../lib/alter-ego-render');
+const {
+  renderAlterEgoCards,
+  alterEgoEmail,
+  brandAlterEgoCards,
+} = require('../lib/alter-ego-render');
 const raw = {
   nickname: 'The Charming Fixer',
   role: 'Fictional connector',
@@ -90,11 +94,49 @@ test('renderer produces separate recto/verso and one landscape email frame', asy
     assert.equal(m.width, 720);
     assert.equal(m.height, 1000);
     assert.equal(m.format, 'png');
+    const footer = await sharp(assets[side])
+      .extract({ left: 42, top: 942, width: 636, height: 26 })
+      .removeAlpha()
+      .raw()
+      .toBuffer();
+    let greenPixels = 0;
+    for (let i = 0; i < footer.length; i += 3)
+      if (
+        footer[i + 1] > 70 &&
+        footer[i + 1] > footer[i] * 1.2 &&
+        footer[i + 1] > footer[i + 2] * 1.1
+      )
+        greenPixels++;
+    assert(greenPixels > 40, `${side} includes the green LivingWiki logo`);
   }
   const combined = await sharp(assets.combined).metadata();
   assert.equal(combined.width, 1488);
   assert.equal(combined.height, 1048);
   assert.notDeepEqual(assets.front, assets.back);
+  const refreshed = await brandAlterEgoCards(assets);
+  for (const side of ['front', 'back'])
+    assert(
+      (await sharp(refreshed[side]).raw().toBuffer()).equals(
+        await sharp(assets[side]).raw().toBuffer(),
+      ),
+      'Reopening an existing card must not stack logos or change its artwork',
+    );
+  for (const left of [16, 752]) {
+    const footer = await sharp(assets.combined)
+      .extract({ left: left + 42, top: 24 + 942, width: 636, height: 26 })
+      .removeAlpha()
+      .raw()
+      .toBuffer();
+    let greenPixels = 0;
+    for (let i = 0; i < footer.length; i += 3)
+      if (
+        footer[i + 1] > 70 &&
+        footer[i + 1] > footer[i] * 1.2 &&
+        footer[i + 1] > footer[i + 2] * 1.1
+      )
+        greenPixels++;
+    assert(greenPixels > 40, 'Both sides of the email frame include the logo');
+  }
 });
 
 test('unfinished creator drafts survive without becoming publishable', () => {

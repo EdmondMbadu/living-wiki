@@ -61,3 +61,13 @@ The shared `ChatService.createElevenLabsVoiceSession` must forward `alterEgoSess
 All three talking-card experiences share a visible activity panel for character loading, voice connection, waiting for an answer, saving/ending, itinerary preparation and email submission. Active panels show a spinner, an explicit stage and elapsed time. Longer waits are acknowledged without inventing a completion percentage. Timers stop when panels close, and reduced-motion settings are respected. Alter Ego also distinguishes queued artwork from running generation, reports the last successful status check, allows a manual status refresh and shows email status above the finished card. Expired or deleted sessions stop polling and show a terminal error.
 
 SendGrid’s Mail helper preserves plain attachment objects inside arrays, so a camel-case `contentId` was reaching the API without the required `content_id`. The Alter Ego sender now uses the SDK Attachment helper so its `toJSON` produces the correct wire shape. A live no-delivery sandbox check reproduced the original 400 and accepted the corrected payload with HTTP 200. Integration tests inspect the real SDK wire payload and verify retry reuses the existing artwork and private link. Failed provider submissions log only session ID, numeric status and delivery state; addresses, keys and email content are not logged.
+
+## LivingWiki card logo
+
+The official LivingWiki logo is bundled in `functions/assets/livingwiki-card-logo.png` and rendered into the footer on both card sides, next to the fictional-entertainment notice. It is embedded in the image bytes, so it appears in the combined email frame, flipped web card and downloads without an external logo request.
+
+New artwork records the branding version. Existing private cards receive the same footer when their images are read or an email is retried. This reuses their stored front/back artwork, preserves all pixels outside the footer and keeps their access keys and expiration unchanged. Previously downloaded or emailed files remain their recipient’s original copies; reopen the private web card to download the branded version.
+
+## Portrait selection
+
+The portrait step prioritizes **Take a picture**, with a separate **Upload a picture** alternative. The camera uses a front-facing preview without microphone access, captures a JPEG locally and releases the stream on capture, cancellation or dialog close. Browsers without the live-camera API use their native capture picker. Camera errors leave upload available. A selected portrait can be retaken, replaced or removed before the interview. Both sources use the existing file validation, privacy notice, explicit consent and private-session upload flow; opening the camera alone never uploads a photo.

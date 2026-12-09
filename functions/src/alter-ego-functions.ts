@@ -24,7 +24,12 @@ import {
   type AlterEgoSettings,
   type AlterEgoProfile,
 } from './alter-ego-model';
-import { renderAlterEgoCards, alterEgoEmail } from './alter-ego-render';
+import {
+  renderAlterEgoCards,
+  alterEgoEmail,
+  brandAlterEgoCards,
+  ALTER_EGO_CARD_BRAND_VERSION,
+} from './alter-ego-render';
 import { contentLanguageDetails, isContentLanguage } from './content-language';
 const sendgrid = defineSecret('SENDGRID_API_KEY');
 const region = 'us-central1';
@@ -360,6 +365,11 @@ export const completeAlterEgoInterview = onCall(
     return { status: 'queued', profile };
   },
 );
+async function brandedStoredCards(sessionId: string) {
+  const [front] = await bucket().file(path(sessionId, 'front.png')).download();
+  const [back] = await bucket().file(path(sessionId, 'back.png')).download();
+  return brandAlterEgoCards({ front, back });
+}
 async function sendResult(ref: FirebaseFirestore.DocumentReference, record: Data): Promise<void> {
   const claimed = await db.runTransaction(async (tx) => {
     const c = (await tx.get(ref)).data();
@@ -369,7 +379,10 @@ async function sendResult(ref: FirebaseFirestore.DocumentReference, record: Data
   });
   if (!claimed) return;
   try {
-    const [combined] = await bucket().file(path(ref.id, 'combined.png')).download();
+    const combined =
+      record.cardBrandVersion === ALTER_EGO_CARD_BRAND_VERSION
+        ? (await bucket().file(path(ref.id, 'combined.png')).download())[0]
+        : (await brandedStoredCards(ref.id)).combined;
     const url = `https://www.livingwiki.com/alter-ego/${ref.id}#key=${record.deliveryKey}`;
     const copy = alterEgoEmail(record.profile, record.hostName, record.hostImage, url);
     sgMail.setApiKey(sendgrid.value());
@@ -469,10 +482,16 @@ export const generateAlterEgoSouvenir = onDocumentUpdated(
           turns: FieldValue.delete(),
           lastAnswerReply: FieldValue.delete(),
           imageModel: portrait.model,
+          cardBrandVersion: ALTER_EGO_CARD_BRAND_VERSION,
         });
         return true;
       });
-      if (saved) await sendResult(ref, { ...record, status: 'ready' });
+      if (saved)
+        await sendResult(ref, {
+          ...record,
+          status: 'ready',
+          cardBrandVersion: ALTER_EGO_CARD_BRAND_VERSION,
+        });
       else await bucket().deleteFiles({ prefix: `alter-ego-private/${ref.id}/` });
     } catch {
       await db.runTransaction(async (tx) => {
@@ -519,11 +538,17 @@ export const readAlterEgoSession = onCall(
     let images: Data | undefined;
     if (record.status === 'ready' && request.data.includeImages === true) {
       images = {};
-      for (const asset of ['front', 'back', 'combined']) {
-        const [bytes] = await bucket()
-          .file(path(sessionId, `${asset}.png`))
-          .download();
-        images[asset] = `data:image/png;base64,${bytes.toString('base64')}`;
+      if (record.cardBrandVersion !== ALTER_EGO_CARD_BRAND_VERSION) {
+        const branded = await brandedStoredCards(sessionId);
+        for (const asset of ['front', 'back', 'combined'] as const)
+          images[asset] = `data:image/png;base64,${branded[asset].toString('base64')}`;
+      } else {
+        for (const asset of ['front', 'back', 'combined']) {
+          const [bytes] = await bucket()
+            .file(path(sessionId, `${asset}.png`))
+            .download();
+          images[asset] = `data:image/png;base64,${bytes.toString('base64')}`;
+        }
       }
     }
     return {

@@ -4,6 +4,7 @@ import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AlterEgoGuest } from './alter-ego-guest';
 import { AlterEgoResult } from './alter-ego-result';
+import { AlterEgoPhoto } from './alter-ego-photo';
 import { AlterEgoService, type AlterEgoView } from './alter-ego.service';
 import { ALTER_EGO_DEFAULTS } from '../../../functions/src/alter-ego-model';
 
@@ -107,6 +108,22 @@ describe('Alter Ego guest consent and collectible result', () => {
     expect(api.create).not.toHaveBeenCalled();
     expect(f.nativeElement.textContent).toContain('only to create and deliver');
     expect(f.nativeElement.textContent).toContain('required');
+  });
+  it('reads a camera or uploaded picture through the same validated photo flow', async () => {
+    const f = guest();
+    await f.whenStable();
+    const c = f.componentInstance;
+    const original = 'data:image/jpeg;base64,original';
+    c.photo.set(original);
+    await c.choosePhoto(new File(['invalid'], 'portrait.heic', { type: 'image/heic' }));
+    expect(c.photo()).toBe(original);
+    expect(c.error()).toContain('JPEG, PNG or WebP');
+    await c.choosePhoto(new File(['portrait'], 'camera.jpg', { type: 'image/jpeg' }));
+    expect(c.photo()).toBe('data:image/jpeg;base64,cG9ydHJhaXQ=');
+    expect(c.photoReading()).toBeFalse();
+    expect(c.error()).toBe('');
+    expect(api.create).not.toHaveBeenCalled();
+    f.destroy();
   });
   it('restores a failed render after refresh and offers retry using the privately saved interview', async () => {
     api.read.and.resolveTo({
@@ -225,6 +242,117 @@ describe('Alter Ego guest consent and collectible result', () => {
       view.images!.combined,
     );
     expect(api.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('Alter Ego camera and upload choices', () => {
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [AlterEgoPhoto],
+      providers: [provideZonelessChangeDetection()],
+    }).compileComponents();
+    spyOn(HTMLMediaElement.prototype, 'play').and.resolveTo();
+  });
+  function picker() {
+    const f = TestBed.createComponent(AlterEgoPhoto);
+    f.detectChanges();
+    return f;
+  }
+  function camera() {
+    const stop = jasmine.createSpy('stop');
+    return { stop, stream: { getTracks: () => [{ stop }] } as unknown as MediaStream };
+  }
+  it('makes the camera the primary action, with a separate upload alternative and retake state', () => {
+    const f = picker();
+    expect(f.nativeElement.querySelector('button.photo-primary').textContent).toContain(
+      'Take a picture',
+    );
+    expect(f.nativeElement.querySelector('button.photo-secondary').textContent).toContain(
+      'Upload a picture',
+    );
+    expect(f.nativeElement.querySelector('input[capture]').getAttribute('capture')).toBe('user');
+    expect(
+      f.nativeElement.querySelector('input:not([capture])').hasAttribute('capture'),
+    ).toBeFalse();
+    f.componentRef.setInput('photo', 'data:image/jpeg;base64,portrait');
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Picture ready');
+    expect(f.nativeElement.textContent).toContain('Retake picture');
+    f.destroy();
+  });
+  it('requests only the front camera, captures a JPEG and releases the camera', async () => {
+    const { stream, stop } = camera();
+    spyOn(navigator.mediaDevices, 'getUserMedia').and.resolveTo(stream);
+    // A fake stream cannot be assigned to Chrome’s native srcObject setter.
+    spyOnProperty(HTMLMediaElement.prototype, 'srcObject', 'set').and.stub();
+    const f = picker();
+    const selected = jasmine.createSpy('selected');
+    f.componentInstance.selected.subscribe(selected);
+    await f.componentInstance.openCamera(f.nativeElement.querySelector('input[capture]'));
+    f.detectChanges();
+    await f.whenStable();
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith({
+      video: { facingMode: 'user', width: { ideal: 1200 }, height: { ideal: 1600 } },
+      audio: false,
+    });
+    const video: HTMLVideoElement = f.nativeElement.querySelector('video');
+    Object.defineProperties(video, { videoWidth: { value: 1200 }, videoHeight: { value: 1600 } });
+    video.dispatchEvent(new Event('loadeddata'));
+    spyOn(CanvasRenderingContext2D.prototype, 'drawImage').and.stub();
+    await f.componentInstance.capture();
+    expect(selected).toHaveBeenCalledTimes(1);
+    expect(selected.calls.mostRecent().args[0].type).toBe('image/jpeg');
+    expect(stop).toHaveBeenCalled();
+    expect(f.componentInstance.cameraOpen()).toBeFalse();
+    f.destroy();
+  });
+  it('releases a camera that finishes opening after cancellation or closing the dialog', async () => {
+    let resolve!: (stream: MediaStream) => void;
+    spyOn(navigator.mediaDevices, 'getUserMedia').and.callFake(
+      () => new Promise((r) => (resolve = r)),
+    );
+    const f = picker();
+    const fallback = f.nativeElement.querySelector('input[capture]');
+    const first = camera();
+    const pending = f.componentInstance.openCamera(fallback);
+    f.componentInstance.stopCamera();
+    resolve(first.stream);
+    await pending;
+    expect(first.stop).toHaveBeenCalled();
+    expect(f.componentInstance.cameraOpen()).toBeFalse();
+    const second = camera();
+    const closing = f.componentInstance.openCamera(fallback);
+    f.destroy();
+    resolve(second.stream);
+    await closing;
+    expect(second.stop).toHaveBeenCalled();
+  });
+  it('keeps upload available with a helpful message if permission is denied', async () => {
+    spyOn(navigator.mediaDevices, 'getUserMedia').and.rejectWith(
+      new DOMException('Denied', 'NotAllowedError'),
+    );
+    const f = picker();
+    await f.componentInstance.openCamera(f.nativeElement.querySelector('input[capture]'));
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('[role="alert"]').textContent).toContain(
+      'Camera access was not allowed',
+    );
+    expect(f.nativeElement.querySelector('.photo-upload').disabled).toBeFalse();
+    expect(f.componentInstance.starting()).toBeFalse();
+    f.destroy();
+  });
+  it('uploads an existing photo without opening the camera and lets the same file be chosen again', () => {
+    const f = picker();
+    const selected = jasmine.createSpy('selected');
+    f.componentInstance.selected.subscribe(selected);
+    const input: HTMLInputElement = f.nativeElement.querySelector('input:not([capture])');
+    const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
+    Object.defineProperty(input, 'files', { value: [file] });
+    input.dispatchEvent(new Event('change'));
+    expect(selected).toHaveBeenCalledOnceWith(file);
+    expect(input.value).toBe('');
+    expect(f.componentInstance.cameraOpen()).toBeFalse();
+    f.destroy();
   });
 });
 
