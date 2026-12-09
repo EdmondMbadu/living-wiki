@@ -350,6 +350,16 @@
         @if (documentFiles().length) { <small i18n>{{ documentFiles().length }} file(s) selected</small> }
       }
 
+      @if (!isEditing() || editorSection() === 'card') {
+        <details class="talking-editor__edit-section">
+          <summary>Pass the conversation · guides on this board</summary>
+          <p>Visitors can ask to switch guides. Relevant topics can suggest another guide on the same board.</p>
+          <label><input type="checkbox" [ngModel]="transferDraft().enabled" (ngModelChange)="setTransferEnabled($event)" /> Allow incoming transfers to this card</label>
+          <label><span>Specialties</span><input type="text" maxlength="960" placeholder="Constitution, diplomacy, Philadelphia" [ngModel]="transferTopicsText()" (ngModelChange)="updateTransferList('topics',$event)" /><small>Separate topics with commas. Leave empty to use the existing card description.</small></label>
+          <label><span>Other names visitors may use</span><input type="text" maxlength="960" placeholder="Ben Franklin, Dr. Franklin" [ngModel]="transferAliasesText()" (ngModelChange)="updateTransferList('aliases',$event)" /></label>
+          <label><span>When should another guide recommend this card?</span><textarea rows="2" maxlength="320" [ngModel]="transferDraft().recommendFor" (ngModelChange)="setTransferRecommendation($event)" placeholder="When someone asks about diplomacy or the Constitutional Convention."></textarea></label>
+        </details>
+      }
       @if (isEditing() && editorSection() === 'knowledge') {
         <section class="talking-editor__edit-section" aria-labelledby="talking-editor-knowledge-heading">
           <header class="talking-editor__section-heading">

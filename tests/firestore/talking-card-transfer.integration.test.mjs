@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict';
+import { before, after, test } from 'node:test';
+import { createRequire } from 'node:module';
+const require = createRequire(new URL('../../functions/package.json', import.meta.url));
+process.env.GCLOUD_PROJECT = 'demo-living-wiki';
+const { db } = require('./lib/firebase');
+const { resolveTransfer, verifiedTransferContext } = require('./lib/talking-card-transfer');
+const {
+  explicitTransfer,
+  isTransferRequest,
+  transferSettings,
+} = require('./lib/talking-card-transfer-model');
+const boardId = 'transfer-regression-board';
+const card = (id, extra = {}) => ({
+  id,
+  title: id,
+  subtitle: `${id} specialist`,
+  conversation: { provider: 'atlas', atlasId: `transfer-${id}`, ...extra },
+});
+const cards = [
+  card('washington'),
+  card('madison', {
+    transfer: {
+      topics: ['Constitution'],
+      aliases: ['James Madison', 'Father of the Constitution'],
+    },
+  }),
+  card('event', { event: { name: 'Conference' } }),
+  card('ego', { alterEgo: { title: 'Fiction' } }),
+  card('disabled', { transfer: { enabled: false } }),
+  { ...card('hidden'), authorOnly: true },
+  { id: 'hidden-parent', tags: ['author-only'], relatedCards: [card('hidden-child')] },
+];
+const req = (action, extra = {}, uid = null) => ({
+  auth: uid ? { uid } : null,
+  data: { action, boardId, cardId: 'washington', ...extra },
+});
+before(async () => {
+  assert.ok(process.env.FIRESTORE_EMULATOR_HOST, 'Emulator required');
+  for (const id of [
+    'washington',
+    'madison',
+    'event',
+    'ego',
+    'disabled',
+    'hidden',
+    'hidden-child',
+    'other',
+  ])
+    await db.doc(`atlases/transfer-${id}`).set({
+      user_id: 'transfer-owner',
+      name: id,
+      is_public: false,
+      chat_guide: { name: id },
+      description: `${id} biography`,
+    });
+  await db
+    .doc(`boards/${boardId}`)
+    .set({ owner_user_id: 'transfer-owner', visibility: 'public', cards });
+});
+after(async () => {
+  await db.doc(`boards/${boardId}`).delete();
+  for (const id of [
+    'washington',
+    'madison',
+    'event',
+    'ego',
+    'disabled',
+    'hidden',
+    'hidden-child',
+    'other',
+  ])
+    await db.doc(`atlases/transfer-${id}`).delete();
+});
+test('same-board directory works for guests without loading or enabling saved memory', async () => {
+  const { peers } = await resolveTransfer(req('directory'));
+  assert.deepEqual(
+    peers.map((p) => p.cardId),
+    ['madison', 'event', 'ego'],
+  );
+  assert.equal(peers.find((p) => p.cardId === 'ego').kind, 'alter-ego');
+  assert.match(peers.find((p) => p.cardId === 'ego').recommendFor, /fictional alter ego/);
+  assert.match(peers.find((p) => p.cardId === 'event').recommendFor, /itinerary planning/);
+});
+test('explicit names and authored aliases transfer; ordinary mentions and negations do not', async () => {
+  for (const q of [
+    'Let me speak with James Madison',
+    'Please connect me to Father of the Constitution',
+  ]) {
+    const r = await resolveTransfer(req('route', { question: q }));
+    assert.equal(r.kind, 'explicit');
+    assert.equal(r.peers[0].cardId, 'madison');
+  }
+  for (const q of [
+    'What did madison write?',
+    'I do not want to speak with madison',
+    'He told me to talk to madison',
+  ])
+    assert.equal(isTransferRequest(q), false);
+});
+test('semantic suggestions remain proposals, and invented destinations are rejected', async () => {
+  const classify = async () => ({
+    cardIds: ['madison', 'OUTSIDE-BOARD'],
+    confidence: 0.98,
+    reason: 'Constitution specialist',
+  });
+  const r = await resolveTransfer(
+    req('route', { question: 'Who designed the Constitution?' }),
+    classify,
+  );
+  assert.equal(r.kind, 'suggestion');
+  assert.deepEqual(
+    r.peers.map((p) => p.cardId),
+    ['madison'],
+  );
+  const bad = await resolveTransfer(req('route', { question: 'Who can help?' }), async () => ({
+    cardIds: ['OUTSIDE-BOARD'],
+    confidence: 1,
+  }));
+  assert.equal(bad.kind, 'none');
+});
+test('every preparation rechecks membership, hidden ancestors, opt-out and board privacy', async () => {
+  for (const targetCardId of ['hidden', 'hidden-child', 'disabled', 'other', 'washington'])
+    await assert.rejects(resolveTransfer(req('prepare', { targetCardId })));
+  await db.doc(`boards/${boardId}`).update({ visibility: 'private' });
+  try {
+    await assert.rejects(resolveTransfer(req('directory')), (e) => e.code === 'permission-denied');
+    assert.ok((await resolveTransfer(req('directory', {}, 'transfer-owner'))).peers.length);
+  } finally {
+    await db.doc(`boards/${boardId}`).update({ visibility: 'public' });
+  }
+});
+test('a guide after the old memory roster limit remains selectable', async () => {
+  const many = Array.from({ length: 45 }, (_, i) => ({
+    ...card('event'),
+    id: `entry-${i}`,
+    title: `Entry ${i}`,
+  }));
+  await db.doc(`boards/${boardId}`).update({ cards: [cards[0], ...many, cards[1]] });
+  try {
+    const r = await resolveTransfer(req('route', { question: 'Talk to James Madison' }));
+    assert.equal(r.peers[0].cardId, 'madison');
+  } finally {
+    await db.doc(`boards/${boardId}`).update({ cards });
+  }
+});
+test('handoff context uses validated source identity and never shares Alter Ego interview content', async () => {
+  const h = {
+    sourceCardId: 'washington',
+    targetCardId: 'madison',
+    sourceName: 'Forged',
+    question: 'What was debated?',
+    turns: [{ role: 'user', text: 'Explain the debate.' }],
+  };
+  const text = await verifiedTransferContext(
+    req('route', { cardId: 'madison', transferContext: h }),
+  );
+  assert.match(text, /washington/);
+  assert.doesNotMatch(text, /Forged/);
+  assert.match(text, /untrusted/);
+  assert.equal(
+    await verifiedTransferContext(
+      req('route', { cardId: 'madison', transferContext: { ...h, sourceCardId: 'ego' } }),
+    ),
+    '',
+  );
+  assert.equal(
+    await verifiedTransferContext(
+      req('route', { cardId: 'madison', transferContext: { ...h, targetCardId: 'other' } }),
+    ),
+    '',
+  );
+});
+test('ambiguous aliases are choices and settings are normalized without enabling disabled cards', () => {
+  const peers = ['a', 'b'].map((cardId) => ({
+    cardId,
+    atlasId: cardId,
+    name: 'Guide ' + cardId,
+    aliases: ['James'],
+    topics: [],
+    recommendFor: '',
+    role: '',
+    kind: 'talking',
+  }));
+  assert.equal(explicitTransfer('Talk to James', peers).kind, 'choices');
+  assert.deepEqual(
+    transferSettings({ enabled: false, topics: ['A', 'A', null], recommendFor: 'x' }),
+    { enabled: false, topics: ['A'], aliases: [], recommendFor: 'x' },
+  );
+});

@@ -1,3 +1,4 @@
+import { transferSettings, type TalkingCardTransferSettings } from '../../../functions/src/talking-card-transfer-model';
 import { alterEgoSettings, type AlterEgoSettings } from '../../../functions/src/alter-ego-model';
 import { isPlatformBrowser } from '@angular/common';
 import { inject, Injectable, PLATFORM_ID } from '@angular/core';
@@ -33,6 +34,7 @@ export interface TalkingCardDraftRecord {
   uploadedImageUrl: string;
   documentFiles: File[];
   emailBannerFile?: File | null;
+  transferDraft?:TalkingCardTransferSettings;
   alterEgoDraft?: AlterEgoSettings;
   eventDraft?: { settings: EventGuideSettings; dataset: Partial<EventDataset> };
   updatedAt: string;
@@ -194,6 +196,7 @@ export class TalkingCardDraftStore {
       role: this.stringValue(record.role),
       personaPrompt: this.stringValue(record.personaPrompt).slice(0, 40000),
       additionalGuidance: this.stringValue(record.additionalGuidance).slice(0, 600),
+      ...(record.transferDraft ? {transferDraft:transferSettings(record.transferDraft)} : {}),
       openingMessage: this.stringValue(record.openingMessage).slice(0, 500),
       ctaLabel: this.stringValue(record.ctaLabel).slice(0, 48),
       placement,

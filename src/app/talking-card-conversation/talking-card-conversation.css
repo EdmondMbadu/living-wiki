@@ -499,3 +499,12 @@
 .is-keyboard-recap .conversation-recap__heading h3 { font-size: 23px; }
 .is-keyboard-recap .talking-chat__header { padding-block: 8px; }
 .is-keyboard-recap .talking-chat__recap-scroll { padding-top: 4px; }
+
+/* Transfer controls stay within the header so existing text/voice grid rows keep their layout. */
+.talking-chat__header > app-talking-card-switcher { flex: 1 0 100%; min-width: 0; max-height: min(380px, 42dvh); overflow-y: auto; margin-top: -12px; }
+.talking-chat__header > app-card-progress { flex: 1 0 100%; }
+.talking-chat__transfer-history { flex: 1 0 100%; font-size: 12px; max-height: 160px; overflow-y: auto; padding: 0 2px; }
+.talking-chat__transfer-history summary { cursor: pointer; color: var(--accent); }
+.talking-chat__transfer-history p { white-space: pre-wrap; line-height: 1.5; }
+.talking-chat__header > .talking-chat__analytics-note { flex: 1 0 100%; margin: 0; }
+.talking-chat__header > .talking-chat__analytics-note button { border: 0; background: none; font: inherit; color: var(--accent); text-decoration: underline; padding: 6px; cursor: pointer; }

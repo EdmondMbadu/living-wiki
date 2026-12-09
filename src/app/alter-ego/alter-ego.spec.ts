@@ -1,3 +1,4 @@
+import { TalkingCardTransferService } from '../talking-card-conversation/talking-card-transfer.service';
 import { AuthService } from '../auth.service';
 import { isPrivateLinkPath } from '../analytics-report-route';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
@@ -28,6 +29,7 @@ describe('Alter Ego guest consent and collectible result', () => {
     await TestBed.configureTestingModule({
       imports: [AlterEgoGuest, AlterEgoResult],
       providers: [
+        {provide:TalkingCardTransferService,useValue:{receive:()=>null,directory:async()=>[],clear:()=>{},cancel:()=>{},decline:()=>{},earlier:()=>[],recap:(_b:unknown,_c:unknown,_n:unknown,t:unknown)=>t}},
         provideZonelessChangeDetection(),
         { provide: AlterEgoService, useValue: api },
         { provide: AuthService, useValue: { user: accountUser, displayName: accountDisplayName } },

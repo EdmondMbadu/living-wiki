@@ -1,3 +1,4 @@
+import { transferSettings, type TalkingCardTransferSettings } from '../../../functions/src/talking-card-transfer-model';
 import { alterEgoSettings, type AlterEgoSettings } from '../../../functions/src/alter-ego-model';
 import { normalizeSponsorshipChoice, type Sponsorship, type SponsorshipChoice } from '../../../functions/src/talking-card-sponsorship';
 import { eventSettings, type EventGuideSettings } from '../../../functions/src/event-guide-model';
@@ -23,6 +24,7 @@ export type BoardCardConversation = {
   sponsorship?: SponsorshipChoice;
   event?: EventGuideSettings;
   alterEgo?: AlterEgoSettings;
+  transfer?: TalkingCardTransferSettings;
 };
 
 export type TalkingCardEditorPrefill = {
@@ -46,6 +48,7 @@ export type TalkingCardEditorResult = {
   boardSponsorship?: Sponsorship | null;
   event?: EventGuideSettings;
   alterEgo?: AlterEgoSettings;
+  transfer?: TalkingCardTransferSettings;
   atlasId: string;
   title: string;
   subtitle: string;
@@ -175,6 +178,7 @@ export function normalizeBoardCardConversation(value: unknown): BoardCardConvers
     ...(event ? { event } : {}),
     ...(alterEgo ? { alterEgo } : {}),
     ...(starters.length ? { starters } : {}),
+    ...(data['transfer'] ? {transfer:transferSettings(data['transfer'])} : {}),
   };
 }
 

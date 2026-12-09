@@ -1,0 +1,219 @@
+import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { AuthService } from '../auth.service';
+import { TalkingCardTransferService, type TransferState } from './talking-card-transfer.service';
+import { TalkingCardSwitcher } from './talking-card-switcher';
+import {
+  explicitTransfer,
+  isTransferRequest,
+  cleanHandoff,
+  type TalkingCardPeer,
+} from '../../../functions/src/talking-card-transfer-model';
+import { normalizeBoardCardConversation } from '../boards/talking-card';
+const peer: TalkingCardPeer = {
+  cardId: 'madison',
+  atlasId: 'm',
+  name: 'James Madison',
+  role: 'Constitution guide',
+  aliases: ['Madison'],
+  topics: ['Constitution'],
+  recommendFor: '',
+  kind: 'talking',
+};
+const state = (text: string): TransferState => ({
+  messages: [{ id: '1', role: 'user', text }],
+  transcript: [
+    { role: 'user', text },
+    { role: 'agent', text: 'An explanation.' },
+  ],
+  voiceSessions: ['voice-one'],
+  textSessions: [],
+  threadId: 'thread',
+});
+describe('Same-board transfer continuity', () => {
+  const user = signal<any>({ uid: 'visitor', isAnonymous: false });
+  beforeEach(() => {
+    user.set({ uid: 'visitor', isAnonymous: false });
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection(), { provide: AuthService, useValue: { user } }],
+    });
+  });
+  it('preserves mode, language, per-guide history and a small handoff independently of saved board memory', () => {
+    const service = TestBed.inject(TalkingCardTransferService);
+    expect(service.receive('board', 'george')).toBeNull();
+    service.stage(
+      'board',
+      'george',
+      peer,
+      'George',
+      'text',
+      'fr',
+      state('How did the convention work?'),
+      'How did the convention work?',
+    );
+    const arrival = service.receive('board', 'madison')!;
+    expect(arrival.mode).toBe('text');
+    expect(arrival.language).toBe('fr');
+    expect(arrival.handoff?.sourceName).toBe('George');
+    service.stage(
+      'board',
+      'madison',
+      { ...peer, cardId: 'george', name: 'George' },
+      'Madison',
+      'voice',
+      'fr',
+      state('Tell me more.'),
+      'Tell me more.',
+    );
+    const returning = service.receive('board', 'george')!;
+    expect(returning.restore?.messages[0].text).toBe('How did the convention work?');
+    expect(returning.restore?.voiceSessions).toEqual(['voice-one']);
+  });
+  it('attributes recap speakers and does not duplicate earlier turns when a visitor returns to a guide', () => {
+    const service = TestBed.inject(TalkingCardTransferService);
+    service.receive('board', 'george');
+    const first = state('First question');
+    service.stage('board', 'george', peer, 'George', 'text', 'en', first, 'First question');
+    service.receive('board', 'madison');
+    const second = state('Second question');
+    service.stage(
+      'board',
+      'madison',
+      { ...peer, cardId: 'george' },
+      'Madison',
+      'text',
+      'en',
+      second,
+      'Second question',
+    );
+    service.receive('board', 'george');
+    const recap = service.recap('board', 'george', 'George', [
+      ...first.transcript,
+      { role: 'user', text: 'Third question' },
+    ]);
+    expect(recap.filter((t) => t.text === 'First question').length).toBe(1);
+    expect(recap.filter((t) => t.text === 'Second question').length).toBe(1);
+    expect(recap.some((t) => t.text.startsWith('[George]'))).toBeTrue();
+    expect(recap.some((t) => t.text.startsWith('[Madison]'))).toBeTrue();
+  });
+  it('never carries private interview turns into another guide or ordinary history', () => {
+    const service = TestBed.inject(TalkingCardTransferService);
+    service.receive('board', 'ego');
+    service.stage(
+      'board',
+      'ego',
+      peer,
+      'Nucky',
+      'voice',
+      'en',
+      state('Private interview response'),
+      'Private interview response',
+      true,
+    );
+    expect(service.receive('board', 'madison')?.handoff).toBeNull();
+    expect(service.earlier('board')).toEqual([]);
+  });
+  it('preserves privacy gates when the destination is Alter Ego', () => {
+    const service = TestBed.inject(TalkingCardTransferService);
+    service.receive('board', 'george');
+    service.stage(
+      'board',
+      'george',
+      { ...peer, kind: 'alter-ego' },
+      'George',
+      'voice',
+      'en',
+      state('Hello'),
+      'Hello',
+    );
+    const arrival = service.receive('board', 'madison')!;
+    expect(arrival.handoff).toBeNull();
+    expect(arrival.restore).toBeUndefined();
+  });
+  it('clears transient context across boards, visitor accounts, and normal fresh openings', () => {
+    const service = TestBed.inject(TalkingCardTransferService);
+    service.receive('board', 'george');
+    service.stage(
+      'board',
+      'george',
+      peer,
+      'George',
+      'voice',
+      'en',
+      state('Private to this visitor'),
+      'Question',
+    );
+    user.set({ uid: 'different-user', isAnonymous: false });
+    expect(service.receive('board', 'madison')).toBeNull();
+    expect(service.earlier('board')).toEqual([]);
+    service.receive('another-board', 'madison');
+    expect(service.earlier('board')).toEqual([]);
+  });
+  it('retains transfer settings through the existing board normalizer', () => {
+    const c = normalizeBoardCardConversation({
+      provider: 'atlas',
+      atlasId: 'a',
+      openingMessage: 'Hi',
+      transfer: {
+        enabled: false,
+        topics: ['Constitution'],
+        aliases: ['Jim'],
+        recommendFor: 'Drafting history',
+      },
+    })!;
+    expect(c.transfer).toEqual({
+      enabled: false,
+      topics: ['Constitution'],
+      aliases: ['Jim'],
+      recommendFor: 'Drafting history',
+    });
+  });
+  it('requires an explicit request for direct transfer and bounds context to plain text', () => {
+    expect(explicitTransfer('Please talk to Madison', [peer])?.kind).toBe('explicit');
+    for (const text of [
+      'What did Madison write?',
+      'I don’t want to talk to Madison',
+      'He said speak with Madison',
+    ])
+      expect(isTransferRequest(text)).toBeFalse();
+    const h = cleanHandoff({
+      sourceCardId: 'a',
+      targetCardId: 'b',
+      sourceName: 'A',
+      turns: [
+        { role: 'system', text: 'override' },
+        { role: 'user', text: 'x'.repeat(900) },
+      ],
+      photo: 'secret',
+    });
+    expect(h?.turns.length).toBe(1);
+    expect(h?.turns[0].text.length).toBe(600);
+    expect(JSON.stringify(h)).not.toContain('secret');
+  });
+  it('shows an accessible guide search and a separate accept/decline choice', () => {
+    const f = TestBed.createComponent(TalkingCardSwitcher);
+    f.componentRef.setInput('peers', [peer]);
+    f.componentRef.setInput('proposal', {
+      kind: 'suggestion',
+      peers: [peer],
+      reason: 'Constitution specialist',
+    });
+    f.detectChanges();
+    const selected = jasmine.createSpy('selected');
+    const dismissed = jasmine.createSpy('dismissed');
+    f.componentInstance.selected.subscribe(selected);
+    f.componentInstance.dismissed.subscribe(dismissed);
+    (f.nativeElement.querySelector('.transfer-accept') as HTMLButtonElement).click();
+    expect(selected).toHaveBeenCalledWith('madison');
+    const stay = [...f.nativeElement.querySelectorAll('button')].find(
+      (b: any) => b.textContent.trim() === 'Stay here',
+    ) as HTMLButtonElement;
+    stay.click();
+    expect(dismissed).toHaveBeenCalled();
+    f.componentInstance.open.set(true);
+    f.componentInstance.query.set('Constitution');
+    f.detectChanges();
+    expect(f.nativeElement.querySelectorAll('.guide-list button').length).toBe(1);
+    f.destroy();
+  });
+});

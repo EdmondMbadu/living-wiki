@@ -69,6 +69,12 @@ describe('Voice session callable request', () => {
     expect(requests[0]['cardId']).toBe('host');
   });
 
+  it('forwards a same-board handoff through the actual callable serializer',async()=>{
+    const transferContext={sourceCardId:'george',targetCardId:'madison',sourceName:'George',question:'How did the debates work?',turns:[{role:'user',text:'How did the debates work?'}]};
+    await service.createElevenLabsVoiceSession({experience:'talking-card',boardId:'board',cardId:'madison',atlasId:'madison',transferContext});
+    expect(requests[0]['transferContext']).toEqual(transferContext);
+  });
+
   it('keeps normal and event voice requests free of unrelated private session credentials', async () => {
     for (const experience of ['talking-card', 'event-talking-card'] as const) {
       await service.createElevenLabsVoiceSession({

@@ -1,3 +1,4 @@
+import { verifiedTransferContext } from './talking-card-transfer';
 import { tryBoardMemory, recordMemoryExchange, memoryContext } from './board-memory';
 import { eventMemoryReply, withinMemoryBudget } from './board-memory-model';
 import { createHash, randomBytes } from 'node:crypto';
@@ -253,7 +254,8 @@ export const askEventGuide = onCall({ region, secrets: [geminiApiKey] }, async (
       openItinerary ? '' : await englishEventQuery(question, language), language);
     if (!isTextConversation) return lookup;
     const memory = await withinMemoryBudget(memoryPromise, !request.auth?.uid && !request.data.memoryGuestToken ? 300 : 120);
-    if (memory) memoryContext(memory, question, request.data.memoryHandoff);
+    const transferContext=await verifiedTransferContext(request);
+    if (memory) {memoryContext(memory, question, request.data.memoryHandoff);memory.view.instruction += `\n${transferContext}`;}
     const answer = eventMemoryReply(question, memory?.view || null, language) || eventGuideReply(lookup, language, openItinerary);
     await finishCardText(analytics, { answer });
     await withinMemoryBudget(recordMemoryExchange(memory?.binding, `text:${cardId}:${request.data.analyticsSessionId}`, [{ role: 'user', text: question }, { role: 'assistant', text: answer }], false, request.data.analyticsRequestId || '').catch(error => logger.warn('Event board memory write skipped', { error: String(error) })), 120);

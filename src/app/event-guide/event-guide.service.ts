@@ -21,7 +21,7 @@ export interface EventRecapSessions {
 }
 export interface EventTextSession extends SharingContext {
   memoryGuestToken?: string;
-  memoryHandoff?: unknown;
+  memoryHandoff?: unknown; transferContext?:unknown;
   analyticsSessionId: string;
   analyticsRequestId: string;
   analyticsVisitorId: string;

@@ -1,3 +1,4 @@
+import { transferSettings, type TalkingCardTransferSettings } from '../../../functions/src/talking-card-transfer-model';
 import { ALTER_EGO_DEFAULTS, alterEgoSettings, type AlterEgoSettings } from '../../../functions/src/alter-ego-model';
 import { NgTemplateOutlet } from '@angular/common';
 import { normalizeSponsorship, resolveSponsorship, sponsorHttpsUrl, sponsorBannerEmail, sponsorBannerFileError, SPONSOR_BANNER_ACCEPT, type SponsorBanner, type Sponsorship, type SponsorshipChoice } from '../../../functions/src/talking-card-sponsorship';
@@ -260,6 +261,13 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   readonly existingDocuments = signal<DocumentItem[]>([]);
   readonly documentsLoading = signal(false);
   readonly documentDeletingId = signal<string | null>(null);
+  readonly transferDraft = signal<TalkingCardTransferSettings>(transferSettings(null));
+  readonly transferTopicsText=signal('');
+  readonly transferAliasesText=signal('');
+  private restoreTransferDraft(value:unknown):void {const d=transferSettings(value);this.transferDraft.set(d);this.transferTopicsText.set(d.topics.join(', '));this.transferAliasesText.set(d.aliases.join(', '));}
+  setTransferEnabled(value:boolean):void {this.transferDraft.update(d=>({...d,enabled:value}));}
+  setTransferRecommendation(value:string):void {this.transferDraft.update(d=>({...d,recommendFor:value.slice(0,320)}));}
+  updateTransferList(field:'topics'|'aliases',text:string):void {(field==='topics'?this.transferTopicsText:this.transferAliasesText).set(text);this.transferDraft.update(d=>transferSettings({...d,[field]:text.split(',')}));}
   readonly actions = signal<TalkingCardAction[]>([]);
   readonly actionValidationMessage = signal<string | null>(null);
   readonly saving = signal(false);
@@ -832,6 +840,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     this.name.set(card.title);
     this.role.set(card.subtitle);
     this.imagePreviewUrl.set(card.imageUrl);
+    this.restoreTransferDraft(card.conversation.transfer);
     this.openingMessage.set(card.conversation.openingMessage || $localize`Hi! I’m here to help. What would you like to know?`);
     this.ctaLabel.set(card.conversation.ctaLabel?.trim() || $localize`Talk to me`);
     this.actions.set(normalizeTalkingCardActions(card.conversation.actions));
@@ -1554,6 +1563,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
         ...(event ? { event } : {}),
         ...(this.isAlterEgoSetup() ? {alterEgo:alterEgoSettings(this.alterEgoDraft())!} : {}),
         ...(this.isEditing() || this.isRealEstateSetup() ? { personaPrompt: this.personaPrompt().trim().slice(0, 40000) } : {}),
+        transfer:this.transferDraft(),
         openingMessage: this.openingMessage().trim().slice(0, 500),
         ctaLabel: this.ctaLabel().trim().slice(0, 48) || 'Talk to me',
         actions,
@@ -1635,6 +1645,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
             record.additionalGuidance ?? '',
           )
         : record.personaPrompt);
+      if(record.transferDraft)this.restoreTransferDraft(record.transferDraft);
       this.openingMessage.set(record.openingMessage);
       this.ctaLabel.set(record.ctaLabel);
       if (record.sponsorDraft) {
@@ -1710,6 +1721,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
       role: this.role(),
       personaPrompt: this.personaPrompt(),
       additionalGuidance: this.realEstateAdditionalGuidance(),
+      transferDraft:this.transferDraft(),
       openingMessage: this.openingMessage(),
       ctaLabel: this.ctaLabel(),
       actions: this.actions(),

@@ -61,7 +61,7 @@
                   @if (!savedMemory.facts.length && !savedMemory.encounters.length) { <p i18n>Useful memories appear after conversations finish. Summaries update in the background.</p> }
                 }
                 @for (peer of savedMemory.peers; track peer.cardId) {
-                  @if (peer.cardId !== cardId()) { <button type="button" [disabled]="submitting() || memoryBusy()" (click)="continueWithPeer(peer.cardId)" i18n>Continue with {{ peer.name }}</button> }
+                  @if (peer.cardId !== cardId()) { <button type="button" [disabled]="submitting() || transferChecking() || transferring() || memoryBusy()" (click)="continueWithPeer(peer.cardId)" i18n>Continue with {{ peer.name }}</button> }
                 }
                 <button type="button" [disabled]="memoryBusy()" (click)="changeMemory('forget')" i18n>Forget this board’s memory</button>
                 <small i18n>This clears remembered details. Conversation recordings and transcripts follow their separate retention settings.</small>
@@ -73,8 +73,22 @@
           }
         </div>
       }
-    </header>
+      @if(conversationStage() === 'conversation') {
+        <app-talking-card-switcher [peers]="transferPeers()" [proposal]="transferProposal()" [busy]="transferring() || transferChecking() || submitting() || voiceStatus() === 'connecting'" [error]="transferError()"
+          (selected)="continueWithPeer($event)" (dismissed)="dismissTransfer()" (retry)="loadTransferPeers()" />
+      }
+    @if(conversationStage() === 'conversation'){
+    @if(transferChecking() && !transferring()){<app-card-progress label="Finding the right guide…" detail="Checking the available guides on this board. Your conversation is kept here." />}
+    @if(transferring()) {<app-card-progress [label]="transferLabel()" detail="Finishing the current connection and preparing the next guide. Your conversation stays on this board." />}
+    @if(transferArrival(); as arrival){<p class="talking-chat__analytics-note" role="status">You’re now with {{avatarName()}} · continued from {{arrival.sourceName}} @if(!transferring()){<button type="button" (click)="continueWithPeer(arrival.sourceCardId)" [disabled]="submitting() || transferChecking() || transferring() || voiceStatus() === 'connecting'">Return to {{arrival.sourceName}}</button>}</p>}
+    @if(!alterEgoSession() && transferService.earlier(boardId()).length){
+      <details class="talking-chat__transfer-history"><summary>Earlier in this board conversation</summary>
+        @for(segment of transferService.earlier(boardId());track $index){<strong>{{segment.name}}</strong>@for(turn of segment.turns;track $index){<p><b>{{turn.role==='user'?'You':segment.name}}:</b> {{turn.text}}</p>}}
+      </details>
+    }
 
+    }
+    </header>
     @if (finishingConversation()) {
       <app-card-progress label="Ending the call and saving your conversation…" detail="Please wait while the recap form is prepared." />
     } @else if (eventLanguageChanging()) {
@@ -106,7 +120,7 @@
     @if (eventGuide(); as event) {
       <div class="talking-chat__event" [hidden]="conversationStage() !== 'recap'" [attr.dir]="contentDirection()" [attr.lang]="contentLocale()">
         <app-event-guide-guest [boardId]="boardId()" [cardId]="cardId()" [settings]="event" [language]="activeLanguage()"
-          [deferUntilRecap]="true" [recapMode]="conversationStage() === 'recap'" [recap]="eventRecapSessions()"
+          [initialDraft]="transferArrival()?.restore?.eventDraft || null" [initialPreferences]="transferArrival()?.restore?.preferences || null" [deferUntilRecap]="true" [recapMode]="conversationStage() === 'recap'" [recap]="eventRecapSessions()"
           [avatarImage]="avatarImage()" [avatarName]="avatarName()" [sponsor]="sponsor()" [interrupted]="completionReason() === 'interrupted'"
           (dismissed)="dismissRecap()" (emailRequested)="finishConversation('ended')" />
         @if (conversationStage() === 'conversation' && conversationMode() === 'text') {
@@ -260,7 +274,7 @@
           [attr.aria-selected]="conversationMode() === 'voice'"
           [class.is-active]="conversationMode() === 'voice'"
           [disabled]="loadingAtlas() || unavailable()"
-          (click)="setConversationMode('voice')"
+          [disabled]="transferChecking() || transferring()" (click)="setConversationMode('voice')"
          i18n><span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span>Voice</button>
         <button
           type="button"
@@ -268,7 +282,7 @@
           [attr.aria-selected]="conversationMode() === 'text'"
           [class.is-active]="conversationMode() === 'text'"
           [disabled]="loadingAtlas() || unavailable()"
-          (click)="setConversationMode('text')"
+          [disabled]="transferChecking() || transferring()" (click)="setConversationMode('text')"
          i18n><span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>Text</button>
       </div>
       }
@@ -349,7 +363,7 @@
                     <button type="button" class="talking-chat__retry-voice" [disabled]="voiceStatus() === 'connecting'" (click)="continueWithVoiceCredits()">Continue with my credits</button>
                     <small>Uses your balance for up to 10 minutes per session.</small>
                   }
-                  <button type="button" class="talking-chat__retry-voice" (click)="setConversationMode('text')">Continue in text</button>
+                  <button type="button" class="talking-chat__retry-voice" [disabled]="transferChecking() || transferring()" (click)="setConversationMode('text')">Continue in text</button>
                 </div>
               }
               @if (errorMessage()) {
@@ -371,7 +385,7 @@
                     <button type="button" class="talking-chat__retry-voice" (click)="startVoice()"><span class="material-symbols-outlined">mic</span>{{ voiceStatus() === 'error' ? templateText.message10 : templateText.message11 }}</button>
                   }
                   @if (eventGuide() && voiceStatus() === 'error') {
-                    <button type="button" class="talking-chat__voice-text-fallback" (click)="setConversationMode('text')" i18n>Continue in text</button>
+                    <button type="button" class="talking-chat__voice-text-fallback" [disabled]="transferChecking() || transferring()" (click)="setConversationMode('text')" i18n>Continue in text</button>
                   }
                 }
               </div>
@@ -407,7 +421,7 @@
         <div class="talking-chat__text-experience" role="tabpanel" aria-label="Text conversation" i18n-aria-label>
         @if (eventGuide()) {
           <div class="talking-chat__text-tools">
-            <button type="button" (click)="setConversationMode('voice')"><span class="material-symbols-outlined" aria-hidden="true">mic</span><span i18n>Talk instead</span></button>
+            <button type="button" [disabled]="transferChecking() || transferring()" (click)="setConversationMode('voice')"><span class="material-symbols-outlined" aria-hidden="true">mic</span><span i18n>Talk instead</span></button>
             <button type="button" (click)="finishConversation('ended')" i18n>Finish conversation</button>
             <p class="talking-chat__analytics-note" i18n>Conversations may be reviewed by this avatar’s administrators.</p>
           </div>
@@ -435,7 +449,7 @@
         @if (errorMessage()) { <p class="talking-chat__error" role="alert">{{ errorMessage() }}</p> }
         <form class="talking-chat__composer" (submit)="$event.preventDefault(); send()">
           <textarea [attr.dir]="contentDirection()" [attr.lang]="contentLocale()" rows="2" maxlength="2000" aria-label="Message" placeholder="Ask a question…" [ngModel]="draft()" (ngModelChange)="draft.set($event)" name="message" i18n-aria-label i18n-placeholder></textarea>
-          <button type="submit" [disabled]="!draft().trim() || submitting()" aria-label="Send message" i18n-aria-label><span class="material-symbols-outlined">arrow_upward</span></button>
+          <button type="submit" [disabled]="!draft().trim() || submitting() || transferChecking() || transferring()" aria-label="Send message" i18n-aria-label><span class="material-symbols-outlined">arrow_upward</span></button>
         </form>
         <p class="talking-chat__disclaimer" i18n>AI can make mistakes. Verify important information.</p>
         </div>

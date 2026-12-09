@@ -29,6 +29,7 @@ export class EventGuideGuest implements OnInit {
   readonly sponsor = input<Sponsorship | null>(null);
   readonly interrupted = input(false);
   readonly initialDraft = input<EventItineraryDraft | null>(null);
+  readonly initialPreferences = input<EventPreferences | null>(null);
   readonly emailRequested = output<void>();
   readonly dismissed = output<void>();
   readonly preferences = signal<EventPreferences>({
@@ -66,8 +67,14 @@ export class EventGuideGuest implements OnInit {
   private recapRequestId = '';
 
   ngOnInit(): void {
+    const preferences=this.initialPreferences();if(preferences)this.preferences.set(preferences);
     const draft = this.initialDraft();
     if (draft) this.applyDraft(draft);
+  }
+
+  transferDraft(): EventItineraryDraft | null {
+    const plan=this.plan();
+    return plan ? {plan,preferences:this.preferences(),settings:this.displaySettings(),revision:this.revision,language:this.language()} : null;
   }
 
   setPreference<K extends keyof EventPreferences>(key: K, value: EventPreferences[K]): void {

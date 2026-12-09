@@ -1,3 +1,6 @@
+import { TalkingCardSwitcher } from '../talking-card-conversation/talking-card-switcher';
+import { TalkingCardTransferService } from '../talking-card-conversation/talking-card-transfer.service';
+import type { TalkingCardPeer } from '../../../functions/src/talking-card-transfer-model';
 import { CardProgress } from '../card-progress/card-progress';
 import {
   Component,
@@ -26,6 +29,7 @@ import {
   selector: 'app-alter-ego-guest',
   standalone: true,
   imports: [
+    TalkingCardSwitcher,
     FormsModule,
     TalkingCardConversationComponent,
     AlterEgoResult,
@@ -45,6 +49,7 @@ import {
         [initialAlterEgoTurns]="turns()"
         [publicVoiceCredits]="publicVoiceCredits()"
         (alterEgoFinished)="finished($event)"
+        (alterEgoTransferred)="transferInterview($event)"
         (closed)="talking.set(false)"
       />
     } @else {
@@ -73,6 +78,7 @@ import {
             Talk with {{ hostName() }}. Discover your fictional character. Keep a card that is yours
             on both sides.
           </p>
+          <app-talking-card-switcher [peers]="transferPeers()" [busy]="busy()" [error]="transferError()" (selected)="switchGuide($event)" (retry)="loadTransferPeers()" />
           @if (busy()) {
             <app-card-progress
               [label]="operation()"
@@ -263,6 +269,29 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
   readonly sessionSettings = signal<AlterEgoSettings | null>(null);
   readonly effectiveSettings = computed(() => this.sessionSettings() || this.settings());
   readonly closed = output<void>();
+  readonly peerRequested=output<string>();
+  private readonly transfers=inject(TalkingCardTransferService);
+  readonly transferPeers=signal<TalkingCardPeer[]>([]);
+  readonly transferError=signal('');
+  private transferringOut=false;
+  async loadTransferPeers(){try{const peers=await this.transfers.directory(this.boardId(),this.cardId());if(!this.destroyed)this.transferPeers.set(peers);}catch{/* Setup remains available when the optional directory fails. */}}
+  async switchGuide(cardId:string){
+    if(this.busy()||this.photoReading())return;
+    this.busy.set(true);this.operation.set('Connecting to another guide…');this.transferError.set('');
+    try{
+      const {peer,source}=await this.transfers.prepare(this.boardId(),this.cardId(),cardId);
+      if(this.destroyed)return;
+      this.transfers.stage(this.boardId(),this.cardId(),peer,source.name,'text','en',{messages:[],transcript:[],voiceSessions:[],textSessions:[],threadId:null},'',true);
+      this.transferringOut=true;this.peerRequested.emit(cardId);
+    }catch{if(!this.destroyed)this.transferError.set('This guide could not be opened. Please try again.');}
+    finally{if(!this.destroyed)this.busy.set(false);}
+  }
+  async transferInterview(value:{cardId:string;turns:AlterEgoTurn[];language:string}){
+    this.transferringOut=true;this.error.set('');
+    await this.finished({turns:value.turns,interrupted:true,language:value.language});
+    if(this.error()){this.transferringOut=false;this.transfers.cancel();return;}
+    if(!this.destroyed)this.peerRequested.emit(value.cardId);
+  }
   readonly privacy = ALTER_EGO_PRIVACY;
   name = '';
   email = '';
@@ -327,6 +356,7 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
     return `livingwiki:alter-ego:${this.boardId()}:${this.cardId()}`;
   }
   async ngOnInit() {
+    void this.loadTransferPeers();
     if (typeof sessionStorage === 'undefined') {
       this.restoring.set(false);
       return;
@@ -540,5 +570,6 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
     this.destroyed = true;
     clearTimeout(this.timer);
     this.photo.set('');
+    if(!this.transferringOut)this.transfers.clear();
   }
 }

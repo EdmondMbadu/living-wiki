@@ -11764,7 +11764,7 @@
 @if (talkingConversationCard(); as talkingCard) {
   @if (talkingCard.conversation; as conversation) {
     @if (conversation.alterEgo; as settings) {
-      <app-alter-ego-guest [atlasId]="conversation.atlasId" [boardId]="talkingConversationBoard()?.id || ''" [cardId]="talkingCard.id" [hostName]="talkingCard.title" [hostImage]="talkingCard.imageUrl" [openingMessage]="conversation.openingMessage" [settings]="settings" [publicVoiceCredits]="isLinkReadableVisibility(talkingConversationBoard()?.visibility)" (closed)="closeTalkingCardConversation()"/>
+      <app-alter-ego-guest [atlasId]="conversation.atlasId" [boardId]="talkingConversationBoard()?.id || ''" [cardId]="talkingCard.id" [hostName]="talkingCard.title" [hostImage]="talkingCard.imageUrl" [openingMessage]="conversation.openingMessage" [settings]="settings" [publicVoiceCredits]="isLinkReadableVisibility(talkingConversationBoard()?.visibility)" (peerRequested)="continueTalkingCardWithPeer($event)" (closed)="closeTalkingCardConversation()"/>
     } @else {
     <app-talking-card-conversation
       [atlasId]="conversation.atlasId"

@@ -288,14 +288,14 @@ export class ChatService {
     question: string,
     atlasId: string,
     threadId?: string | null,
-    context?: SharingContext & {boardId:string;cardId:string;analyticsSessionId:string;analyticsRequestId:string;analyticsVisitorId?:string;memoryGuestToken?:string;memoryHandoff?:unknown;visitorQuestion?:string},
+    context?: SharingContext & {boardId:string;cardId:string;analyticsSessionId:string;analyticsRequestId:string;analyticsVisitorId?:string;memoryGuestToken?:string;memoryHandoff?:unknown; transferContext?:unknown;visitorQuestion?:string},
   ): Promise<AskAtlasResponse | null> {
     if (!this.functions || !atlasId.trim()) return null;
     this.isSubmitting.set(true);
     this.submitError.set(null);
     try {
       const askAtlas = httpsCallable<
-        SharingContext & { question: string; threadId?: string | null; atlasId: string; answerMode: 'wiki'; boardId?:string;cardId?:string;analyticsVisitorId?:string;analyticsSessionId?:string;analyticsRequestId?:string; memoryGuestToken?:string;memoryHandoff?:unknown; visitorQuestion?:string },
+        SharingContext & { question: string; threadId?: string | null; atlasId: string; answerMode: 'wiki'; boardId?:string;cardId?:string;analyticsVisitorId?:string;analyticsSessionId?:string;analyticsRequestId?:string; memoryGuestToken?:string;memoryHandoff?:unknown; transferContext?:unknown; visitorQuestion?:string },
         AskAtlasResponse
       >(this.functions, 'askAtlas');
       const { data } = await askAtlas({
@@ -573,6 +573,7 @@ export class ChatService {
       anonymousVisitorId?: string | null;
       memoryGuestToken?: string;
       memoryHandoff?: unknown;
+    transferContext?: unknown;
       topicIds?: string[];
       answerMode?: 'wiki' | 'internet';
       startNewThread?: boolean;
@@ -603,6 +604,7 @@ export class ChatService {
           anonymousVisitorId?: string | null;
           memoryGuestToken?: string;
           memoryHandoff?: unknown;
+    transferContext?: unknown;
           topicIds?: string[];
           answerMode?: 'wiki' | 'internet';
           startNewThread?: boolean;
@@ -624,6 +626,7 @@ export class ChatService {
         threadId: options?.threadId ?? null,
         memoryGuestToken: options?.memoryGuestToken,
         memoryHandoff: options?.memoryHandoff,
+        transferContext: options?.transferContext,
         anonymousVisitorId: options?.anonymousVisitorId ?? null,
         topicIds: options?.topicIds,
         answerMode: options?.answerMode === 'internet' ? 'internet' : 'wiki',
@@ -678,6 +681,7 @@ export class ChatService {
   async createElevenLabsVoiceSession(options: SharingContext & {
     memoryGuestToken?: string;
     memoryHandoff?: unknown;
+    transferContext?: unknown;
     analyticsVisitorId?: string;
     experience?: 'talking-card' | 'event-talking-card' | 'alter-ego';
     alterEgoSessionId?: string;
@@ -704,6 +708,7 @@ export class ChatService {
       SharingContext & {
         memoryGuestToken?: string;
         memoryHandoff?: unknown;
+    transferContext?: unknown;
         analyticsVisitorId?: string;
         experience?: 'talking-card' | 'event-talking-card' | 'alter-ego';
     alterEgoSessionId?: string;
@@ -729,6 +734,7 @@ export class ChatService {
       sharingChannel:options.sharingChannel,channelEntryCardId:options.channelEntryCardId,channelVisitId:options.channelVisitId,
       memoryGuestToken: options.memoryGuestToken,
       memoryHandoff: options.memoryHandoff,
+      transferContext: options.transferContext,
       analyticsVisitorId: options.analyticsVisitorId,
       experience: options.experience,
       ...(options.experience === 'alter-ego' ? {

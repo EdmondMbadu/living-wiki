@@ -1,3 +1,5 @@
+import { verifiedTransferContext } from './talking-card-transfer';
+export { talkingCardTransfer } from './talking-card-transfer';
 import { withinMemoryBudget } from './board-memory-model';
 export { manageSharingChannels } from './sharing-channels';
 import { CityWeeklyUpdates, cityUpdatePages, cityUpdateWeek, publicCity } from './city-weekly-updates';
@@ -16654,7 +16656,9 @@ export const createElevenLabsVoiceSession = onCall(
     const memoryWaitStarted = Date.now();
     const boardMemory = await withinMemoryBudget(boardMemoryPromise);
     timings.boardMemoryWaitMs = Date.now() - memoryWaitStarted;
+    const transferContext = await verifiedTransferContext(request);
     if (boardMemory) boardMemory.view.instruction = memoryContext(boardMemory, '', request.data.memoryHandoff);
+    if(transferContext && boardMemory) boardMemory.view.instruction += `\n${transferContext}`;
     if (!alterEgoInstruction && (!eventVoice || recordEvent) && atlasRecord && atlasId && request.data?.boardId && request.data?.cardId) {
       try {
         const analyticsSession = await issueCardVoice(request, { ...atlasRecord, id: atlasId }, agentId, listingVoice ? {sessionId:visitorId,board:listingVoice.board,internal:listingVoice.internal} : undefined, recordEvent, boardMemory?.binding);
@@ -16689,7 +16693,7 @@ export const createElevenLabsVoiceSession = onCall(
     });
 
     const runtimeIdentity = atlasRecord ? atlasRuntimeIdentity(atlasRecord) : null;
-    const runtimePersonaInstruction = alterEgoInstruction || (atlasRecord ? atlasRuntimePersonaInstruction(atlasRecord) : '');
+    const runtimePersonaInstruction = alterEgoInstruction || [(atlasRecord ? atlasRuntimePersonaInstruction(atlasRecord) : ''),transferContext].filter(Boolean).join('\n');
     const runtimeWikiContextInstruction = alterEgoInstruction || (runtimeIdentity && atlasName
       ? [
           `This voice conversation is for the ${runtimeIdentity.wikiType} Wiki about ${atlasName}.`,
@@ -19651,7 +19655,7 @@ export const askAtlas = onCall(
       const memory = tryBoardMemory(request, atlasId || undefined);
       const result = await runAtlasQuery({
         boardContext: request.data?.boardId && request.data?.cardId ? { boardId: String(request.data.boardId), cardId: String(request.data.cardId) } : undefined,
-        visitorInstruction: withinMemoryBudget(memory).then(m => memoryContext(m, request.data.visitorQuestion || question, request.data.memoryHandoff)),
+        visitorInstruction: Promise.all([withinMemoryBudget(memory),verifiedTransferContext(request)]).then(([m,h]) => [memoryContext(m, request.data.visitorQuestion || question, request.data.memoryHandoff),h].filter(Boolean).join('\n')),
         userId: request.auth.uid,
         atlasId,
         answerMode,
@@ -22769,7 +22773,7 @@ export const askPublicAtlas = onCall(
     }
     try {
       const result = await runPublicAtlasQuery({
-        visitorInstruction: withinMemoryBudget(memory).then(m => memoryContext(m, request.data.visitorQuestion || question, request.data.memoryHandoff)),
+        visitorInstruction: Promise.all([withinMemoryBudget(memory),verifiedTransferContext(request)]).then(([m,h]) => [memoryContext(m, request.data.visitorQuestion || question, request.data.memoryHandoff),h].filter(Boolean).join('\n')),
         picamoTracking: request.data?.picamoTracking,
         atlasId: atlas.id,
         atlasOwnerUserId: atlas.user_id,

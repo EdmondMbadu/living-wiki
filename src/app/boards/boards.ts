@@ -8336,6 +8336,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
           atlasId: result.atlasId,
           openingMessage: result.openingMessage,
           ctaLabel: result.ctaLabel,
+          ...(result.transfer ? {transfer:result.transfer} : existing.conversation.transfer ? {transfer:existing.conversation.transfer} : {}),
           ...(result.sponsorship ? { sponsorship: result.sponsorship } : existing.conversation.sponsorship ? { sponsorship: existing.conversation.sponsorship } : {}),
           ...((result.alterEgo || existing.conversation.alterEgo) ? {alterEgo: result.alterEgo || existing.conversation.alterEgo} : {}),
           ...((result.event || existing.conversation.event) ? { event: result.event || existing.conversation.event } : {}),
@@ -8377,6 +8378,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
           atlasId: result.atlasId,
           openingMessage: result.openingMessage,
           ctaLabel: result.ctaLabel,
+          ...(result.transfer ? {transfer:result.transfer} : {}),
           ...(result.sponsorship ? { sponsorship: result.sponsorship } : {}),
           starters: [
             'What are this home’s key features?',
@@ -8416,6 +8418,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
         atlasId: result.atlasId,
         openingMessage: result.openingMessage,
         ctaLabel: result.ctaLabel,
+        ...(result.transfer ? {transfer:result.transfer} : {}),
         ...(result.sponsorship ? { sponsorship: result.sponsorship } : {}),
         ...(result.alterEgo ? {alterEgo:result.alterEgo} : {}),
         ...(result.event ? { event: result.event, starters: [$localize`What’s on today?`, $localize`What are the exhibit hours?`, $localize`Build my itinerary`] } : {}),
