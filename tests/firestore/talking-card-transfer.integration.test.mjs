@@ -119,6 +119,28 @@ test('semantic suggestions remain proposals, and invented destinations are rejec
   }));
   assert.equal(bad.kind, 'none');
 });
+test('semantic name resolution can connect only with an independently explicit visitor request', async () => {
+  const classify = async () => ({
+    cardIds: ['madison'],
+    confidence: 0.99,
+    reason: 'Requested guide',
+  });
+  const r = await resolveTransfer(
+    req('route', { question: 'Yes, can you connect me to the constitutional author?' }),
+    classify,
+  );
+  assert.equal(r.kind, 'explicit');
+  const ordinary = await resolveTransfer(
+    req('route', { question: 'What did the constitutional author believe?' }),
+    classify,
+  );
+  assert.equal(ordinary.kind, 'suggestion');
+  const no = await resolveTransfer(
+    req('route', { question: 'Do not transfer me to the constitutional author.' }),
+    classify,
+  );
+  assert.notEqual(no.kind, 'explicit');
+});
 test('every preparation rechecks membership, hidden ancestors, opt-out and board privacy', async () => {
   for (const targetCardId of ['hidden', 'hidden-child', 'disabled', 'other', 'washington'])
     await assert.rejects(resolveTransfer(req('prepare', { targetCardId })));
@@ -158,6 +180,23 @@ test('handoff context uses validated source identity and never shares Alter Ego 
   assert.match(text, /washington/);
   assert.doesNotMatch(text, /Forged/);
   assert.match(text, /untrusted/);
+  assert.match(text, /TRANSFER ALREADY COMPLETED/);
+  assert.match(text, /You are "madison"/);
+  const stale = await verifiedTransferContext(
+    req('route', {
+      cardId: 'madison',
+      transferContext: {
+        ...h,
+        question: 'Please connect me to madison',
+        turns: [
+          ...h.turns,
+          { role: 'agent', text: 'Would you like me to transfer you?' },
+          { role: 'user', text: 'Yes please' },
+        ],
+      },
+    }),
+  );
+  assert.doesNotMatch(stale, /Please connect me|Would you like me|Yes please/);
   assert.equal(
     await verifiedTransferContext(
       req('route', { cardId: 'madison', transferContext: { ...h, sourceCardId: 'ego' } }),

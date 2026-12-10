@@ -6,9 +6,9 @@ import type {
 @Component({
   selector: 'app-talking-card-switcher',
   standalone: true,
-  host: {'[style.display]': "peers().length || error() ? 'block' : 'none'"},
+  host: { '[style.display]': "peers().length || error() ? 'block' : 'none'" },
   template: ` @if (peers().length || error()) {
-    <div class="switcher">
+    <div class="switcher" [hidden]="busy()">
       <button
         class="switch-toggle"
         type="button"
@@ -33,13 +33,18 @@ import type {
                 <strong>{{ peer.name }}</strong
                 ><small>{{ peer.role }}</small>
                 @if (peer.kind === 'alter-ego') {
-                  <small>Photo and entertainment consent required</small>
+                  <small>Alter Ego · photo and entertainment consent required</small>
+                } @else if (peer.kind === 'event') {
+                  <small>Event guide · program and itinerary</small>
+                } @else {
+                  <small>Conversation · questions and answers</small>
                 }
               </button>
             } @empty {
               <p>No matching guide on this board.</p>
             }
           </div>
+          <ng-content />
         </section>
       }
       @if (error()) {
@@ -50,6 +55,11 @@ import type {
         @if (p.peers.length) {
           <section class="transfer-offer" role="status" aria-label="Continue with another guide">
             <p>{{ p.reason || 'Another guide on this board may be able to help.' }}</p>
+            @if (voice() && p.peers.length === 1) {
+              <small class="voice-hint"
+                >Say “yes” to connect, or “no” to stay here. You can also choose below.</small
+              >
+            }
             @for (peer of p.peers; track peer.cardId) {
               <button
                 class="transfer-accept"
@@ -58,6 +68,15 @@ import type {
                 (click)="selected.emit(peer.cardId)"
               >
                 Speak with {{ peer.name }}
+                @if (p.peers.length > 1) {
+                  <small>{{
+                    peer.kind === 'alter-ego'
+                      ? 'Alter Ego · photo required'
+                      : peer.kind === 'event'
+                        ? 'Event guide · program and itinerary'
+                        : 'Conversation · questions and answers'
+                  }}</small>
+                }
               </button>
             }
             <button type="button" [disabled]="busy()" (click)="dismissed.emit()">Stay here</button>
@@ -139,6 +158,13 @@ import type {
         width: 100%;
         margin: 0 0 4px;
       }
+      .switcher[hidden] {
+        display: none;
+      }
+      .voice-hint {
+        width: 100%;
+        margin: 0 0 4px;
+      }
       .transfer-accept {
         background: #28634c !important;
         color: #fff !important;
@@ -158,6 +184,7 @@ export class TalkingCardSwitcher {
   readonly peers = input<TalkingCardPeer[]>([]);
   readonly proposal = input<TalkingCardTransferProposal | null>(null);
   readonly busy = input(false);
+  readonly voice = input(false);
   readonly error = input('');
   readonly selected = output<string>();
   readonly dismissed = output<void>();

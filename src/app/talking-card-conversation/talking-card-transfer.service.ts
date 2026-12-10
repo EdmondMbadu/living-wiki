@@ -8,12 +8,14 @@ import type {
   EventPreferences,
 } from '../../../functions/src/event-guide-model';
 import {
+  cleanHandoff,
   type TalkingCardPeer,
   type TalkingCardHandoff,
   type TalkingCardTransferProposal,
   type TransferTurn,
 } from '../../../functions/src/talking-card-transfer-model';
 export type TransferState = {
+  handoffTurns?: TransferTurn[];
   messages: Array<TransferTurn & { id: string }>;
   transcript: TransferTurn[];
   voiceSessions: string[];
@@ -121,8 +123,8 @@ export class TalkingCardTransferService {
     this.at = Date.now();
     if (!privateSource) {
       this.states.set(from, state);
-      const turns=this.newTurns(from,state.transcript);
-      if(turns.length)this.segments.push({cardId:from,name:sourceName,turns});
+      const turns = this.newTurns(from, state.transcript);
+      if (turns.length) this.segments.push({ cardId: from, name: sourceName, turns });
       const last = state.transcript.at(-1);
       if (last) this.checkpoints.set(from, last);
       this.segments = this.segments.slice(-20);
@@ -138,15 +140,15 @@ export class TalkingCardTransferService {
         handoff:
           privateSource || to.kind === 'alter-ego'
             ? null
-            : {
+            : cleanHandoff({
                 sourceCardId: from,
                 targetCardId: to.cardId,
                 sourceName,
                 question: question.slice(0, 1000),
-                turns: state.messages
+                turns: (state.handoffTurns || state.messages)
                   .slice(-8)
                   .map(({ role, text }) => ({ role, text: text.slice(0, 600) })),
-              },
+              }),
       },
     };
   }

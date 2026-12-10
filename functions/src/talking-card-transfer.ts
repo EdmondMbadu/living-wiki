@@ -11,6 +11,7 @@ import {
   transferSettings,
   transferText,
   explicitTransfer,
+  isTransferRequest,
   cleanHandoff,
   handoffInstruction,
   type TalkingCardPeer,
@@ -141,7 +142,8 @@ export async function resolveTransfer(
   const selected = matches.slice(0, 3);
   return selected.length
     ? ({
-        kind: selected.length > 1 ? 'choices' : 'suggestion',
+        kind:
+          selected.length > 1 ? 'choices' : isTransferRequest(question) ? 'explicit' : 'suggestion',
         peers: selected.map((m) => m.peer),
         reason: selected[0].reason,
       } as TalkingCardTransferProposal)
@@ -229,5 +231,5 @@ export async function verifiedTransferContext(request: Request): Promise<string>
     cardId: source.cardId,
   });
   h.sourceName = transferText(sourceCard?.title || source.name, 100);
-  return handoffInstruction(h);
+  return handoffInstruction(h, dest.name);
 }

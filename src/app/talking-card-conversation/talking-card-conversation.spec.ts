@@ -196,6 +196,55 @@ describe('TalkingCardConversationComponent', () => {
     expect(paused).toHaveBeenCalledWith({cardId:'madison',turns:[{role:'user',text:'I would listen to both sides first.'}],language:'en'});
     expect(api.stage.calls.mostRecent().args.at(-1)).toBeTrue();f.destroy();
   });
+  it('connects on one spoken approval and carries the topic before the transfer discussion',async()=>{
+    const {f,c,peer,api}=await transferFixture();
+    api.route=async()=>({kind:'suggestion',peers:[peer],reason:'Constitution specialist'});
+    api.prepare=jasmine.createSpy('prepare').and.resolveTo({peer,source:{name:'George'},privateSource:false});
+    api.stage=jasmine.createSpy('stage');
+    c.messages.set([{id:'1',role:'user',text:'How did the convention work?'}]);
+    await c.considerTransfer('How did the convention work?',true);
+    c.messages.update(m=>[...m,{id:'2',role:'agent',text:'Would you like me to connect you to Madison?'},{id:'3',role:'user',text:'Yes, go ahead.'}]);
+    await c.considerTransfer('Yes, go ahead.',true);
+    expect(api.prepare).toHaveBeenCalledOnceWith('board','george','madison');
+    const args=api.stage.calls.mostRecent().args;
+    expect(args[7]).toBe('How did the convention work?');
+    expect(args[6].handoffTurns).toEqual([{role:'user',text:'How did the convention work?'}]);
+    expect(args[6].messages.length).toBe(3);f.destroy();
+  });
+  it('automatically connects a validated semantic match for an explicit request, without a second offer',async()=>{
+    const {f,c,peer,api}=await transferFixture();
+    api.route=async()=>({kind:'explicit',peers:[peer],reason:'Requested guide'});
+    api.prepare=jasmine.createSpy('prepare').and.resolveTo({peer,source:{name:'George'},privateSource:false});api.stage=jasmine.createSpy('stage');
+    await c.considerTransfer('Please connect me to the Father of the Constitution');
+    expect(api.prepare).toHaveBeenCalledOnceWith('board','george','madison');
+    expect(c.transferProposal()).toBeNull();f.destroy();
+  });
+  it('does not recommend another copy of the receiving character during ordinary conversation',async()=>{
+    const {f,c,peer,api}=await transferFixture();
+    api.route=async()=>({kind:'suggestion',peers:[{...peer,name:'George Washington',kind:'alter-ego'}],reason:'Another experience'});
+    await c.considerTransfer('Who am I speaking with, and what did you do at the convention?');
+    expect(c.transferProposal()).toBeNull();f.destroy();
+  });
+  it('preserves answered context without replaying an old question on an explicit switch',async()=>{
+    const {f,c,peer,api}=await transferFixture();
+    api.prepare=async()=>({peer,source:{name:'George'},privateSource:false});api.stage=jasmine.createSpy('stage');
+    c.messages.set([{id:'1',role:'user',text:'Tell me about your family.'},{id:'2',role:'agent',text:'Here is my family history.'}]);
+    c.draft.set('Please connect me to Madison');await c.send();
+    const args=api.stage.calls.mostRecent().args;
+    expect(args[7]).toBe('');
+    expect(args[6].handoffTurns.length).toBe(2);f.destroy();
+  });
+  it('installs the receiving identity before sending a substantive handoff question',async()=>{
+    const {f,c}=await transferFixture();const client=await import('@elevenlabs/client');
+    c.transferArrival.set({sourceCardId:'franklin',sourceName:'Benjamin Franklin',mode:'voice',language:'en',handoff:{sourceCardId:'franklin',targetCardId:'george',sourceName:'Benjamin Franklin',question:'What was debated?',turns:[]}});
+    const order:string[]=[];
+    const conversation={endSession:jasmine.createSpy('end').and.resolveTo(),sendContextualUpdate:(text:string)=>{order.push('context');expect(text).toContain('TRANSFER ALREADY COMPLETED');expect(text).toContain('You are "George Washington"');},sendUserMessage:(text:string)=>{order.push('question');expect(text).toBe('What was debated?');},getInputVolume:()=>0,getOutputVolume:()=>0};
+    const connect=spyOn(client.Conversation,'startSession').and.resolveTo(conversation as never);
+    chatService.createElevenLabsVoiceSession.and.resolveTo({signedUrl:'wss://example.test',userId:'card_fixture',dynamicVariables:{}});
+    (c.startVoice as jasmine.Spy).and.callThrough();c.conversationMode.set('voice');await c.startVoice();
+    expect(order).toEqual(['context','question']);
+    expect(connect.calls.mostRecent().args[0].dynamicVariables?.['wiki_context_instruction']).toContain('TRANSFER ALREADY COMPLETED');f.destroy();
+  });
   it('consumes the incoming question after an answer so reconnecting cannot replay the handoff',async()=>{
     const {f,c}=await transferFixture();
     c.transferArrival.set({sourceCardId:'franklin',sourceName:'Franklin',mode:'voice',language:'en',handoff:{sourceCardId:'franklin',targetCardId:'george',sourceName:'Franklin',question:'Explain the debate.',turns:[]}});

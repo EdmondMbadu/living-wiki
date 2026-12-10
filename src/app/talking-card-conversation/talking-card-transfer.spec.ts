@@ -7,6 +7,8 @@ import {
   explicitTransfer,
   isTransferRequest,
   cleanHandoff,
+  isTransferControlText,
+  handoffInstruction,
   type TalkingCardPeer,
 } from '../../../functions/src/talking-card-transfer-model';
 import { normalizeBoardCardConversation } from '../boards/talking-card';
@@ -214,6 +216,73 @@ describe('Same-board transfer continuity', () => {
     f.componentInstance.query.set('Constitution');
     f.detectChanges();
     expect(f.nativeElement.querySelectorAll('.guide-list button').length).toBe(1);
+    f.destroy();
+  });
+  it('leaves transfer logistics behind while preserving substantive history and the original transcript', () => {
+    const service = TestBed.inject(TalkingCardTransferService);
+    service.receive('board', 'george');
+    const original = state('Tell me about lightning.');
+    original.messages.push(
+      {
+        id: '2',
+        role: 'agent',
+        text: 'I can request a transfer to Benjamin Franklin for you. Would you like me to initiate that connection now?',
+      },
+      { id: '3', role: 'user', text: 'Yes, can you connect me to Benjamin Franklin?' },
+    );
+    service.stage(
+      'board',
+      'george',
+      peer,
+      'George',
+      'voice',
+      'en',
+      original,
+      original.messages[2].text,
+    );
+    const h = service.receive('board', 'madison')!.handoff!;
+    expect(h.question).toBe('');
+    expect(h.turns).toEqual([{ role: 'user', text: 'Tell me about lightning.' }]);
+    expect(original.messages.length).toBe(3);
+    const instruction = handoffInstruction(h, 'James Madison');
+    expect(instruction).toContain('TRANSFER ALREADY COMPLETED');
+    expect(instruction).toContain('James Madison');
+    expect(instruction).toContain('Never offer to transfer the visitor to yourself');
+  });
+  it('recognizes affirmed requests without treating factual mentions as transfer permission', () => {
+    for (const q of [
+      'Yes, can you connect me to Madison?',
+      'Can you please transfer me to Madison?',
+      'Can Madison join us?',
+    ])
+      expect(explicitTransfer(q, [peer])?.kind)
+        .withContext(q)
+        .toBe('explicit');
+    expect(
+      isTransferControlText(
+        '[happy] I would be delighted to help you with that. I can certainly request a transfer to Benjamin Franklin for you so you can speak with him directly. Would you like me to go ahead and initiate that connection now?',
+      ),
+    ).toBeTrue();
+    for (const q of [
+      'How did the peaceful transfer of power work?',
+      'Did Franklin talk to Madison?',
+    ])
+      expect(isTransferControlText(q)).withContext(q).toBeFalse();
+  });
+  it('keeps optional controls hidden during connection and supports spoken approval', () => {
+    const f = TestBed.createComponent(TalkingCardSwitcher);
+    f.componentRef.setInput('peers', [peer]);
+    f.componentRef.setInput('voice', true);
+    f.componentRef.setInput('proposal', {
+      kind: 'suggestion',
+      peers: [peer],
+      reason: 'Constitution specialist',
+    });
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Say “yes” to connect');
+    f.componentRef.setInput('busy', true);
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.switcher').hidden).toBeTrue();
     f.destroy();
   });
 });

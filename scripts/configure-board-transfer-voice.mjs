@@ -31,7 +31,7 @@ const tools = await request('tools');
 let tool = tools.tools.find((t) => t.tool_config?.name === 'request_board_transfer');
 const agents = await Promise.all(agentIds.map((id) => request(`agents/${id}`)));
 const instruction =
-  '\n\n# Same-board guide transfer\nCapability for this client: {{board_transfer_available}}.\nOnly when this value is true, request_board_transfer can connect the visitor to another talking card on the CURRENT board. Call it when the visitor explicitly asks to speak with another guide, asks who knows about a topic, or another guide clearly specializes in the question. The application validates the target and consent. A topic or name mention alone is not permission to transfer. Use the tool result to offer choices and ask whether the visitor wants to connect. A yes or no refers to the current offer. Do not repeat declined suggestions. Do not end the call yourself to transfer or claim the transfer succeeded; the application reconnects with the correct guide. When the capability is false, do not use or mention this tool; keep all existing behavior.';
+  '\n\n# Same-board guide transfer\nCapability for this client: {{board_transfer_available}}.\nOnly when this value is true, request_board_transfer can connect the visitor to another talking card on the CURRENT board. Call it for a NEW request when the visitor explicitly asks to speak with another guide, asks who knows about a topic, or another guide clearly specializes in the question. The application validates the target and consent. A topic or name mention alone is not permission to transfer. Follow the current character identity and wiki context. A completed incoming transfer is a past event: you are already the receiving character; never offer to connect the visitor to yourself or repeat permission for their arrival. An explicit request already gives permission: do not ask again. For a topic proposal ask once, and a spoken yes connects automatically without button clicks. Follow the tool result: connecting means the app is switching automatically, so wait without another confirmation; proposal means ask once or offer choices; none means continue naturally as your current character. A yes or no refers to the current offer. Do not repeat declined suggestions. Do not end the call yourself to transfer or claim the transfer succeeded; the application reconnects with the correct guide. When the capability is false, do not use or mention this tool; keep all existing behavior.';
 if (!apply) {
   console.log(
     JSON.stringify({
@@ -77,7 +77,10 @@ for (const agent of agents) {
   const prompt = config.agent.prompt;
   const ids = [...new Set([...(prompt.tool_ids || []), toolId])];
   const content = prompt.prompt.includes('# Same-board guide transfer')
-    ? prompt.prompt
+    ? prompt.prompt.replace(
+        /(?:\n\n)?# Same-board guide transfer\n[\s\S]*?(?=\n#{1,6} |$)/,
+        instruction,
+      )
     : prompt.prompt + instruction;
   const placeholders = {
     ...(config.agent.dynamic_variables?.dynamic_variable_placeholders || {}),
@@ -94,7 +97,7 @@ for (const agent of agents) {
   const stored = await request(`agents/${agent.agent_id}`);
   if (
     !stored.conversation_config.agent.prompt.tool_ids.includes(toolId) ||
-    !stored.conversation_config.agent.prompt.prompt.includes('# Same-board guide transfer')
+    stored.conversation_config.agent.prompt.prompt !== content
   )
     throw Error('Provider verification failed');
   for (const field of ['tts', 'asr', 'turn', 'conversation', 'language_presets']) {

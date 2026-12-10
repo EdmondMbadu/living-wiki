@@ -60,9 +60,6 @@
                   }
                   @if (!savedMemory.facts.length && !savedMemory.encounters.length) { <p i18n>Useful memories appear after conversations finish. Summaries update in the background.</p> }
                 }
-                @for (peer of savedMemory.peers; track peer.cardId) {
-                  @if (peer.cardId !== cardId()) { <button type="button" [disabled]="submitting() || transferChecking() || transferring() || memoryBusy()" (click)="continueWithPeer(peer.cardId)" i18n>Continue with {{ peer.name }}</button> }
-                }
                 <button type="button" [disabled]="memoryBusy()" (click)="changeMemory('forget')" i18n>Forget this board’s memory</button>
                 <small i18n>This clears remembered details. Conversation recordings and transcripts follow their separate retention settings.</small>
               } @else {
@@ -74,18 +71,19 @@
         </div>
       }
       @if(conversationStage() === 'conversation') {
-        <app-talking-card-switcher [peers]="transferPeers()" [proposal]="transferProposal()" [busy]="transferring() || transferChecking() || submitting() || voiceStatus() === 'connecting'" [error]="transferError()"
-          (selected)="continueWithPeer($event)" (dismissed)="dismissTransfer()" (retry)="loadTransferPeers()" />
+        <app-talking-card-switcher [peers]="transferPeers()" [proposal]="transferProposal()" [voice]="conversationMode() === 'voice'" [busy]="transferring() || transferChecking() || submitting() || voiceStatus() === 'connecting'" [error]="transferError()"
+          (selected)="continueWithPeer($event)" (dismissed)="dismissTransfer()" (retry)="loadTransferPeers()">
+          @if(!alterEgoSession() && transferService.earlier(boardId()).length){
+            <details class="talking-chat__transfer-history"><summary>Earlier in this board conversation</summary>
+              @for(segment of transferService.earlier(boardId());track $index){<strong>{{segment.name}}</strong>@for(turn of segment.turns;track $index){<p><b>{{turn.role==='user'?'You':segment.name}}:</b> {{turn.text}}</p>}}
+            </details>
+          }
+        </app-talking-card-switcher>
       }
     @if(conversationStage() === 'conversation'){
     @if(transferChecking() && !transferring()){<app-card-progress label="Finding the right guide…" detail="Checking the available guides on this board. Your conversation is kept here." />}
     @if(transferring()) {<app-card-progress [label]="transferLabel()" detail="Finishing the current connection and preparing the next guide. Your conversation stays on this board." />}
-    @if(transferArrival(); as arrival){<p class="talking-chat__analytics-note" role="status">You’re now with {{avatarName()}} · continued from {{arrival.sourceName}} @if(!transferring()){<button type="button" (click)="continueWithPeer(arrival.sourceCardId)" [disabled]="submitting() || transferChecking() || transferring() || voiceStatus() === 'connecting'">Return to {{arrival.sourceName}}</button>}</p>}
-    @if(!alterEgoSession() && transferService.earlier(boardId()).length){
-      <details class="talking-chat__transfer-history"><summary>Earlier in this board conversation</summary>
-        @for(segment of transferService.earlier(boardId());track $index){<strong>{{segment.name}}</strong>@for(turn of segment.turns;track $index){<p><b>{{turn.role==='user'?'You':segment.name}}:</b> {{turn.text}}</p>}}
-      </details>
-    }
+    @if(transferArrival(); as arrival){<p class="talking-chat__analytics-note" role="status">You’re now with {{avatarName()}} · continued from {{arrival.sourceName}}</p>}
 
     }
     </header>
