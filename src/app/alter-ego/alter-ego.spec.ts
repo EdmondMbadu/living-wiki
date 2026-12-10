@@ -111,6 +111,14 @@ describe('Alter Ego guest consent and collectible result', () => {
     expect(f.nativeElement.textContent).toContain('only to create and deliver');
     expect(f.nativeElement.textContent).toContain('required');
   });
+  it('requires separate board-publication acknowledgement and passes it explicitly when starting', async () => {
+    const f = guest(); await f.whenStable(); const c=f.componentInstance;
+    c.name='Alex'; c.photo.set('data:image/jpeg;base64,fixture'); c.consent=true;
+    await c.start(); expect(api.create).not.toHaveBeenCalled();
+    c.publicationConsent=true; api.create.and.resolveTo({sessionId:'consented',key:'key',settings:ALTER_EGO_DEFAULTS});
+    await c.start(); expect(api.create).toHaveBeenCalledWith('test','host','Alex','data:image/jpeg;base64,fixture',true);
+    f.destroy();
+  });
   it('reads a camera or uploaded picture through the same validated photo flow', async () => {
     const f = guest();
     await f.whenStable();
@@ -364,6 +372,7 @@ describe('Alter Ego private links', () => {
     for (const locale of ['', 'fr', 'ja', 'pt', 'es', 'de', 'zh', 'it', 'ko', 'ar', 'hi', 'ru']) {
       const prefix = locale ? `/${locale}` : '';
       expect(isPrivateLinkPath(`${prefix}/alter-ego/session#key=private-capability`)).toBeTrue();
+      expect(isPrivateLinkPath(`${prefix}/alter-ego-remove/card#key=private-capability`)).toBeTrue();
       expect(
         isPrivateLinkPath(`${prefix}/event-itinerary/session#key=private-capability`),
       ).toBeTrue();

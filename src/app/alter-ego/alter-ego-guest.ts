@@ -138,10 +138,11 @@ import {
                 I am the person in the photo and agree to this use for my entertainment
                 souvenir.</label
               >
+              <label class="ego-consent"><input type="checkbox" name="egoPublicationConsent" [(ngModel)]="publicationConsent" [disabled]="busy()" />I agree that my finished fictional character card and chosen display name will be added automatically to this board, visible to people who can view it. I can remove my card using the link provided.</label>
               <button
                 class="ego-primary"
                 type="submit"
-                [disabled]="busy() || photoReading() || !photo() || !consent || !name.trim()"
+                [disabled]="busy() || photoReading() || !photo() || !consent || !publicationConsent || !name.trim()"
               >
                 {{ busy() ? 'Preparing your interview…' : 'Begin my character interview' }}
               </button>
@@ -243,7 +244,7 @@ import {
           }
           @if (credential() && view()?.status !== 'unavailable') {
             <button class="ego-delete" type="button" [disabled]="busy()" (click)="remove()">
-              Delete my private session and images
+              Delete my session, images and board card
             </button>
           }
         </section>
@@ -296,6 +297,7 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
   name = '';
   email = '';
   consent = false;
+  publicationConsent = false;
   readonly photo = signal('');
   readonly credential = signal<AlterEgoCredential | null>(null);
   readonly talking = signal(false);
@@ -411,13 +413,13 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
     }
   }
   async start() {
-    if (this.busy() || this.photoReading() || !this.photo() || !this.consent || !this.name.trim())
+    if (this.busy() || this.photoReading() || !this.photo() || !this.consent || !this.publicationConsent || !this.name.trim())
       return;
     this.operation.set('Uploading your photo and creating a private session…');
     this.busy.set(true);
     this.error.set('');
     try {
-      const c = await this.api.create(this.boardId(), this.cardId(), this.name, this.photo());
+      const c = await this.api.create(this.boardId(), this.cardId(), this.name, this.photo(), this.publicationConsent);
       if (this.destroyed) {
         await this.api.delete(c);
         return;
@@ -494,7 +496,7 @@ export class AlterEgoGuest implements OnInit, OnDestroy {
       this.view.set(v);
       if (
         ['queued', 'generating'].includes(v.status) ||
-        (v.status === 'ready' && ['pending', 'sending'].includes(v.emailStatus))
+        (v.status === 'ready' && (['pending', 'sending'].includes(v.emailStatus) || ['pending','awaiting','retry','publishing'].includes(v.publicationStatus || '')))
       )
         this.timer = setTimeout(() => void this.poll(), 4000);
     } catch (e) {

@@ -25,7 +25,7 @@ import { AlterEgoResult } from './alter-ego-result';
         />
       }
       <button type="button" [disabled]="deleting()" (click)="remove()">
-        Delete my private web result
+        Delete my web result and board card
       </button>
     } @else {
       <app-card-progress
@@ -65,7 +65,7 @@ export class AlterEgoPage implements OnInit {
       await this.api.delete(this.credential);
       this.view.set(null);
       this.deleted.set(true);
-      this.error.set('Your private web result and stored images have been deleted.');
+      this.error.set('Your web result, board card and stored images have been deleted.');
     } catch {
       this.error.set('The result could not be deleted. Please try again.');
     } finally {

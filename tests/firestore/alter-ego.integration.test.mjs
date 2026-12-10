@@ -26,6 +26,7 @@ genai.GoogleGenAI = class {
 };
 const gemini = require('./lib/gemini');
 let generated = 0;
+let saveHook;
 let lastArtworkCall;
 gemini.generateBoardCardImageAsset = async (...args) => {
   lastArtworkCall = args;
@@ -62,7 +63,7 @@ const files = new Map();
 const oldBucket = storage.bucket;
 storage.bucket = () => ({
   file: (p) => ({
-    save: async (b) => files.set(p, b),
+    save: async (b) => { if(saveHook) await saveHook(p,b); files.set(p,b); },
     download: async () => {
       assert(files.has(p), p);
       return [files.get(p)];
@@ -146,7 +147,7 @@ test('upload requires explicit consent and card access before processing', async
       name: 'Alex',
       photo,
       consent: true,
-      consentVersion: 1,
+      consentVersion: 1, publicationConsent: true, publicationConsentVersion: 1,
     }),
     { code: 'permission-denied' },
   );
@@ -156,7 +157,7 @@ test('upload requires explicit consent and card access before processing', async
     name: 'Alex',
     photo,
     consent: true,
-    consentVersion: 1,
+    consentVersion: 1, publicationConsent: true, publicationConsentVersion: 1,
   });
   const record = (await db.doc(`alter_ego_sessions/${credential.sessionId}`).get()).data();
   assert.equal(record.keyHash, hash(credential.key));
@@ -305,7 +306,7 @@ test('a rejected email retries the existing card without rerendering or losing i
     name: 'Alex',
     photo,
     consent: true,
-    consentVersion: 1,
+    consentVersion: 1, publicationConsent: true, publicationConsentVersion: 1,
   });
   modelReply = { coveredQuestionIds: ALTER_EGO_DEFAULTS.questions.map((q) => q.id), profile };
   await call(f.completeAlterEgoInterview, { ...c, email: 'guest@example.org', turns });
@@ -407,7 +408,7 @@ test('custom sessions freeze the reference, preserve likeness input, and deliver
         .toBuffer()
     ).toString('base64');
   await assert.rejects(
-    call(f.createAlterEgoSession, { ...target, name: 'Alex', consent: true, consentVersion: 1 }),
+    call(f.createAlterEgoSession, { ...target, name: 'Alex', consent: true, consentVersion: 1, publicationConsent:true, publicationConsentVersion:1 }),
     { code: 'invalid-argument' },
   );
   const c = await call(f.createAlterEgoSession, {
@@ -415,7 +416,7 @@ test('custom sessions freeze the reference, preserve likeness input, and deliver
     name: 'Alex',
     photo,
     consent: true,
-    consentVersion: 1,
+    consentVersion: 1, publicationConsent: true, publicationConsentVersion: 1,
   });
   const prefix = `alter-ego-private/${c.sessionId}/`;
   assert(files.has(prefix + 'style-reference.jpg'));
@@ -477,4 +478,87 @@ test('an explicit sample preview never creates a visitor session or sends an ema
   assert.equal(emailed, emails);
   assert.equal(lastArtworkCall[1], undefined);
   assert.match(lastArtworkCall[0], /entirely fictional adult/);
+});
+
+const publications = require('./lib/alter-ego-board-cards');
+async function readyPublication(label, consent = true) {
+  const sessionId = `publication-session-${label}`, publicationId = `publication-card-${label}`;
+  const portrait = await sharp({create:{width:80,height:110,channels:3,background:'#85684a'}}).png().toBuffer();
+  for (const side of ['front','back']) files.set(`alter-ego-private/${sessionId}/${side}.png`,portrait);
+  await db.doc(`alter_ego_sessions/${sessionId}`).set({ ...target, status:'ready', publicationId,
+    ...(consent?{publicationConsentVersion:1}:{}), publicationRemovalKey:key, settings:ALTER_EGO_DEFAULTS,
+    hostName:'Nucky', profile:{...profile,name:'Alex'}, expiresAt:Timestamp.fromMillis(Date.now()+86400000) });
+  await db.doc(`alter_ego_publications/${publicationId}`).set({boardId:target.boardId,sessionId,status:'awaiting',removalKeyHash:hash(key)});
+  return {sessionId,publicationId};
+}
+test('publication requires its own acknowledgement before any photo is saved',async()=>{
+  const count=files.size;
+  await assert.rejects(call(f.createAlterEgoSession,{...target,name:'Alex',consent:true,consentVersion:1}),{code:'failed-precondition'});
+  assert.equal(files.size,count);
+});
+test('a finished souvenir publishes once, leaves normal board edits intact, and exposes no private session fields',async()=>{
+  const {sessionId,publicationId}=await readyPublication('once');
+  const board=db.doc(`boards/${target.boardId}`);await board.update({description:'Concurrent admin edit'});
+  const count=generated;
+  await Promise.all([publications.publishAlterEgo(sessionId),publications.publishAlterEgo(sessionId)]);
+  await publications.publishAlterEgo(sessionId);
+  const published=await db.doc(`boards/${target.boardId}/alter_ego_cards/${publicationId}`).get();assert(published.exists);
+  assert.equal((await board.get()).get('description'),'Concurrent admin edit');
+  assert.equal(generated,count,'Publication never generates another portrait');
+  const page=await call(publications.alterEgoBoardCards,{action:'list',boardId:target.boardId});
+  const card=page.cards.find(c=>c.id===publicationId);assert(card);assert.equal(card.profile.name,'Alex');
+  for(const field of ['email','key','keyHash','removalKeyHash','publicationRemovalKey','sessionId','turns'])assert.equal(card[field],undefined);
+  const image=await call(publications.alterEgoBoardCards,{action:'read',boardId:target.boardId,cardId:publicationId});assert.match(image.front,/^data:image\/jpeg/);
+  const full=await call(publications.alterEgoBoardCards,{action:'read',boardId:target.boardId,cardId:publicationId,full:true});assert.match(full.back,/^data:image\/png/);
+  assert.equal((await db.doc(`alter_ego_sessions/${sessionId}`).get()).get('publicationStatus'),'published');
+});
+test('private board images require access and only admins can remove entries',async()=>{
+  const {sessionId,publicationId}=await readyPublication('private');await publications.publishAlterEgo(sessionId);
+  const board=db.doc(`boards/${target.boardId}`);await board.update({visibility:'private'});
+  for(const action of ['list','detail','read','remove'])await assert.rejects(call(publications.alterEgoBoardCards,{action,boardId:target.boardId,cardId:publicationId}),{code:'permission-denied'});
+  assert((await call(publications.alterEgoBoardCards,{action:'list',boardId:target.boardId},'ego-owner')).cards.length);
+  await call(publications.alterEgoBoardCards,{action:'remove',boardId:target.boardId,cardId:publicationId},'ego-owner');
+  assert(!(await db.doc(`boards/${target.boardId}/alter_ego_cards/${publicationId}`).get()).exists);
+  await publications.publishAlterEgo(sessionId);assert(!(await db.doc(`boards/${target.boardId}/alter_ego_cards/${publicationId}`).get()).exists);
+  assert(![...files.keys()].some(p=>p.startsWith(`alter-ego-board/${target.boardId}/${publicationId}/`)));
+  await board.update({visibility:'public'});
+});
+test('private-session expiry keeps board images, and the guest removal capability outlives that session',async()=>{
+  const {sessionId,publicationId}=await readyPublication('expiry');await publications.publishAlterEgo(sessionId);
+  const session=db.doc(`alter_ego_sessions/${sessionId}`);await session.update({expiresAt:Timestamp.fromMillis(Date.now()-1000)});
+  await f.cleanupAlterEgoSessions.run({});assert(!(await session.get()).exists);
+  assert((await db.doc(`boards/${target.boardId}/alter_ego_cards/${publicationId}`).get()).exists);
+  await assert.rejects(call(publications.alterEgoBoardCards,{action:'withdraw',publicationId,key:'b'.repeat(64)}),{code:'not-found'});
+  await call(publications.alterEgoBoardCards,{action:'withdraw',publicationId,key});
+  await publications.retryAlterEgoPublications.run({});
+  await call(publications.alterEgoBoardCards,{action:'withdraw',publicationId,key});
+  assert(!(await db.doc(`boards/${target.boardId}/alter_ego_cards/${publicationId}`).get()).exists);
+  assert(![...files.keys()].some(p=>p.startsWith(`alter-ego-board/${target.boardId}/${publicationId}/`)));
+});
+test('deletion during asset copying prevents an in-flight publisher from resurrecting a card',async()=>{
+  const {sessionId,publicationId}=await readyPublication('race');let called=false;
+  saveHook=async p=>{if(!called&&p===`alter-ego-board/${target.boardId}/${publicationId}/front.png`){called=true;await publications.removeAlterEgoPublication(publicationId);}};
+  try{await publications.publishAlterEgo(sessionId);}finally{saveHook=undefined;}
+  assert(called);assert(!(await db.doc(`boards/${target.boardId}/alter_ego_cards/${publicationId}`).get()).exists);
+  assert(![...files.keys()].some(p=>p.startsWith(`alter-ego-board/${target.boardId}/${publicationId}/`)));
+  await publications.publishAlterEgo(sessionId);assert(!(await db.doc(`boards/${target.boardId}/alter_ego_cards/${publicationId}`).get()).exists);
+});
+test('recovery prioritizes failed publications even while more than fifty other interviews are active',async()=>{
+  const active='active-queue-session';await db.doc(`alter_ego_sessions/${active}`).set({status:'interview',expiresAt:Timestamp.fromMillis(Date.now()+86400000)});
+  const batch=db.batch();for(let i=0;i<51;i++)batch.set(db.doc('alter_ego_publications/a-active-'+String(i).padStart(3,'0')),{status:'awaiting',sessionId:active,boardId:target.boardId});await batch.commit();
+  const retry=await readyPublication('urgent');await db.doc(`alter_ego_publications/${retry.publicationId}`).update({status:'retry'});
+  await publications.retryAlterEgoPublications.run({});assert((await db.doc(`boards/${target.boardId}/alter_ego_cards/${retry.publicationId}`).get()).exists);
+  const cleanup=db.batch();for(let i=0;i<51;i++)cleanup.delete(db.doc('alter_ego_publications/a-active-'+String(i).padStart(3,'0')));cleanup.delete(db.doc(`alter_ego_sessions/${active}`));await cleanup.commit();
+});
+test('legacy ready sessions stay private, publication failure retries without rendering, and board deletion cleans assets',async()=>{
+  const legacy=await readyPublication('legacy',false);await publications.publishAlterEgo(legacy.sessionId);
+  assert(!(await db.doc(`boards/${target.boardId}/alter_ego_cards/${legacy.publicationId}`).get()).exists);
+  const retry=await readyPublication('retry');const portrait=files.get(`alter-ego-private/${retry.sessionId}/front.png`);files.delete(`alter-ego-private/${retry.sessionId}/front.png`);
+  await publications.publishAlterEgo(retry.sessionId);assert.equal((await db.doc(`alter_ego_publications/${retry.publicationId}`).get()).get('status'),'retry');
+  files.set(`alter-ego-private/${retry.sessionId}/front.png`,portrait);await publications.retryAlterEgoPublications.run({});
+  assert((await db.doc(`boards/${target.boardId}/alter_ego_cards/${retry.publicationId}`).get()).exists);
+  await publications.cleanupAlterEgoBoardCards.run({params:{boardId:target.boardId}});
+  assert.equal((await db.collection(`boards/${target.boardId}/alter_ego_cards`).get()).size,0);
+  assert(![...files.keys()].some(p=>p.startsWith(`alter-ego-board/${target.boardId}/`)));
+  await publications.publishAlterEgo(retry.sessionId);assert.equal((await db.collection(`boards/${target.boardId}/alter_ego_cards`).get()).size,0);
 });

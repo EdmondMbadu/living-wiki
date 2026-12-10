@@ -1,3 +1,4 @@
+import { AlterEgoBoardCollection } from '../alter-ego/alter-ego-board-collection';
 import { AlterEgoGuest } from '../alter-ego/alter-ego-guest';
 import { VoiceCreditsService } from '../voice-credits.service';
 import { normalizeSponsorship, resolveSponsorship, type Sponsorship } from '../../../functions/src/talking-card-sponsorship';
@@ -1744,7 +1745,7 @@ type BoardLoadContext = {
 
 @Component({
   selector: 'app-boards',
-  imports: [StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
+  imports: [AlterEgoBoardCollection, StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
   templateUrl: './boards.html',
   styleUrls: ['../teams/team-board-context.css', './boards.css', './boards-mobile-create.css', './tour-experience.css', './board-wizard-drafts.css', './board-wizard-media-mode.css', './board-narration-style.css', './board-wizard-redesign.css', './real-estate-wizard-modal.css', './card-image-tools.css', './wizard-card-editor.css', './youtube-video.css', './board-live-entry.css', './board-learning.css', './tour-order.css', './tour-stop-editor.css', './stack-audio.css', './stack-voice.css', './stack-script.css', './stack-listing-groups.css', './listing-contact-card.css', './listing-talking-card.css', './card-type-chooser.css', './stack-cover-final.css', './stack-doc-export.css', './stack-studio-redesign.css', './board-city-tag.css', './board-custom-link.css', './nearby-gems-gallery.css', './talking-card.css', './board-settings.css', './live-language.css', './talk-drop/board-talk-drop.css'],
 })
@@ -2340,6 +2341,10 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   private collectionLoadSequence = 0;
   private citiesLoadPromise: Promise<void> | null = null;
 
+  @ViewChild(AlterEgoBoardCollection)
+  private souvenirCollection?: AlterEgoBoardCollection;
+  closeAlterEgoConversation(): void { this.closeTalkingCardConversation(); void this.souvenirCollection?.refresh(); }
+
   @ViewChild('boardsScrollViewport')
   private boardsScrollViewport?: ElementRef<HTMLElement>;
 
@@ -2457,6 +2462,8 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   readonly boardGallerySort = signal<BoardGallerySort>('custom');
   readonly boardSearch = signal('');
   readonly cardSearch = signal('');
+  readonly souvenirCounts = signal<{boardId:string;total:number;visible:number}>({boardId:'',total:0,visible:0});
+  visibleSouvenirCount(boardId:string):number { return this.souvenirCounts().boardId===boardId ? (this.cardSearch().trim() ? this.souvenirCounts().visible : this.souvenirCounts().total) : 0; }
   readonly boardDialogOpen = signal(false);
   readonly boardDialogSaving = signal(false);
   readonly boardDialogError = signal<string | null>(null);
@@ -8073,13 +8080,14 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   }
 
   boardDisplayCardCount(board: Board): number {
+    const souvenirs = this.souvenirCounts?.();
     return cardsForBoardInsideDisplay(
       board.id,
       board.cards,
       this.boards(),
       board.insideCardsDisplay,
       this.activeAlongsideBoardIds(),
-    ).length;
+    ).length + (souvenirs?.boardId === board.id ? souvenirs.total : 0);
   }
 
   boardInsideDisplay(board: Board): BoardInsideDisplay {
@@ -15306,7 +15314,8 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   }
 
   boardCardCount(board: Board): number {
-    return board.isSummary ? board.summaryCardCount ?? 0 : board.cards.length;
+    const souvenirs = this.souvenirCounts?.();
+    return (board.isSummary ? board.summaryCardCount ?? 0 : board.cards.length) + (souvenirs?.boardId===board.id ? souvenirs.total : 0);
   }
 
   boardFavoriteCardCount(board: Board): number {

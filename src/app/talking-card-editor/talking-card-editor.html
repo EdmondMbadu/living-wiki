@@ -96,7 +96,7 @@
       @if (isAlterEgoSetup() && (!isEditing() || editorSection() === 'card')) {
         <section class="talking-editor__alter-ego" aria-labelledby="ego-setup-title">
           <h3 id="ego-setup-title">Character interview &amp; souvenir</h3>
-          <p>Choose or create the host below. Visitors upload their own photo, answer your approved questions, and receive a private front-and-back character card. Questions stay fixed; AI invents the fictional result.</p>
+          <p>Choose or create the host below. Visitors upload their own photo, answer your approved questions, and receive a front-and-back character card that automatically joins this board after their acknowledgement. Questions stay fixed; AI invents the fictional result.</p>
           <label>Experience title<input maxlength="120" [ngModel]="alterEgoDraft().title" (ngModelChange)="updateAlterEgo('title',$event)" /></label>
           <label>World &amp; setting<textarea rows="3" maxlength="1200" [ngModel]="alterEgoDraft().world" (ngModelChange)="updateAlterEgo('world',$event)"></textarea></label>
           <app-alter-ego-design-editor [settings]="alterEgoDraft()" [boardId]="boardId()" [disabled]="saving() || !draftReady()" (settingsChange)="alterEgoDraft.set($event)" />

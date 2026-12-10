@@ -13,6 +13,9 @@ export interface AlterEgoView {
   emailStatus: string;
   error: string;
   expiresAt: string;
+  publicationStatus?: string;
+  removalUrl?: string;
+  boardId?: string;
   turns?: AlterEgoTurn[];
   questionIndex: number;
   settings: AlterEgoSettings;
@@ -29,13 +32,13 @@ export class AlterEgoService {
     if (!functions) throw new Error('This experience is unavailable in this browser.');
     return (await httpsCallable<unknown, T>(functions, name, { timeout: 125000 })(data)).data;
   }
-  create(boardId: string, cardId: string, name: string, photo: string) {
+  create(boardId: string, cardId: string, name: string, photo: string, publicationConsent = false) {
     return this.call<
       AlterEgoCredential & {
         question: string;
         settings: AlterEgoSettings;
       }
-    >('createAlterEgoSession', { boardId, cardId, name, photo, consent: true, consentVersion: 1 });
+    >('createAlterEgoSession', { boardId, cardId, name, photo, consent: true, consentVersion: 1, publicationConsent, publicationConsentVersion: 1 });
   }
   ask(credential: AlterEgoCredential, answer: string, requestId: string, language = 'en') {
     return this.call<{

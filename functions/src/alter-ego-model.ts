@@ -35,7 +35,7 @@ export type AlterEgoCredential = {
 };
 export const ALTER_EGO_CONSENT_VERSION = 1;
 export const ALTER_EGO_PRIVACY =
-  'Your photo is required only to create and deliver your fictional character souvenir for entertainment. LivingWiki does not publish it, use it for advertising or identification, or add it to shared board memory. We delete the original after processing, or within 24 hours if interrupted. AI providers process it under their own data policies. Your private result is available for 7 days; downloaded and emailed copies remain with you.';
+  'Your photo is required only to create and deliver your fictional character souvenir for entertainment. LivingWiki does not publish your original photo, use it for advertising or identification, or add it to shared board memory. We delete the original after processing, or within 24 hours if interrupted. AI providers process it under their own data policies. Your finished character card and chosen display name will be added to this board for people who can view it, until removed by you or the board admin. Your original photo, email and interview answers stay private. Your private result is available for 7 days; downloaded and emailed copies remain with you.';
 export const ALTER_EGO_DEFAULTS: AlterEgoSettings = {
   version: 1,
   title: 'Discover your Atlantic City alter ego',

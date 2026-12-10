@@ -52,6 +52,11 @@ import type { AlterEgoView } from './alter-ego.service';
           ><a [href]="images.back" download="my-alter-ego-back.png">Download back</a>
         </div>
       }
+      @if(result.publicationStatus){
+        <p class="ego-hint" role="status">{{result.publicationStatus==='published' ? 'Your character card has been added to this board.' : ['deleted','removed','cancelled'].includes(result.publicationStatus) ? 'This character card is not displayed on the board.' : 'Your artwork is ready. Adding your card to the board will retry automatically.'}}</p>
+        @if(result.boardId){<a [href]="'/boards/'+result.boardId">View the board collection</a>}
+        @if(result.removalUrl){<p><a [href]="result.removalUrl" rel="noreferrer">Remove my board card</a></p>}
+      }
       <p class="ego-hint">
         Fictional entertainment. Story stats are not a personality assessment. Your private web
         result expires after 7 days.

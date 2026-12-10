@@ -1,3 +1,4 @@
+import { publishAlterEgo, removeAlterEgoPublication, publicationRemovalUrl } from './alter-ego-board-cards';
 import { readAlterEgoDesignReference, generateAlterEgoArtwork } from './alter-ego-design';
 import { alterEgoPalette, type AlterEgoPalette } from './alter-ego-design-model';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -140,6 +141,8 @@ export const createAlterEgoSession = onCall(
     const t = await target(request.data, request.auth?.uid || null);
     if (request.data.consentVersion !== ALTER_EGO_CONSENT_VERSION || request.data.consent !== true)
       throw new HttpsError('failed-precondition', 'Review and accept the photo use notice first.');
+    if (request.data.publicationConsent !== true || request.data.publicationConsentVersion !== 1)
+      throw new HttpsError('failed-precondition', 'Agree to adding your finished character card to this board before starting.');
     const name = egoText(request.data.name, 40);
     if (!name) throw new HttpsError('invalid-argument', 'Choose a display name.');
     const encoded = request.data.photo;
@@ -168,6 +171,7 @@ export const createAlterEgoSession = onCall(
     const style = t.settings.design?.reference ? await readAlterEgoDesignReference(t.boardId,t.settings.design.reference) : undefined;
     const ref = sessions.doc(),
       key = secret();
+    const publicationId = db.collection('alter_ego_publications').doc().id, publicationRemovalKey = secret();
     await bucket()
       .file(path(ref.id, 'original.jpg'))
       .save(photo, {
@@ -176,8 +180,11 @@ export const createAlterEgoSession = onCall(
       });
     try {
       if(style) await bucket().file(path(ref.id,'style-reference.jpg')).save(style,{resumable:false,metadata:{contentType:'image/jpeg',cacheControl:'private,no-store'}});
-      await ref.create({
+      const batch = db.batch();
+      batch.create(db.doc(`alter_ego_publications/${publicationId}`), { boardId: t.boardId, sessionId: ref.id, sourceCardId: t.cardId, status: 'awaiting', removalKeyHash: hash(publicationRemovalKey), createdAt: Timestamp.now() });
+      batch.create(ref, {
         ...t,
+        publicationId, publicationRemovalKey, publicationConsentVersion: 1, publicationStatus: 'pending',
         name,
         keyHash: hash(key),
         status: 'interview',
@@ -189,6 +196,7 @@ export const createAlterEgoSession = onCall(
         expiresAt: Timestamp.fromMillis(Date.now() + 23 * hour),
         photoExpiresAt: Timestamp.fromMillis(Date.now() + 23 * hour),
       });
+      await batch.commit();
     } catch (e) {
       await bucket().deleteFiles({prefix:`alter-ego-private/${ref.id}/`});
       throw e;
@@ -388,7 +396,7 @@ async function sendResult(ref: FirebaseFirestore.DocumentReference, record: Data
         ? (await bucket().file(path(ref.id, 'combined.png')).download())[0]
         : (await brandedStoredCards(ref.id,alterEgoPalette(record.designPalette))).combined;
     const url = `https://www.livingwiki.com/alter-ego/${ref.id}#key=${record.deliveryKey}`;
-    const copy = alterEgoEmail(record.profile, record.hostName, record.hostImage, url);
+    const copy = alterEgoEmail(record.profile, record.hostName, record.hostImage, url, publicationRemovalUrl(record));
     sgMail.setApiKey(sendgrid.value());
     await sendApplicationEmail({
       to: record.email,
@@ -481,13 +489,14 @@ export const generateAlterEgoSouvenir = onDocumentUpdated(
         });
         return true;
       });
-      if (saved)
+      if (saved) {
+        try { await publishAlterEgo(ref.id); } catch (error) { logger.warn('Alter Ego publication will retry', { sessionId: ref.id }); }
         await sendResult(ref, {
           ...record,
           status: 'ready',
           cardBrandVersion: ALTER_EGO_CARD_BRAND_VERSION,
         });
-      else await bucket().deleteFiles({ prefix: `alter-ego-private/${ref.id}/` });
+      } else await bucket().deleteFiles({ prefix: `alter-ego-private/${ref.id}/` });
     } catch {
       await db.runTransaction(async (tx) => {
         const c = (await tx.get(ref)).data();
@@ -548,6 +557,9 @@ export const readAlterEgoSession = onCall(
     }
     return {
       status: record.status,
+      publicationStatus: record.publicationId ? ((await db.doc(`alter_ego_publications/${record.publicationId}`).get()).data()?.status || record.publicationStatus || '') : '',
+      removalUrl: publicationRemovalUrl(record),
+      boardId: record.boardId,
       profile: record.profile || null,
       emailStatus: record.emailStatus || '',
       error: record.error || '',
@@ -580,8 +592,9 @@ export const retryAlterEgoEmail = onCall(
 export const deleteAlterEgoSession = onCall(
   { region, cors: true, timeoutSeconds: 60 },
   async (request) => {
-    const { ref, sessionId } = await authorized(request.data, true);
+    const { ref, sessionId, record } = await authorized(request.data, true);
     // Keep a brief tombstone so an in-flight render cannot resurrect the portrait.
+    if (record.publicationId) await removeAlterEgoPublication(record.publicationId);
     await ref.set({ status: 'deleted', expiresAt: Timestamp.fromMillis(Date.now() + hour) });
     await bucket().deleteFiles({ prefix: `alter-ego-private/${sessionId}/` });
     return { deleted: true };

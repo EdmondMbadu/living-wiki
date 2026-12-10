@@ -2319,10 +2319,11 @@
                 }
               }
             </div>
+            @if (!board.teamDraft) {<div class="detail-cards-grid"><app-alter-ego-board-collection [boardId]="board.id" [canEdit]="canEditBoard(board)" [search]="cardSearch()" (changed)="souvenirCounts.set($event)" /></div>}
           } @else {
             @if (!isTourBoard(board) && !isSongBoard(board) && !exploredRelatedCardParent() && board.cards.length) {
               <header class="board-editorial-section-heading">
-                <h2>{{ filteredCards().length }} {{ filteredCards().length === 1 ? templateText.message342 : templateText.message343 }}</h2>
+                <h2>{{ filteredCards().length + visibleSouvenirCount(board.id) }} {{ filteredCards().length + visibleSouvenirCount(board.id) === 1 ? templateText.message342 : templateText.message343 }}</h2>
                 <span aria-hidden="true"></span>
               </header>
             }
@@ -3895,13 +3896,21 @@
                   }
                 </article>
               } @empty {
+                @if (!visibleSouvenirCount(board.id)) {
                 <div class="boards-empty-state boards-empty-state--detail">
                   <span class="material-symbols-outlined">search_off</span>
                   <h2 i18n>No cards match that search.</h2>
                   <p i18n>Clear the search or add another card to this board.</p>
                 </div>
+                }
+              }
+              @if (!exploredRelatedCardParent() && !board.teamDraft) {
+                <app-alter-ego-board-collection [boardId]="board.id" [canEdit]="canEditBoard(board)" [search]="cardSearch()" (changed)="souvenirCounts.set($event)" />
               }
             </div>
+            }
+            @if (!exploredRelatedCardParent() && !board.teamDraft && (isSongBoard(board) || (isTourBoard(board) && tourBoardView() === 'route'))) {
+              <div class="detail-cards-grid"><app-alter-ego-board-collection [boardId]="board.id" [canEdit]="canEditBoard(board)" [search]="cardSearch()" (changed)="souvenirCounts.set($event)" /></div>
             }
           }
         </section>
@@ -11764,7 +11773,7 @@
 @if (talkingConversationCard(); as talkingCard) {
   @if (talkingCard.conversation; as conversation) {
     @if (conversation.alterEgo; as settings) {
-      <app-alter-ego-guest [atlasId]="conversation.atlasId" [boardId]="talkingConversationBoard()?.id || ''" [cardId]="talkingCard.id" [hostName]="talkingCard.title" [hostImage]="talkingCard.imageUrl" [openingMessage]="conversation.openingMessage" [settings]="settings" [publicVoiceCredits]="isLinkReadableVisibility(talkingConversationBoard()?.visibility)" (peerRequested)="continueTalkingCardWithPeer($event)" (closed)="closeTalkingCardConversation()"/>
+      <app-alter-ego-guest [atlasId]="conversation.atlasId" [boardId]="talkingConversationBoard()?.id || ''" [cardId]="talkingCard.id" [hostName]="talkingCard.title" [hostImage]="talkingCard.imageUrl" [openingMessage]="conversation.openingMessage" [settings]="settings" [publicVoiceCredits]="isLinkReadableVisibility(talkingConversationBoard()?.visibility)" (peerRequested)="continueTalkingCardWithPeer($event)" (closed)="closeAlterEgoConversation()"/>
     } @else {
     <app-talking-card-conversation
       [atlasId]="conversation.atlasId"

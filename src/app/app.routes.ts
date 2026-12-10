@@ -13,6 +13,7 @@ const loadLibraryComponent = () => import('./library/library').then((m) => m.Lib
 const loadWikiComponent = () => import('./wiki/wiki').then((m) => m.WikiComponent);
 
 export const routes: Routes = [
+  {path:'alter-ego-remove/:publicationId',loadComponent:()=>import('./alter-ego/alter-ego-remove-page').then(m=>m.AlterEgoRemovePage),title:'Remove your Alter Ego board card | LivingWiki'},
   { path: 'alter-ego/:sessionId', loadComponent: () => import('./alter-ego/alter-ego-page').then(m => m.AlterEgoPage), title: 'Your private Alter Ego Card | LivingWiki' },
   // Old preview/bookmarked consent URLs return to browsing; consent now opens
   // only from an explicit avatar conversation request.
