@@ -26,7 +26,9 @@ genai.GoogleGenAI = class {
 };
 const gemini = require('./lib/gemini');
 let generated = 0;
-gemini.generateBoardCardImageAsset = async () => {
+let lastArtworkCall;
+gemini.generateBoardCardImageAsset = async (...args) => {
+  lastArtworkCall = args;
   generated++;
   return {
     base64: (
@@ -336,4 +338,143 @@ test('deletion revokes the capability and removes all private assets', async () 
   assert.equal([...files.keys()].filter((p) => p.includes(credential.sessionId)).length, 0);
   const record = (await db.doc(`alter_ego_sessions/${credential.sessionId}`).get()).data();
   assert.deepEqual(Object.keys(record).sort(), ['expiresAt', 'status']);
+});
+
+test('creator references require edit permission and cannot borrow another private board’s assets', async () => {
+  const design = require('./lib/alter-ego-design');
+  const base64 = (
+    await sharp({ create: { width: 80, height: 100, channels: 3, background: '#456a5b' } })
+      .png()
+      .toBuffer()
+  ).toString('base64');
+  await assert.rejects(
+    call(design.alterEgoDesign, { action: 'upload', boardId: target.boardId, base64 }),
+    { code: 'unauthenticated' },
+  );
+  await assert.rejects(
+    call(
+      design.alterEgoDesign,
+      { action: 'upload', boardId: target.boardId, base64 },
+      'someone-else',
+    ),
+    { code: 'permission-denied' },
+  );
+  await db
+    .doc('boards/ego-foreign-board')
+    .set({ owner_user_id: 'someone-else', visibility: 'private', cards: [] });
+  try {
+    await assert.rejects(
+      design.readAlterEgoDesignReference(target.boardId, {
+        boardId: 'ego-foreign-board',
+        id: 'd'.repeat(64),
+      }),
+      { code: 'permission-denied' },
+    );
+  } finally {
+    await db.doc('boards/ego-foreign-board').delete();
+  }
+});
+test('custom sessions freeze the reference, preserve likeness input, and deliver matching branded front/back assets', async () => {
+  const design = require('./lib/alter-ego-design');
+  const base64 = (
+    await sharp({ create: { width: 80, height: 100, channels: 3, background: '#385e4b' } })
+      .png()
+      .toBuffer()
+  ).toString('base64');
+  const uploaded = await call(
+    design.alterEgoDesign,
+    { action: 'upload', boardId: target.boardId, base64 },
+    'ego-owner',
+  );
+  const boardRef = db.doc('boards/' + target.boardId);
+  const before = (await boardRef.get()).data();
+  const settings = {
+    ...ALTER_EGO_DEFAULTS,
+    portraitStyle: 'Mona Lisa-inspired painting',
+    design: { mode: 'custom', frame: 'match', reference: uploaded.reference },
+  };
+  await boardRef.update({
+    cards: before.cards.map((c) => ({
+      ...c,
+      conversation: { ...c.conversation, alterEgo: settings },
+    })),
+  });
+  const photo =
+    'data:image/jpeg;base64,' +
+    (
+      await sharp({ create: { width: 60, height: 80, channels: 3, background: '#c59983' } })
+        .jpeg()
+        .toBuffer()
+    ).toString('base64');
+  await assert.rejects(
+    call(f.createAlterEgoSession, { ...target, name: 'Alex', consent: true, consentVersion: 1 }),
+    { code: 'invalid-argument' },
+  );
+  const c = await call(f.createAlterEgoSession, {
+    ...target,
+    name: 'Alex',
+    photo,
+    consent: true,
+    consentVersion: 1,
+  });
+  const prefix = `alter-ego-private/${c.sessionId}/`;
+  assert(files.has(prefix + 'style-reference.jpg'));
+  const frozen = Buffer.from(files.get(prefix + 'style-reference.jpg'));
+  await boardRef.update({ cards: before.cards });
+  files.delete(`alter-ego-designs/${target.boardId}/${uploaded.reference.id}.jpg`);
+  modelReply = { coveredQuestionIds: settings.questions.map((q) => q.id), profile };
+  await call(f.completeAlterEgoInterview, { ...c, email: 'guest@example.org', turns });
+  const ref = db.doc(`alter_ego_sessions/${c.sessionId}`);
+  const queued = (await ref.get()).data();
+  await f.generateAlterEgoSouvenir.run({
+    data: { before: { data: () => ({ status: 'interview' }) }, after: { ref, data: () => queued } },
+  });
+  const ready = (await ref.get()).data();
+  assert.equal(ready.status, 'ready');
+  assert.equal(ready.emailStatus, 'sent');
+  assert(ready.designPalette);
+  assert.equal(ready.settings.portraitStyle, settings.portraitStyle);
+  assert(Buffer.from(lastArtworkCall[2].references[0].base64, 'base64').equals(frozen));
+  assert.notEqual(lastArtworkCall[1].base64, lastArtworkCall[2].references[0].base64);
+  assert.match(lastArtworkCall[0], /Image 1.*likeness/);
+  assert.match(lastArtworkCall[0], /Image 2.*STYLE/);
+  assert(!files.has(prefix + 'original.jpg'));
+  assert(!files.has(prefix + 'style-reference.jpg'));
+  const result = await call(f.readAlterEgoSession, { ...c, includeImages: true });
+  await ref.update({ cardBrandVersion: 0 });
+  const reopened = await call(f.readAlterEgoSession, { ...c, includeImages: true });
+  assert.deepEqual(
+    await sharp(Buffer.from(reopened.images.front.split(',')[1], 'base64'))
+      .raw()
+      .toBuffer(),
+    await sharp(Buffer.from(result.images.front.split(',')[1], 'base64'))
+      .raw()
+      .toBuffer(),
+  );
+  await call(f.deleteAlterEgoSession, c);
+});
+test('an explicit sample preview never creates a visitor session or sends an email', async () => {
+  const { alterEgoDesign } = require('./lib/alter-ego-design');
+  const sessionCount = (await db.collection('alter_ego_sessions').get()).size;
+  const emails = emailed;
+  const result = await call(
+    alterEgoDesign,
+    {
+      action: 'preview',
+      boardId: target.boardId,
+      settings: {
+        ...ALTER_EGO_DEFAULTS,
+        portraitStyle: 'Renaissance painting',
+        design: { mode: 'custom', frame: 'match' },
+      },
+    },
+    'ego-owner',
+  );
+  const meta = await sharp(Buffer.from(result.image.split(',')[1], 'base64')).metadata();
+  assert.equal(meta.width, 1488);
+  assert.equal(meta.height, 1048);
+  assert.equal((await db.collection('alter_ego_sessions').get()).size, sessionCount);
+  assert.equal(emailed, emails);
+  assert.equal(lastArtworkCall[1], undefined);
+  assert.match(lastArtworkCall[0], /entirely fictional adult/);
 });

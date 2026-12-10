@@ -1303,21 +1303,22 @@ function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-export async function generateBoardCardImageAsset(prompt: string, reference?: { base64: string; mimeType: string; aspectRatio?: string }): Promise<{
+export async function generateBoardCardImageAsset(prompt: string, reference?: { base64: string; mimeType: string; aspectRatio?: string }, options?: { aspectRatio?: string; references?: Array<{base64:string;mimeType:string}> }): Promise<{
   base64: string;
   mimeType: string;
   model: string;
 }> {
   let lastError: unknown = null;
+  const images = [...(reference ? [reference] : []), ...(options?.references || [])];
   for (const imageModel of boardCardImageModels) {
     try {
       const response = await generateContentWithRetry({
         model: imageModel,
-        contents: reference ? [{ role: 'user', parts: [{ text: prompt }, { inlineData: { data: reference.base64, mimeType: reference.mimeType } }] }] : prompt,
+        contents: images.length ? [{ role: 'user', parts: [{ text: prompt }, ...images.map(image => ({inlineData:{data:image.base64,mimeType:image.mimeType}}))] }] : prompt,
         config: {
           responseModalities: ['IMAGE'],
           imageConfig: {
-            aspectRatio: reference?.aspectRatio || '3:2',
+            aspectRatio: options?.aspectRatio || reference?.aspectRatio || '3:2',
             ...(imageModel === 'gemini-3.1-flash-image' ? { imageSize: '1K' } : {}),
           },
         },

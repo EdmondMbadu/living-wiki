@@ -12,6 +12,8 @@ import { By } from '@angular/platform-browser';
 import { TalkingCardEditorComponent } from './talking-card-editor';
 import { TalkingCardKnowledgeService } from './talking-card-knowledge.service';
 import { PersonalVoiceService, type PersonalVoiceLibrary } from '../personal-voice.service';
+import { AlterEgoDesignEditor } from '../alter-ego/alter-ego-design-editor';
+import { AlterEgoService } from '../alter-ego/alter-ego.service';
 
 describe('TalkingCardEditorComponent', () => {
   const makeAtlas = (id: string, name: string, isPublic: boolean): AtlasItem => ({
@@ -140,8 +142,39 @@ describe('TalkingCardEditorComponent', () => {
         { provide: TalkingCardDraftStore, useValue: draftStore },
         { provide: PersonalVoiceService, useValue: personalVoiceService },
         { provide: Router, useValue: router },
+        { provide: AlterEgoService, useValue: { call: jasmine.createSpy('call') } },
       ],
     }).compileComponents();
+  });
+
+  it('locks souvenir design until the saved draft is restored, then preserves custom input', async () => {
+    let restore!: (value: null) => void;
+    draftStore.load.and.returnValue(new Promise(resolve => { restore = resolve; }));
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent);
+    const page = fixture.componentInstance;
+    fixture.componentRef.setInput('boardId', 'ego-board');
+    fixture.componentRef.setInput('prefill', { experience: 'alter-ego' });
+    fixture.detectChanges();
+    // Draft restoration starts after the initial editor setup.
+    await Promise.resolve();
+    fixture.detectChanges();
+    const design = fixture.debugElement.query(By.directive(AlterEgoDesignEditor)).componentInstance as AlterEgoDesignEditor;
+    expect(page.draftReady()).toBeFalse();
+    expect(design.locked()).toBeTrue();
+    design.customize();
+    expect(page.alterEgoDraft().design).toBeUndefined();
+    restore(null);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(design.locked()).toBeFalse();
+    design.customize();
+    fixture.detectChanges();
+    design.describe('Mona Lisa style');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.alterEgoDraft().design?.mode).toBe('custom');
+    expect(page.alterEgoDraft().portraitStyle).toBe('Mona Lisa style');
+    fixture.destroy();
   });
 
   it('shows the program first and preserves a manual session when moving to the avatar step', async () => {

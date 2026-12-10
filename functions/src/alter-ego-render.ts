@@ -1,3 +1,8 @@
+import {
+  ALTER_EGO_CLASSIC_PALETTE,
+  alterEgoPalette,
+  type AlterEgoPalette,
+} from './alter-ego-design-model';
 import sharp from 'sharp';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,13 +16,88 @@ const brandedFooter = Buffer.from(
 let footerImage: Promise<Buffer> | undefined;
 export const ALTER_EGO_CARD_BRAND_VERSION = 1;
 
+function recolorSvg(svg: Buffer, palette: AlterEgoPalette): Buffer {
+  if (palette === ALTER_EGO_CLASSIC_PALETTE) return svg;
+  const colors = new Map(
+    Object.entries(ALTER_EGO_CLASSIC_PALETTE).map(([key, color]) => [
+      color,
+      palette[key as keyof AlterEgoPalette],
+    ]),
+  );
+  return Buffer.from(
+    svg.toString().replace(/#[a-f0-9]{6}/gi, (color) => colors.get(color.toLowerCase()) || color),
+  );
+}
+export async function paletteForAlterEgoPortrait(portrait: Buffer): Promise<AlterEgoPalette> {
+  const { dominant } = await sharp(portrait).stats();
+  let rgb = [dominant.r, dominant.g, dominant.b];
+  // Ignore near-black/white margins when choosing the artwork's actual color family.
+  const pixels = await sharp(portrait)
+    .resize(64, 64, { fit: 'inside' })
+    .removeAlpha()
+    .toColourspace('srgb')
+    .raw()
+    .toBuffer();
+  const sums = [0, 0, 0];
+  let count = 0;
+  for (let i = 0; i < pixels.length; i += 3) {
+    const pixel = [pixels[i], pixels[i + 1], pixels[i + 2]];
+    const max = Math.max(...pixel),
+      min = Math.min(...pixel);
+    if (max > 60 && min < 225 && max - min > 12) {
+      pixel.forEach((v, c) => (sums[c] += v));
+      count++;
+    }
+  }
+  if (count > 8) rgb = sums.map((value) => Math.round(value / count));
+  const mix = (white: number) =>
+    '#' +
+    rgb
+      .map((c) =>
+        Math.round(c * (1 - white) + 255 * white)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('');
+  const dark = (factor: number) =>
+    '#' +
+    rgb
+      .map((c) =>
+        Math.round(c * factor)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('');
+  return {
+    paper: mix(0.91),
+    border: dark(0.42),
+    trim: mix(0.38),
+    panel: dark(0.32),
+    ink: dark(0.25),
+    cream: '#ffffff',
+    stats: dark(0.25),
+    bar: mix(0.15),
+    track: mix(0.5),
+    muted: dark(0.42),
+    mat: dark(0.18),
+    divider: mix(0.36),
+  };
+}
+
 /** Also refreshes existing private results, without another portrait generation. */
-export async function brandAlterEgoCards(cards: { front: Buffer; back: Buffer }): Promise<{
+export async function brandAlterEgoCards(
+  cards: { front: Buffer; back: Buffer },
+  colors?: AlterEgoPalette,
+): Promise<{
   front: Buffer;
   back: Buffer;
   combined: Buffer;
 }> {
-  const footer = await (footerImage ??= sharp(brandedFooter).ensureAlpha().raw().toBuffer());
+  const palette = alterEgoPalette(colors);
+  const footer =
+    palette === ALTER_EGO_CLASSIC_PALETTE
+      ? await (footerImage ??= sharp(brandedFooter).ensureAlpha().raw().toBuffer())
+      : await sharp(recolorSvg(brandedFooter, palette)).ensureAlpha().raw().toBuffer();
   const brandSide = async (input: Buffer) => {
     const { data, info } = await sharp(input)
       .ensureAlpha()
@@ -36,7 +116,7 @@ export async function brandAlterEgoCards(cards: { front: Buffer; back: Buffer })
   const front = await brandSide(cards.front);
   const back = await brandSide(cards.back);
   const combined = await sharp({
-    create: { width: 1488, height: 1048, channels: 3, background: '#38271c' },
+    create: { width: 1488, height: 1048, channels: 3, background: palette.mat },
   })
     .composite([
       { input: front, left: 16, top: 24 },
@@ -97,19 +177,24 @@ function lines(
     .map((r, i) => `<tspan x="${x}" dy="${i ? fittedSize * 1.3 : 0}">${escapeEgoHtml(r)}</tspan>`)
     .join('')}</text>`;
 }
-const base = (inside: string) =>
-  Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="1000" viewBox="0 0 720 1000"><rect width="720" height="1000" rx="34" fill="#efd7a6"/><rect x="14" y="14" width="692" height="972" rx="26" fill="none" stroke="#8c591f" stroke-width="10"/><rect x="30" y="30" width="660" height="940" rx="20" fill="none" stroke="#cfa348" stroke-width="4"/>${inside}</svg>`,
+const base = (inside: string, palette: AlterEgoPalette) =>
+  recolorSvg(
+    Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="1000" viewBox="0 0 720 1000"><rect width="720" height="1000" rx="34" fill="#efd7a6"/><rect x="14" y="14" width="692" height="972" rx="26" fill="none" stroke="#8c591f" stroke-width="10"/><rect x="30" y="30" width="660" height="940" rx="20" fill="none" stroke="#cfa348" stroke-width="4"/>${inside}</svg>`,
+    ),
+    palette,
   );
 export async function renderAlterEgoCards(
   profile: AlterEgoProfile,
   portrait: Buffer,
   title: string,
+  colors?: AlterEgoPalette,
 ): Promise<{
   front: Buffer;
   back: Buffer;
   combined: Buffer;
 }> {
+  const palette = alterEgoPalette(colors);
   const image = await sharp(portrait)
     .resize(636, 760, { fit: 'cover' })
     .jpeg({ quality: 88 })
@@ -117,6 +202,7 @@ export async function renderAlterEgoCards(
   const front = await sharp(
     base(
       `<image x="42" y="80" width="636" height="760" preserveAspectRatio="xMidYMid slice" xlink:href="data:image/jpeg;base64,${image.toString('base64')}"/><rect x="42" y="40" width="636" height="82" rx="12" fill="#541b22"/>${lines(title, 37, 66, 72, 23, '#f8e2ac', 2)}<rect x="42" y="796" width="636" height="140" rx="12" fill="#541b22"/>${lines(profile.name.toUpperCase(), 22, 68, 842, 43, '#f8e2ac', 1)}${lines(`“${profile.nickname}”`, 33, 68, 886, 27, '#f8e2ac', 2)}`,
+      palette,
     ),
   )
     .png()
@@ -144,11 +230,12 @@ export async function renderAlterEgoCards(
           ),
         )
         .join('')}`,
+      palette,
     ),
   )
     .png()
     .toBuffer();
-  return brandAlterEgoCards({ front, back });
+  return brandAlterEgoCards({ front, back }, palette);
 }
 export function alterEgoEmail(
   profile: AlterEgoProfile,

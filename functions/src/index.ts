@@ -1,3 +1,4 @@
+export { alterEgoDesign } from './alter-ego-design';
 import { verifiedTransferContext } from './talking-card-transfer';
 export { talkingCardTransfer } from './talking-card-transfer';
 import { withinMemoryBudget } from './board-memory-model';

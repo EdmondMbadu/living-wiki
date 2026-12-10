@@ -1,3 +1,4 @@
+import { alterEgoDesign, type AlterEgoDesign } from './alter-ego-design-model';
 /** Shared, versioned contract for the optional Alter Ego talking-card experience. */
 export type AlterEgoQuestion = {
   id: string;
@@ -9,6 +10,7 @@ export type AlterEgoSettings = {
   title: string;
   world: string;
   portraitStyle: string;
+  design?: AlterEgoDesign;
   questions: AlterEgoQuestion[];
 };
 export type AlterEgoProfile = {
@@ -88,8 +90,12 @@ export function alterEgoSettings(value: unknown, allowIncomplete = false): Alter
   const title = egoText(v['title'], 120),
     world = egoText(v['world'], 1200),
     portraitStyle = egoText(v['portraitStyle'], 1200);
+  const design = v['design'] === undefined ? undefined : alterEgoDesign(v['design']);
+  if (design === null) return null;
+  const styleReady =
+    design?.mode === 'custom' ? !!(portraitStyle || design.reference) : !!portraitStyle;
   if (
-    (!allowIncomplete && (!title || !world || !portraitStyle)) ||
+    (!allowIncomplete && (!title || !world || !styleReady)) ||
     questions.length < 3 ||
     questions.length > 8 ||
     questions.some(
@@ -98,7 +104,7 @@ export function alterEgoSettings(value: unknown, allowIncomplete = false): Alter
     new Set(questions.map((q) => q.id)).size !== questions.length
   )
     return null;
-  return { version: 1, title, world, portraitStyle, questions };
+  return { version: 1, title, world, portraitStyle, questions, ...(design ? { design } : {}) };
 }
 export function alterEgoTurns(value: unknown): AlterEgoTurn[] {
   if (!Array.isArray(value)) return [];
@@ -162,4 +168,13 @@ export function alterEgoInterviewInstruction(
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+export function effectiveAlterEgoDesign(settings: AlterEgoSettings): AlterEgoDesign {
+  return (
+    settings.design || {
+      mode: settings.portraitStyle === ALTER_EGO_DEFAULTS.portraitStyle ? 'default' : 'custom',
+      frame: 'classic',
+    }
+  );
 }

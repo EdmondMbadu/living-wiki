@@ -99,7 +99,7 @@
           <p>Choose or create the host below. Visitors upload their own photo, answer your approved questions, and receive a private front-and-back character card. Questions stay fixed; AI invents the fictional result.</p>
           <label>Experience title<input maxlength="120" [ngModel]="alterEgoDraft().title" (ngModelChange)="updateAlterEgo('title',$event)" /></label>
           <label>World &amp; setting<textarea rows="3" maxlength="1200" [ngModel]="alterEgoDraft().world" (ngModelChange)="updateAlterEgo('world',$event)"></textarea></label>
-          <label>Portrait art direction<textarea rows="3" maxlength="1200" [ngModel]="alterEgoDraft().portraitStyle" (ngModelChange)="updateAlterEgo('portraitStyle',$event)"></textarea></label>
+          <app-alter-ego-design-editor [settings]="alterEgoDraft()" [boardId]="boardId()" [disabled]="saving() || !draftReady()" (settingsChange)="alterEgoDraft.set($event)" />
           <h4>Approved questions (3–8)</h4><p>Ask one at a time, in this order. The host can react and clarify. Traits are playful story stats, not a personality assessment.</p>
           @for(question of alterEgoDraft().questions; track question.id; let i=$index) {
             <fieldset><legend>Question {{i+1}}</legend><label>Question<textarea maxlength="400" rows="2" [ngModel]="question.text" (ngModelChange)="updateAlterEgoQuestion(i,'text',$event)"></textarea></label><label>What does it help reveal?<input maxlength="60" [ngModel]="question.trait" (ngModelChange)="updateAlterEgoQuestion(i,'trait',$event)" /></label>

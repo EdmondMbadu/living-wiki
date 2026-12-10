@@ -1,3 +1,5 @@
+import { readAlterEgoDesignReference, generateAlterEgoArtwork } from './alter-ego-design';
+import { alterEgoPalette, type AlterEgoPalette } from './alter-ego-design-model';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Timestamp, FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
@@ -163,6 +165,7 @@ export const createAlterEgoSession = onCall(
         'This image could not be read. Choose a clear portrait photo.',
       );
     }
+    const style = t.settings.design?.reference ? await readAlterEgoDesignReference(t.boardId,t.settings.design.reference) : undefined;
     const ref = sessions.doc(),
       key = secret();
     await bucket()
@@ -172,6 +175,7 @@ export const createAlterEgoSession = onCall(
         metadata: { contentType: 'image/jpeg', cacheControl: 'private,no-store' },
       });
     try {
+      if(style) await bucket().file(path(ref.id,'style-reference.jpg')).save(style,{resumable:false,metadata:{contentType:'image/jpeg',cacheControl:'private,no-store'}});
       await ref.create({
         ...t,
         name,
@@ -186,7 +190,7 @@ export const createAlterEgoSession = onCall(
         photoExpiresAt: Timestamp.fromMillis(Date.now() + 23 * hour),
       });
     } catch (e) {
-      await bucket().file(path(ref.id, 'original.jpg')).delete({ ignoreNotFound: true });
+      await bucket().deleteFiles({prefix:`alter-ego-private/${ref.id}/`});
       throw e;
     }
     return { sessionId: ref.id, key, question: t.settings.questions[0].text, settings: t.settings };
@@ -365,10 +369,10 @@ export const completeAlterEgoInterview = onCall(
     return { status: 'queued', profile };
   },
 );
-async function brandedStoredCards(sessionId: string) {
+async function brandedStoredCards(sessionId: string, palette?:AlterEgoPalette) {
   const [front] = await bucket().file(path(sessionId, 'front.png')).download();
   const [back] = await bucket().file(path(sessionId, 'back.png')).download();
-  return brandAlterEgoCards({ front, back });
+  return brandAlterEgoCards({ front, back },palette);
 }
 async function sendResult(ref: FirebaseFirestore.DocumentReference, record: Data): Promise<void> {
   const claimed = await db.runTransaction(async (tx) => {
@@ -382,7 +386,7 @@ async function sendResult(ref: FirebaseFirestore.DocumentReference, record: Data
     const combined =
       record.cardBrandVersion === ALTER_EGO_CARD_BRAND_VERSION
         ? (await bucket().file(path(ref.id, 'combined.png')).download())[0]
-        : (await brandedStoredCards(ref.id)).combined;
+        : (await brandedStoredCards(ref.id,alterEgoPalette(record.designPalette))).combined;
     const url = `https://www.livingwiki.com/alter-ego/${ref.id}#key=${record.deliveryKey}`;
     const copy = alterEgoEmail(record.profile, record.hostName, record.hostImage, url);
     sgMail.setApiKey(sendgrid.value());
@@ -449,20 +453,9 @@ export const generateAlterEgoSouvenir = onDocumentUpdated(
     if (!record) return;
     try {
       const [original] = await bucket().file(path(ref.id, 'original.jpg')).download();
-      const portrait = await generateBoardCardImageAsset(
-        [
-          'Use the supplied portrait solely as the likeness reference for this consenting visitor’s fictional entertainment souvenir. Preserve recognizable facial features; do not infer personality or sensitive traits. One person only.',
-          'Create premium vintage collectible portrait art, no words, captions, frames, logos or numbers. The fictional styling must not change skin tone or age. No weapons or real criminal activity.',
-          `Creator’s visual theme (subject to the constraints above): ${record.settings.portraitStyle}`,
-          `Fictional scene: ${record.profile.portraitBrief}`,
-        ].join('\n'),
-        { base64: original.toString('base64'), mimeType: 'image/jpeg', aspectRatio: '3:4' },
-      );
-      const cards = await renderAlterEgoCards(
-        record.profile,
-        Buffer.from(portrait.base64, 'base64'),
-        record.settings.title,
-      );
+      const style = record.settings.design?.reference ? (await bucket().file(path(ref.id,'style-reference.jpg')).download())[0] : undefined;
+      const artwork = await generateAlterEgoArtwork(record.settings, record.profile, original, style);
+      const cards = await renderAlterEgoCards(record.profile, artwork.portrait, record.settings.title, artwork.palette);
       for (const asset of ['front', 'back', 'combined'] as const)
         await bucket()
           .file(path(ref.id, `${asset}.png`))
@@ -471,6 +464,7 @@ export const generateAlterEgoSouvenir = onDocumentUpdated(
             metadata: { contentType: 'image/png', cacheControl: 'private,no-store' },
           });
       await bucket().file(path(ref.id, 'original.jpg')).delete({ ignoreNotFound: true });
+      await bucket().file(path(ref.id, 'style-reference.jpg')).delete({ ignoreNotFound: true });
       const saved = await db.runTransaction(async (tx) => {
         const c = (await tx.get(ref)).data();
         if (c?.status !== 'generating') return false;
@@ -481,7 +475,8 @@ export const generateAlterEgoSouvenir = onDocumentUpdated(
           photoDeletedAt: Timestamp.now(),
           turns: FieldValue.delete(),
           lastAnswerReply: FieldValue.delete(),
-          imageModel: portrait.model,
+          imageModel: artwork.model,
+          ...(artwork.palette ? {designPalette:artwork.palette} : {}),
           cardBrandVersion: ALTER_EGO_CARD_BRAND_VERSION,
         });
         return true;
@@ -539,7 +534,7 @@ export const readAlterEgoSession = onCall(
     if (record.status === 'ready' && request.data.includeImages === true) {
       images = {};
       if (record.cardBrandVersion !== ALTER_EGO_CARD_BRAND_VERSION) {
-        const branded = await brandedStoredCards(sessionId);
+        const branded = await brandedStoredCards(sessionId,alterEgoPalette(record.designPalette));
         for (const asset of ['front', 'back', 'combined'] as const)
           images[asset] = `data:image/png;base64,${branded[asset].toString('base64')}`;
       } else {

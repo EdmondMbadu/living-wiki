@@ -1,3 +1,4 @@
+import { AlterEgoDesignEditor } from '../alter-ego/alter-ego-design-editor';
 import { transferSettings, type TalkingCardTransferSettings } from '../../../functions/src/talking-card-transfer-model';
 import { ALTER_EGO_DEFAULTS, alterEgoSettings, type AlterEgoSettings } from '../../../functions/src/alter-ego-model';
 import { NgTemplateOutlet } from '@angular/common';
@@ -62,7 +63,7 @@ function completeSponsorMessage(message: string): boolean {
 
 @Component({
   selector: 'app-talking-card-editor',
-  imports: [FormsModule, BackdropDismissDirective, NgTemplateOutlet, EventGuideSetup, StudioVoiceDesigner],
+  imports: [FormsModule, BackdropDismissDirective, NgTemplateOutlet, EventGuideSetup, StudioVoiceDesigner, AlterEgoDesignEditor],
   templateUrl: './talking-card-editor.html',
   styleUrl: './talking-card-editor.css',
 })
@@ -278,6 +279,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   readonly publicAtlasesLoaded = signal(false);
   readonly draftReady = signal(false);
   readonly draftStatus = signal<'restored' | 'saved' | null>(null);
+  private readonly designEditor = viewChild(AlterEgoDesignEditor);
   readonly alterEgoDraft = signal<AlterEgoSettings>(structuredClone(ALTER_EGO_DEFAULTS));
   readonly isAlterEgoSetup = computed(() => this.prefill()?.experience === 'alter-ego' || !!this.editingCard()?.conversation.alterEgo);
   updateAlterEgo(field: 'title'|'world'|'portraitStyle', value: string): void { this.alterEgoDraft.update(d => ({...d,[field]:value})); }
@@ -673,7 +675,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     return null;
   });
   readonly canSave = computed(() => {
-    if (this.isAlterEgoSetup() && !alterEgoSettings(this.alterEgoDraft())) return false;
+    if (this.isAlterEgoSetup() && (!alterEgoSettings(this.alterEgoDraft()) || this.designEditor()?.savingBlocked())) return false;
     if (this.voiceChoice() === 'catalog' && (!this.availableCatalogVoiceIds()?.includes(this.catalogVoiceId()) || this.catalogVoicesLoading())) return false;
     if (this.isEventSetup()) {
       return !this.saving() && !this.eventBusyMessage() && !this.eventSetupIssue() && !this.eventAvatarIssue();
