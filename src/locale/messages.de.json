@@ -7361,6 +7361,24 @@
     "recap.playAcknowledgement": "Danksagung abspielen",
     "recap.itineraryTitle": "Reiseplan per E-Mail",
     "recap.itineraryDescription": "Dein Reiseplan, Veranstaltungsdetails und die Gesprächsmitschrift in einer E-Mail.",
-    "1625462085827448934": "Atlantic City, New Jersey: Küstenviertel, städtische Dienste, NJ TRANSIT, lokale Küche, Kunst, Geschichte, Strände und Klimaresilienz."
+    "1625462085827448934": "Atlantic City, New Jersey: Küstenviertel, städtische Dienste, NJ TRANSIT, lokale Küche, Kunst, Geschichte, Strände und Klimaresilienz.",
+    "recapPageLabel": "Gesprächsrückblick",
+    "recapExplore": "LivingWiki entdecken",
+    "recapContext": "Kontext des Rückblicks",
+    "recapFrom": "Aus deinem Gespräch",
+    "recapGlance": "Auf einen Blick",
+    "recapHighlights": "Höhepunkte des Gesprächs",
+    "recapRemember": "Ein Detail zum Merken",
+    "recapOriginal": "Ursprüngliche Frage",
+    "recapKeep": "Bewahre das Gespräch",
+    "recapKeepHint": "Sieh dir deine Entdeckungen erneut an, teile oder vertiefe sie.",
+    "recapShare": "Rückblick teilen",
+    "recapDownload": "Story-Karte herunterladen",
+    "recapMade": "Erstellt mit LivingWiki",
+    "recapNotice": "KI-generierter Rückblick · Wichtige Fakten überprüfen.",
+    "recapPlaces": "Erwähnte Orte",
+    "recapQuizLabel": "Wissensquiz",
+    "recapOpening": "Dein Rückblick wird geöffnet…",
+    "recapOpeningHint": "Die Höhepunkte und Details deines Gesprächs werden gesammelt."
   }
 }

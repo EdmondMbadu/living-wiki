@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.alter-ego.spec.json",
+  "files": [
+    "src/app/answer-card/answer-card.spec.ts",
+    "src/app/google-drive-picker.service.ts"
+  ],
+  "include": [
+    "src/**/*.d.ts"
+  ]
+}

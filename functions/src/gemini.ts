@@ -1965,15 +1965,15 @@ export async function generateAnswerCard(params: {
   const locations = normalizeMappableLocations(params.locations ?? []);
   const context = [
     params.atlasName ? `Wiki: ${params.atlasName}` : null,
-    params.cityHint ? `City/region: ${params.cityHint}` : 'City/region: Philadelphia',
+    params.cityHint ? `City/region: ${params.cityHint}` : null,
     locations.length
       ? `Mapped places: ${locations.map((location) => location.name).join(', ')}`
       : null,
   ].filter(Boolean).join('\n');
 
   const prompt = [
-    'Create a shareable Living Wiki Philly Answer Card from this Q&A.',
-    'Use a Philly-aware, useful, lightly entertaining voice, but keep every line fast to scan.',
+    'Create a shareable LivingWiki answer recap from this Q&A.',
+    'Match the actual subject, character, board or city in the provided content. Do not assume Philadelphia or any location when none is supplied. Use a useful, warm voice and keep every line fast to scan.',
     'Only use facts supported by the provided answer. Do not invent new restaurants, claims, prices, rankings, dates, or addresses.',
     'Return concise card copy:',
     '- title: 4 to 9 words, specific and lively.',
@@ -3093,8 +3093,8 @@ export async function generateAnswerQuiz(params: {
   }
 
   const prompt = [
-    'Create a public Living Wiki Philly challenge quiz from this answer card.',
-    'The quiz should feel fast, useful, and Philly-aware, not like a school worksheet.',
+    'Create a public LivingWiki challenge quiz from this answer card.',
+    'Match the subject of the answer card; never assume a city or local angle. The quiz should feel fast and useful, not like a school worksheet.',
     'Only use facts supported by the provided answer/card text. Do not invent places, dates, stats, or claims.',
     'Return:',
     '- title: 4 to 10 words.',
@@ -3105,7 +3105,7 @@ export async function generateAnswerQuiz(params: {
     '- explanations are short and explain the answer in one sentence.',
     'Avoid trick questions and avoid options like "all of the above".',
     '',
-    params.atlasName ? `Wiki: ${params.atlasName}` : 'Wiki: Living Wiki Philly',
+    params.atlasName ? `Wiki: ${params.atlasName}` : 'Wiki: LivingWiki',
     '',
     JSON.stringify({
       card_title: title,
@@ -3679,17 +3679,17 @@ function cleanCardLine(value: unknown, maxLength: number): string {
 }
 
 function buildFallbackAnswerQuiz(title: string, question: string, sourceLines: string[]): GeneratedAnswerQuiz {
-  const cleanTitle = title || cleanCardLine(question.replace(/[?!.]+$/g, ''), 80) || 'Philly Knowledge Challenge';
+  const cleanTitle = title || cleanCardLine(question.replace(/[?!.]+$/g, ''), 80) || 'LivingWiki Knowledge Challenge';
   const facts = sourceLines.map((line) => cleanCardLine(line, 130)).filter(Boolean);
   while (facts.length < 5) {
-    facts.push('Living Wiki Philly turns local answers into quick, shareable knowledge.');
+    facts.push('LivingWiki turns conversations into shareable knowledge.');
   }
 
   const questions = facts.slice(0, 5).map((fact, index) => {
     const options = [
       fact,
       'A detail not supported by this answer card.',
-      'A generic Philly guess without card evidence.',
+      'A guess without supporting card evidence.',
       'A different topic from the original question.',
     ];
     const rotation = index % options.length;
@@ -3704,7 +3704,7 @@ function buildFallbackAnswerQuiz(title: string, question: string, sourceLines: s
 
   return {
     title: `${cleanTitle} Quiz`,
-    description: 'Test what you picked up from this Living Wiki Philly answer.',
+    description: 'Test what you discovered in this LivingWiki answer.',
     questions,
   };
 }
@@ -3721,18 +3721,12 @@ function buildFallbackAnswerCard(question: string, answer: string): GeneratedAns
     .filter((sentence) => sentence.length > 20);
 
   const keyFacts = sentences.slice(0, 5);
-  while (keyFacts.length < 3) {
-    keyFacts.push('A quick Living Wiki summary pulled from the answer.');
-  }
 
   const didYouKnow = sentences.slice(5, 8);
-  while (didYouKnow.length < 2) {
-    didYouKnow.push('Philly rewards the curious: the best answer usually has a neighborhood angle.');
-  }
 
   return {
-    title: titleBase ? cleanCardLine(titleBase, 80) : 'A Philly Answer Worth Sharing',
-    subtitle: 'A fast, shareable summary from Living Wiki Philly.',
+    title: titleBase ? cleanCardLine(titleBase, 80) : 'An Answer Worth Remembering',
+    subtitle: 'Highlights from your LivingWiki conversation.',
     key_facts: keyFacts.slice(0, 5),
     did_you_know: didYouKnow.slice(0, 3),
   };

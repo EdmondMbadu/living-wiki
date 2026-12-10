@@ -1,3 +1,4 @@
+import { answerRecapParagraphs } from '../../../functions/src/answer-card-recap';
 import { isPlatformBrowser } from '@angular/common';
 import { Component, computed, inject, PLATFORM_ID, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -6,12 +7,13 @@ import { AnswerCardService } from '../answer-card.service';
 import { AnswerQuizService } from '../answer-quiz.service';
 import { AuthService } from '../auth.service';
 import { ChatLocationMapComponent } from '../chat-location-map/chat-location-map';
+import { CardProgress } from '../card-progress/card-progress';
 import { ThemeToggleComponent } from '../theme-toggle/theme-toggle';
 import { getPublicAppUrl } from '../firebase.config';
 
 @Component({
   selector: 'app-answer-card',
-  imports: [RouterLink, ThemeToggleComponent, ChatLocationMapComponent],
+  imports: [RouterLink, ThemeToggleComponent, ChatLocationMapComponent, CardProgress],
   templateUrl: './answer-card.html',
   styleUrl: './answer-card.css',
 })
@@ -59,8 +61,19 @@ export class AnswerCardComponent {
 
   readonly storyImageUrl = computed(() => {
     const url = this.shareUrl();
-    return url ? `${url}/story.png` : '';
+    return url ? `${url}/story.png?v=recap-v2` : '';
   });
+
+  readonly contextName = computed(() => this.card()?.atlasName?.trim() || 'LivingWiki');
+  readonly contextInitials = computed(() =>
+    this.contextName()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('')
+      .toLocaleUpperCase(),
+  );
+  readonly answerParagraphs = computed(() => answerRecapParagraphs(this.card()?.answerPreview));
 
   constructor() {
     const cardId = this.route.snapshot.paramMap.get('cardId')?.trim() ?? '';
@@ -143,7 +156,9 @@ export class AnswerCardComponent {
       return;
     }
     this.shared.set(true);
-    this.shareFeedback.set(typeof navigator.share === 'function' ? 'Share sheet opened' : 'Link copied');
+    this.shareFeedback.set(
+      typeof navigator.share === 'function' ? 'Share sheet opened' : 'Link copied',
+    );
     setTimeout(() => this.shared.set(false), 1400);
     setTimeout(() => this.shareFeedback.set(null), 1800);
   }
@@ -191,7 +206,9 @@ export class AnswerCardComponent {
     }
 
     if (!this.authService.isAuthenticated()) {
-      await this.router.navigate(['/sign-in'], { queryParams: { redirectTo: `/answer-card/${card.id}` } });
+      await this.router.navigate(['/sign-in'], {
+        queryParams: { redirectTo: `/answer-card/${card.id}` },
+      });
       return;
     }
 
@@ -201,7 +218,9 @@ export class AnswerCardComponent {
       const quiz = await this.answerQuizService.createQuizFromAnswerCard(card.id);
       await this.router.navigate(['/quiz', quiz.id]);
     } catch (error) {
-      this.shareFeedback.set(error instanceof Error ? error.message : 'Could not create a quiz from this card.');
+      this.shareFeedback.set(
+        error instanceof Error ? error.message : 'Could not create a quiz from this card.',
+      );
       setTimeout(() => this.shareFeedback.set(null), 2600);
     } finally {
       this.creatingQuiz.set(false);
@@ -251,7 +270,9 @@ export class AnswerCardComponent {
       this.card.set(card);
       this.liked.set(this.hasLiked(card.id));
     } catch (error) {
-      this.errorMessage.set(error instanceof Error ? error.message : $localize`Answer card not found.`);
+      this.errorMessage.set(
+        error instanceof Error ? error.message : $localize`Answer card not found.`,
+      );
     } finally {
       this.isLoading.set(false);
     }
@@ -268,15 +289,19 @@ export class AnswerCardComponent {
       return existing;
     }
 
-    const created = typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const created =
+      typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     window.localStorage.setItem(storageKey, created);
     return created;
   }
 
   private hasLiked(cardId: string): boolean {
-    return this.isBrowser && window.localStorage.getItem(`living-wiki:answer-card-liked:${cardId}`) === 'true';
+    return (
+      this.isBrowser &&
+      window.localStorage.getItem(`living-wiki:answer-card-liked:${cardId}`) === 'true'
+    );
   }
 
   private markLiked(cardId: string, liked: boolean): void {

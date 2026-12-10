@@ -96,7 +96,7 @@
   gap: 1rem;
 }
 
-.quiz-philly-mark {
+.quiz-brand-mark {
   display: grid;
   width: 8.5rem;
   height: 8.5rem;
@@ -108,7 +108,7 @@
   transform: rotate(2deg);
 }
 
-.quiz-philly-mark img {
+.quiz-brand-mark img {
   width: 6.8rem;
   max-width: 82%;
   height: auto;
@@ -116,7 +116,7 @@
   object-fit: contain;
 }
 
-.quiz-philly-mark span {
+.quiz-brand-mark span {
   color: var(--accent);
   font-size: 1rem;
   font-weight: 950;
@@ -710,12 +710,12 @@
     justify-items: start;
   }
 
-  .quiz-philly-mark {
+  .quiz-brand-mark {
     width: 6.5rem;
     height: 6.5rem;
   }
 
-  .quiz-philly-mark img {
+  .quiz-brand-mark img {
     width: 5.2rem;
     height: auto;
   }

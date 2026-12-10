@@ -7361,6 +7361,24 @@
     "recap.playAcknowledgement": "Play acknowledgement",
     "recap.itineraryTitle": "Email your itinerary",
     "recap.itineraryDescription": "Your itinerary, event details, and conversation transcript in one email.",
-    "1625462085827448934": "Atlantic City, New Jersey: coastal neighborhoods, civic services, NJ TRANSIT, local food, arts, history, beaches and climate resilience."
+    "1625462085827448934": "Atlantic City, New Jersey: coastal neighborhoods, civic services, NJ TRANSIT, local food, arts, history, beaches and climate resilience.",
+    "recapPageLabel": "Conversation recap",
+    "recapExplore": "Explore LivingWiki",
+    "recapContext": "Recap context",
+    "recapFrom": "From your conversation",
+    "recapGlance": "At a glance",
+    "recapHighlights": "Conversation highlights",
+    "recapRemember": "A detail to remember",
+    "recapOriginal": "Original question",
+    "recapKeep": "Keep the conversation",
+    "recapKeepHint": "Revisit, share, or build on what you discovered.",
+    "recapShare": "Share recap",
+    "recapDownload": "Download story card",
+    "recapMade": "Made with LivingWiki",
+    "recapNotice": "AI-generated recap · Verify important facts.",
+    "recapPlaces": "Places Mentioned",
+    "recapQuizLabel": "Knowledge challenge",
+    "recapOpening": "Opening your recap…",
+    "recapOpeningHint": "Gathering the highlights and details from your conversation."
   }
 }

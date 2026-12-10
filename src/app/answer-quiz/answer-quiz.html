@@ -2,7 +2,7 @@
   <header class="quiz-shell flex items-center justify-between py-6">
     <a routerLink="/" class="quiz-brand">
       <img src="/assets/image/livingwiki-brand.svg" alt="" class="quiz-brand__logo" />
-      <span i18n>Philly</span>
+      <span>LivingWiki</span>
     </a>
     <app-theme-toggle />
   </header>
@@ -21,7 +21,7 @@
     } @else if (quiz(); as quiz) {
       <section class="quiz-hero">
         <div class="quiz-hero__content">
-          <p class="quiz-kicker" i18n>Philly Challenge Quiz</p>
+          <p class="quiz-kicker" i18n="@@recapQuizLabel">Knowledge challenge</p>
           <h1>{{ quiz.title }}</h1>
           <p>{{ quiz.description }}</p>
           <div class="quiz-meta">
@@ -32,9 +32,9 @@
           </div>
         </div>
         <div class="quiz-hero__aside">
-          <div class="quiz-philly-mark" aria-hidden="true">
-            <img src="/assets/public-wikis/philly-logo.png" alt="" />
-            <span>215</span>
+          <div class="quiz-brand-mark" aria-hidden="true">
+            <img src="/assets/image/living-wiki-favicon.png" alt="" />
+            <span>LW</span>
           </div>
           <div class="quiz-hero-actions">
             <button type="button" class="quiz-icon-button quiz-icon-button--primary" aria-label="Share quiz" (click)="openShareModal()" i18n-aria-label>
@@ -83,8 +83,8 @@
                   <h2>{{ question.prompt }}</h2>
                 </div>
                 <div class="quiz-question__visual" aria-hidden="true">
-                  <img src="/assets/public-wikis/philly-logo.png" alt="" />
-                  <span i18n>PHL</span>
+                  <img src="/assets/image/living-wiki-favicon.png" alt="" />
+                  <span>LW</span>
                 </div>
               </div>
 
@@ -172,7 +172,7 @@
             </div>
 
             <div class="quiz-share-preview">
-              <span i18n>Philly</span>
+              <span>LivingWiki</span>
               <strong>{{ quiz.description }}</strong>
             </div>
 

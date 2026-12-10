@@ -7361,6 +7361,24 @@
     "recap.playAcknowledgement": "Escuchar agradecimiento",
     "recap.itineraryTitle": "Recibe tu itinerario por correo",
     "recap.itineraryDescription": "Tu itinerario, los detalles del evento y la transcripción de la conversación en un solo correo.",
-    "1625462085827448934": "Atlantic City, Nueva Jersey: barrios costeros, servicios municipales, NJ TRANSIT, comida local, arte, historia, playas y resiliencia climática."
+    "1625462085827448934": "Atlantic City, Nueva Jersey: barrios costeros, servicios municipales, NJ TRANSIT, comida local, arte, historia, playas y resiliencia climática.",
+    "recapPageLabel": "Resumen de la conversación",
+    "recapExplore": "Explorar LivingWiki",
+    "recapContext": "Contexto del resumen",
+    "recapFrom": "De tu conversación",
+    "recapGlance": "De un vistazo",
+    "recapHighlights": "Lo más destacado",
+    "recapRemember": "Un detalle para recordar",
+    "recapOriginal": "Pregunta original",
+    "recapKeep": "Guarda la conversación",
+    "recapKeepHint": "Revisa, comparte o profundiza en lo que descubriste.",
+    "recapShare": "Compartir resumen",
+    "recapDownload": "Descargar tarjeta de historia",
+    "recapMade": "Creado con LivingWiki",
+    "recapNotice": "Resumen generado por IA · Verifica los datos importantes.",
+    "recapPlaces": "Lugares mencionados",
+    "recapQuizLabel": "Desafío de conocimientos",
+    "recapOpening": "Abriendo tu resumen…",
+    "recapOpeningHint": "Reuniendo los puntos destacados y los detalles de tu conversación."
   }
 }

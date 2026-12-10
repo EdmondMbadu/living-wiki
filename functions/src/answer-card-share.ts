@@ -1,3 +1,6 @@
+import { answerRecapParagraphs } from './answer-card-recap';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { sharingChannel } from './sharing-channel-model';
 import { isContentLanguage, type ContentLanguage } from './content-language';
 import { isLinkReadableVisibility } from './board-visibility';
@@ -12,6 +15,8 @@ import type { MappableLocation, TravelGuideCard } from './types';
 
 const appUrl = 'https://www.livingwiki.com';
 const imageVersion = 'v1';
+const answerImageVersion = 'recap-v2';
+const answerLogo = `data:image/png;base64,${readFileSync(join(__dirname, '../assets/livingwiki-card-logo.png')).toString('base64')}`;
 const playerCardVersion = 'x-player-v2';
 
 type ShareImageKind = 'og' | 'story';
@@ -370,9 +375,9 @@ async function loadShareCard(cardId: string): Promise<ShareCard | null> {
     atlasName: atlasTarget.name || (typeof data.atlas_name === 'string' ? data.atlas_name : null),
     atlasSlug: atlasTarget.slug,
     question: cleanText(data.question, 600),
-    answerPreview: cleanText(data.answer_preview, 900),
-    title: cleanText(data.title, 120) || 'A Philly Answer Worth Sharing',
-    subtitle: cleanText(data.subtitle, 180) || 'A fast, shareable summary from Living Wiki Philly.',
+    answerPreview: answerRecapParagraphs(data.answer_preview).join('\n\n'),
+    title: cleanText(data.title, 120) || 'An Answer Worth Remembering',
+    subtitle: cleanText(data.subtitle, 180) || 'Highlights from your LivingWiki conversation.',
     keyFacts: cleanList(data.key_facts, 5, 150),
     didYouKnow: cleanList(data.did_you_know, 3, 150),
     mappableLocations: cleanLocations(data.mappable_locations),
@@ -532,7 +537,7 @@ async function loadAtlasShareTarget(atlasId: string | null): Promise<{ name: str
 async function getOrRenderShareImage(card: ShareCard, kind: ShareImageKind): Promise<Buffer> {
   const hash = createHash('sha256')
     .update(JSON.stringify({
-      imageVersion,
+      imageVersion: answerImageVersion,
       kind,
       title: card.title,
       subtitle: card.subtitle,
@@ -723,14 +728,14 @@ async function resolveLaunchOptions() {
   };
 }
 
-function buildSharePageHtml(card: ShareCard): string {
-  const title = `${card.title} | Living Wiki`;
+export function buildSharePageHtml(card: ShareCard): string {
+  const title = `${card.title} | LivingWiki`;
   const description = card.subtitle || card.question;
   const shareUrl = `${appUrl}/share/answer-card/${encodeURIComponent(card.id)}`;
   const appCardUrl = `${appUrl}/answer-card/${encodeURIComponent(card.id)}`;
   const wikiChatUrl = buildWikiChatUrl(card.atlasSlug);
-  const wikiLabel = card.atlasName ? `Ask ${card.atlasName}` : 'Open this living wiki';
-  const imageCacheKey = encodeURIComponent(card.updatedAt ?? imageVersion);
+  const wikiLabel = card.atlasSlug && card.atlasName ? `Ask ${card.atlasName}` : 'Explore LivingWiki';
+  const imageCacheKey = encodeURIComponent(`${answerImageVersion}-${card.updatedAt || ''}`);
   const ogImage = `${shareUrl}/og.png?v=${imageCacheKey}`;
   const storyImage = `${shareUrl}/story.png?v=${imageCacheKey}`;
   const facts = card.keyFacts.length > 0 ? card.keyFacts : card.didYouKnow;
@@ -744,7 +749,7 @@ function buildSharePageHtml(card: ShareCard): string {
   <meta name="description" content="${escapeHtml(description)}">
   <link rel="canonical" href="${escapeHtml(shareUrl)}">
   <meta property="og:type" content="article">
-  <meta property="og:site_name" content="Living Wiki">
+  <meta property="og:site_name" content="LivingWiki">
   <meta property="og:title" content="${escapeHtml(card.title)}">
   <meta property="og:description" content="${escapeHtml(description)}">
   <meta property="og:url" content="${escapeHtml(shareUrl)}">
@@ -757,26 +762,29 @@ function buildSharePageHtml(card: ShareCard): string {
   <meta name="twitter:description" content="${escapeHtml(description)}">
   <meta name="twitter:image" content="${escapeHtml(ogImage)}">
   ${sharePageStyles()}
+  ${recapShareStyles()}
 </head>
 <body>
   <main class="page">
     <section class="hero">
       <div class="brand">
-        <img src="${appUrl}/assets/image/livingwiki.png" alt="Living Wiki">
-        <span>${escapeHtml(card.atlasName || 'Philly')}</span>
+        <img src="${answerLogo}" alt="LivingWiki">
+        <span>${escapeHtml(card.atlasName || 'LivingWiki')}</span>
       </div>
-      <p class="eyebrow">Shared Answer Card</p>
+      <p class="eyebrow">Conversation recap</p>
       <h1>${escapeHtml(card.title)}</h1>
       <p class="subtitle">${escapeHtml(card.subtitle)}</p>
-      <div class="question">${escapeHtml(card.question)}</div>
-      <div class="facts">
+      ${card.answerPreview ? `<div class="recap-summary"><h2>Conversation highlights</h2><p>${escapeHtml(card.answerPreview)}</p></div>` : ''}
+      <div class="facts" aria-label="Key takeaways">
         ${facts.slice(0, 4).map((fact) => `<p>${escapeHtml(fact)}</p>`).join('')}
       </div>
+      ${card.question ? `<details class="recap-original"><summary>Original question</summary><p>${escapeHtml(card.question)}</p></details>` : ''}
       <div class="actions">
         <a href="${escapeHtml(wikiChatUrl)}">${escapeHtml(wikiLabel)}</a>
-        <a href="${escapeHtml(appCardUrl)}">Open full card</a>
+        <a href="${escapeHtml(appCardUrl)}">Read the recap</a>
         <a href="${escapeHtml(storyImage)}" download>Download story image</a>
       </div>
+      <footer>Made with LivingWiki · AI-generated recap · Verify important facts.</footer>
     </section>
   </main>
 </body>
@@ -1189,7 +1197,7 @@ function boardShareRoute(board: BoardShare): 'boards' | 'songs' | 'trips' {
   return songCards >= Math.max(1, Math.ceil(board.cards.length * 0.35)) ? 'songs' : 'boards';
 }
 
-function buildShareImageHtml(card: ShareCard, kind: ShareImageKind): string {
+export function buildShareImageHtml(card: ShareCard, kind: ShareImageKind): string {
   return kind === 'story' ? buildStoryImageHtml(card) : buildOgImageHtml(card);
 }
 
@@ -1199,23 +1207,22 @@ function buildTravelImageHtml(share: TravelCardShare, kind: ShareImageKind): str
 
 function buildOgImageHtml(card: ShareCard): string {
   const facts = teaserFacts(card);
-  const hiddenText = hiddenTeaser(card);
   const places = card.mappableLocations.slice(0, 3);
   return imageDocument(1200, 630, `
-    <section class="og-card">
+    <section class="og-card recap-image">
       <div class="og-main">
         <div class="brand-row">
           <div class="brand-lockup">
-            <div class="brand-dot">LW</div>
+            <img class="recap-logo" src="${answerLogo}" alt="LivingWiki">
             <div>
-              <p>Living Wiki</p>
-              <strong>${escapeHtml(card.atlasName || 'Philly')}</strong>
+              <p>LivingWiki</p>
+              <strong>${escapeHtml(card.atlasName || 'LivingWiki')}</strong>
             </div>
           </div>
-          <div class="field-badge">Shared guide</div>
+          <div class="field-badge">Answer recap</div>
         </div>
 
-        <p class="question-label">Asked locally</p>
+        <p class="question-label">Conversation recap</p>
         <h1>${escapeHtml(card.title)}</h1>
         <p class="subtitle">${escapeHtml(card.subtitle)}</p>
 
@@ -1226,23 +1233,20 @@ function buildOgImageHtml(card: ShareCard): string {
               <p>${escapeHtml(fact)}</p>
             </div>
           `).join('')}
-          <div class="fact-row hidden-row">
-            <span></span>
-            <p>${escapeHtml(hiddenText)}</p>
-          </div>
+
         </div>
       </div>
 
       <aside class="og-side">
         <div class="question-card">
-          <small>The question</small>
-          <p>${escapeHtml(card.question)}</p>
+          <small>From the conversation</small>
+          <p>${escapeHtml(cleanText(card.answerPreview || card.subtitle, 260))}</p>
         </div>
         <div class="place-card">
           <small>${places.length ? 'Places inside' : 'Tap for the full answer'}</small>
-          ${places.length ? places.map((place) => `<strong>${escapeHtml(place.name)}</strong>`).join('') : `<strong>Full guide, facts, and follow-up ideas</strong>`}
+          ${places.length ? places.map((place) => `<strong>${escapeHtml(place.name)}</strong>`).join('') : `<strong>Highlights, ideas, and details to revisit</strong>`}
         </div>
-        <div class="cta">See the full guide</div>
+        <div class="cta">Read the recap</div>
       </aside>
     </section>
   `);
@@ -1251,26 +1255,26 @@ function buildOgImageHtml(card: ShareCard): string {
 function buildStoryImageHtml(card: ShareCard): string {
   const fact = teaserFacts(card)[0] ?? card.subtitle;
   return imageDocument(1080, 1920, `
-    <section class="story-card">
+    <section class="story-card recap-image">
       <div class="story-top">
         <div class="brand-lockup">
-          <div class="brand-dot">LW</div>
+          <img class="recap-logo" src="${answerLogo}" alt="LivingWiki">
           <div>
-            <p>Living Wiki</p>
-            <strong>${escapeHtml(card.atlasName || 'Philly')}</strong>
+            <p>LivingWiki</p>
+            <strong>${escapeHtml(card.atlasName || 'LivingWiki')}</strong>
           </div>
         </div>
         <div class="field-badge">Answer card</div>
       </div>
 
       <div class="story-middle">
-        <p class="question-label">Someone asked</p>
-        <h1>${escapeHtml(card.question)}</h1>
+        <p class="question-label">Conversation recap</p>
+        <h1>${escapeHtml(card.title)}</h1>
       </div>
 
       <div class="story-bottom">
         <p>${escapeHtml(fact)}</p>
-        <div class="story-cta">See the full guide</div>
+        <div class="story-cta">Read the recap</div>
         <small>livingwiki.com</small>
       </div>
     </section>
@@ -1629,10 +1633,63 @@ function imageDocument(width: number, height: number, body: string): string {
       font-size: 20px;
       color: rgba(23, 33, 29, 0.5);
     }
+    .recap-image.og-card, .recap-image.story-card { background:#faf8f2; color:#1d3028; }
+    .recap-image.og-card::after, .recap-image.story-card::after { background:#286347; height:8px; }
+    .recap-image .recap-logo { width:160px; height:auto; }
+    .recap-image.og-card { padding:36px 42px; grid-template-columns:minmax(0,1fr) 310px; gap:26px; }
+    .recap-image.og-card .question-label { margin-top:24px; font-size:13px; }
+    .recap-image.og-card h1 { margin-top:10px; font-size:44px; }
+    .recap-image.og-card .subtitle { font-size:20px; line-height:1.35; margin-top:14px; }
+    .recap-image.og-card .answer-stack { grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:20px; }
+    .recap-image.og-card .fact-row { padding:12px; grid-template-columns:12px minmax(0,1fr); gap:8px; min-height:0; }
+    .recap-image.og-card .fact-row span { width:12px; height:12px; border-radius:50%; }
+    .recap-image.og-card .fact-row p { font-size:15px; line-height:1.35; -webkit-line-clamp:4; }
+    .recap-image .brand-lockup p { display:none; }
+    .recap-image .brand-lockup strong { font-size:15px; max-width:250px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .recap-image .field-badge { background:#e2ebd9; color:#1d3028; text-transform:none; letter-spacing:0; }
+    .recap-image h1 { font-family:Georgia,serif; font-weight:500; line-height:1.08; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+    .recap-image.og-card h1 { font-size:49px; }
+    .recap-image .subtitle { font-weight:400; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .recap-image .question-label { color:#286347; }
+    .recap-image .question-card, .recap-image .place-card { background:#ecf0e6; color:#1d3028; box-shadow:none; }
+    .recap-image .question-card small, .recap-image .place-card small { color:#506155; }
+    .recap-image .question-card p { font-size:22px; line-height:1.4; display:-webkit-box; -webkit-line-clamp:5; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+    .recap-image .place-card strong { color:#1d3028; font-weight:600; }
+    .recap-image .fact-row p { font-size:17px; line-height:1.4; font-weight:500; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+    .recap-image .fact-row span { background:#286347; }
+    .recap-image .cta, .recap-image .story-cta { background:#286347; border-radius:12px; font-weight:600; }
+    .recap-image.story-card h1 { font-size:78px; -webkit-line-clamp:7; }
+    .recap-image.story-card .brand-lockup { gap:24px; }
+    .recap-image.story-card .recap-logo { width:250px; }
+    .recap-image.story-card .story-bottom p { border-left-color:#286347; font-weight:500; line-height:1.4; }
   </style>
 </head>
 <body>${body}</body>
 </html>`;
+}
+
+function recapShareStyles(): string {
+  return `<style>
+    body { background:#faf8f2; color:#1d3028; }
+    .page { display:block; padding:40px 24px; }
+    .hero { margin:0 auto; width:min(940px,100%); padding:32px 40px; border-radius:18px; box-shadow:none; background:#fefdf9; }
+    .brand { flex-wrap:wrap; letter-spacing:0; text-transform:none; font-weight:500; }
+    .brand img { width:160px; }
+    .eyebrow { margin-top:32px; color:#286347; }
+    h1 { font-family:Georgia,serif; font-size:clamp(2rem,5vw,3.5rem); line-height:1.15; font-weight:500; max-width:none; overflow-wrap:anywhere; }
+    .subtitle { font-size:1.05rem; font-weight:400; line-height:1.7; }
+    .recap-summary { margin-top:30px; line-height:1.8; overflow-wrap:anywhere; white-space:pre-line; }
+    h2 { font-family:Georgia,serif; font-size:1.4rem; font-weight:500; }
+    .facts p { border:0; border-radius:12px; background:#ecf0e6; font-weight:500; }
+    .recap-original { margin-top:24px; border-block:1px solid #d8ddd3; font-size:.9rem; line-height:1.7; }
+    summary { padding:16px 0; cursor:pointer; }
+    .recap-original p { margin:0 0 18px; }
+    .actions a { border-radius:8px; background:#286347; font-weight:600; }
+    .actions a + a { background:#ecf0e6; color:#1d3028; }
+    footer { margin-top:30px; padding-top:20px; border-top:1px solid #d8ddd3; font-size:.75rem; color:#506155; line-height:1.8; }
+    a:focus-visible, summary:focus-visible { outline:3px solid #286347; outline-offset:4px; }
+    @media(max-width:560px) { .page { padding:16px; } .hero { padding:24px 20px; } .actions { flex-direction:column; } }
+  </style>`;
 }
 
 function sharePageStyles(): string {
@@ -1756,7 +1813,7 @@ function hiddenTeaser(card: ShareCard): string {
   if (place) {
     return `A few more details, including ${place}.`;
   }
-  return card.didYouKnow[1] || card.answerPreview || 'More local context inside the full card.';
+  return card.didYouKnow[1] || card.answerPreview || 'More details inside the full recap.';
 }
 
 function splitPreview(value: string): string[] {

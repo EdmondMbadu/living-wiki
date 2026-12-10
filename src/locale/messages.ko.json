@@ -7361,6 +7361,24 @@
     "recap.playAcknowledgement": "감사 인사 재생",
     "recap.itineraryTitle": "일정을 이메일로 받기",
     "recap.itineraryDescription": "일정, 행사 세부 정보, 대화 기록을 하나의 이메일로 받아보세요.",
-    "1625462085827448934": "뉴저지주 애틀랜틱시티: 해안 지역, 시정 서비스, NJ TRANSIT, 현지 음식, 예술, 역사, 해변과 기후 회복력."
+    "1625462085827448934": "뉴저지주 애틀랜틱시티: 해안 지역, 시정 서비스, NJ TRANSIT, 현지 음식, 예술, 역사, 해변과 기후 회복력.",
+    "recapPageLabel": "대화 요약",
+    "recapExplore": "LivingWiki 둘러보기",
+    "recapContext": "요약 배경",
+    "recapFrom": "대화에서 나온 내용",
+    "recapGlance": "한눈에 보기",
+    "recapHighlights": "대화의 주요 내용",
+    "recapRemember": "기억할 만한 세부 사항",
+    "recapOriginal": "원래 질문",
+    "recapKeep": "대화를 간직하세요",
+    "recapKeepHint": "발견한 내용을 다시 보고, 공유하고, 더 깊이 알아보세요.",
+    "recapShare": "요약 공유",
+    "recapDownload": "스토리 카드 다운로드",
+    "recapMade": "LivingWiki로 제작",
+    "recapNotice": "AI가 생성한 요약 · 중요한 사실은 확인하세요.",
+    "recapPlaces": "언급된 장소",
+    "recapQuizLabel": "지식 퀴즈",
+    "recapOpening": "요약을 여는 중…",
+    "recapOpeningHint": "대화의 주요 내용과 세부 사항을 모으고 있습니다."
   }
 }

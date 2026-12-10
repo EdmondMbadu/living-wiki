@@ -7361,6 +7361,24 @@
     "recap.playAcknowledgement": "謝辞を再生",
     "recap.itineraryTitle": "旅程をメールで",
     "recap.itineraryDescription": "旅程、イベントの詳細、会話の記録を1通のメールでお送りします。",
-    "1625462085827448934": "ニュージャージー州アトランティックシティ：海辺の地区、行政サービス、NJ TRANSIT、地元の食、芸術、歴史、ビーチ、気候変動への適応。"
+    "1625462085827448934": "ニュージャージー州アトランティックシティ：海辺の地区、行政サービス、NJ TRANSIT、地元の食、芸術、歴史、ビーチ、気候変動への適応。",
+    "recapPageLabel": "会話のまとめ",
+    "recapExplore": "LivingWikiを探索",
+    "recapContext": "まとめの背景",
+    "recapFrom": "あなたの会話から",
+    "recapGlance": "ひと目でわかる要点",
+    "recapHighlights": "会話のハイライト",
+    "recapRemember": "覚えておきたいこと",
+    "recapOriginal": "元の質問",
+    "recapKeep": "会話を残す",
+    "recapKeepHint": "発見を振り返り、共有し、さらに深めましょう。",
+    "recapShare": "まとめを共有",
+    "recapDownload": "ストーリーカードをダウンロード",
+    "recapMade": "LivingWikiで作成",
+    "recapNotice": "AIが生成したまとめです · 重要な事実は確認してください。",
+    "recapPlaces": "登場した場所",
+    "recapQuizLabel": "知識チャレンジ",
+    "recapOpening": "まとめを開いています…",
+    "recapOpeningHint": "会話のハイライトと詳細を集めています。"
   }
 }

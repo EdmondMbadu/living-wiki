@@ -29434,5 +29434,77 @@
   "recap.itineraryDescription": {
     "source": "Your itinerary, event details, and conversation transcript in one email.",
     "file": "src/app/event-guide/event-guide-guest.ts"
+  },
+  "recapPageLabel": {
+    "source": "Conversation recap",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapExplore": {
+    "source": "Explore LivingWiki",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapContext": {
+    "source": "Recap context",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapFrom": {
+    "source": "From your conversation",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapGlance": {
+    "source": "At a glance",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapHighlights": {
+    "source": "Conversation highlights",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapRemember": {
+    "source": "A detail to remember",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapOriginal": {
+    "source": "Original question",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapKeep": {
+    "source": "Keep the conversation",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapKeepHint": {
+    "source": "Revisit, share, or build on what you discovered.",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapShare": {
+    "source": "Share recap",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapDownload": {
+    "source": "Download story card",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapMade": {
+    "source": "Made with LivingWiki",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapNotice": {
+    "source": "AI-generated recap · Verify important facts.",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapPlaces": {
+    "source": "Places Mentioned",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapQuizLabel": {
+    "source": "Knowledge challenge",
+    "file": "src/app/answer-quiz/answer-quiz.html"
+  },
+  "recapOpening": {
+    "source": "Opening your recap…",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapOpeningHint": {
+    "source": "Gathering the highlights and details from your conversation.",
+    "file": "src/app/answer-card/answer-card.html"
   }
 }

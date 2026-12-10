@@ -7361,6 +7361,24 @@
     "recap.playAcknowledgement": "播放致谢",
     "recap.itineraryTitle": "通过邮件接收行程",
     "recap.itineraryDescription": "一封邮件包含您的行程、活动详情和对话记录。",
-    "1625462085827448934": "新泽西州大西洋城：沿海社区、市政服务、NJ TRANSIT、当地美食、艺术、历史、海滩与气候韧性。"
+    "1625462085827448934": "新泽西州大西洋城：沿海社区、市政服务、NJ TRANSIT、当地美食、艺术、历史、海滩与气候韧性。",
+    "recapPageLabel": "对话回顾",
+    "recapExplore": "探索 LivingWiki",
+    "recapContext": "回顾背景",
+    "recapFrom": "来自你的对话",
+    "recapGlance": "要点速览",
+    "recapHighlights": "对话亮点",
+    "recapRemember": "值得记住的细节",
+    "recapOriginal": "原始问题",
+    "recapKeep": "保存这段对话",
+    "recapKeepHint": "重温、分享或深入了解你的发现。",
+    "recapShare": "分享回顾",
+    "recapDownload": "下载故事卡片",
+    "recapMade": "由 LivingWiki 制作",
+    "recapNotice": "AI 生成的回顾 · 请核实重要事实。",
+    "recapPlaces": "提及的地点",
+    "recapQuizLabel": "知识挑战",
+    "recapOpening": "正在打开你的回顾…",
+    "recapOpeningHint": "正在整理对话的亮点和细节。"
   }
 }
