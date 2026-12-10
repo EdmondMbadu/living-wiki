@@ -47,6 +47,9 @@ import { formatAssistantMessageHtml } from './message-format.util';
 import { VoiceFluidVisualComponent } from './voice-fluid-visual';
 import { PICAMO_CITY_GUIDE, resolveCityGuide } from '../../../functions/src/city-guide';
 import { PicamoCityChatService } from '../kiwi/picamo-city-chat.service';
+import { CityGuideShare } from './city-guide-share';
+import { CityVoiceWelcome } from './city-voice-welcome';
+import { isCityVoiceLink } from './city-guide-links';
 
 interface ChatMessage {
   id: string;
@@ -421,6 +424,8 @@ const VOICE_LANGUAGES: VoiceLanguageOption[] = [
     ChatLocationMapComponent,
     AccountMenuComponent,
     VoiceFluidVisualComponent,
+    CityGuideShare,
+    CityVoiceWelcome,
   ],
   templateUrl: './chat.html',
   styleUrls: ['./chat.css', './picamo-city.css'],
@@ -448,6 +453,16 @@ export class ChatComponent implements AfterViewChecked, OnDestroy {
   };
   readonly cityGuide = computed(() => !this.businessPageContext() ? resolveCityGuide(this.currentWikiAtlas()) : null);
   readonly isPicamoCity = computed(() => this.cityGuide()?.name === 'Picamo' && !this.cityGuide()?.city_persona_override);
+  readonly cityShareSlug = computed(() => this.isPublicView() && this.publicAtlas()?.is_public === true && this.cityGuide()
+    ? this.publicAtlas()?.slug?.trim() || this.routeSlug()?.trim() || '' : '');
+  readonly cityVoiceEntryPending = signal(false);
+  readonly cityVoiceEntryStarting = signal(false);
+  readonly cityVoiceEntryVisible = computed(() => this.cityVoiceEntryPending() && !!this.cityShareSlug()
+    && this.canStartRealtimeVoice() && !this.realtimeVoicePanelOpen());
+  readonly cityVoiceEntryLanguage = computed(() => {
+    const language = this.selectedVoiceLanguage() ?? this.voiceLanguages().find(l => l.code === 'en' && l.country === 'United States');
+    return language ? `${language.code}:${language.country}` : '';
+  });
   readonly cityCampaignTagline = computed(() => {
     const name = this.currentWikiName().toLowerCase();
     if (name.includes('las vegas')) return this.cityGuideText.vegasTagline;
@@ -513,6 +528,10 @@ export class ChatComponent implements AfterViewChecked, OnDestroy {
   readonly routeBusinessSlug = toSignal(
     this.route.queryParamMap.pipe(map((params) => params.get('business')?.trim() || null)),
     { initialValue: this.route.snapshot.queryParamMap.get('business')?.trim() || null },
+  );
+  readonly routeVoiceEntry = toSignal(
+    this.route.queryParamMap.pipe(map(params => params.get('voice'))),
+    { initialValue: this.route.snapshot.queryParamMap.get('voice') },
   );
 
   private shouldScrollToEnd = false;
@@ -854,6 +873,7 @@ export class ChatComponent implements AfterViewChecked, OnDestroy {
 	  });
 
   @ViewChild('transcriptEnd') transcriptEnd?: ElementRef<HTMLElement>;
+  @ViewChild(CityGuideShare) citySharing?: CityGuideShare;
   @ViewChild('composerInput') composerInput?: ElementRef<HTMLTextAreaElement>;
   @ViewChild('chatScrollViewport') chatScrollViewport?: ElementRef<HTMLElement>;
   @ViewChild('voiceLanguageTrack') voiceLanguageTrack?: ElementRef<HTMLElement>;
@@ -3502,6 +3522,11 @@ export class ChatComponent implements AfterViewChecked, OnDestroy {
   }
 
   constructor() {
+    effect(() => {
+      // A link only opens the welcome. Starting audio always requires a visitor tap.
+      const slug = this.routeSlug();
+      this.cityVoiceEntryPending.set(!!slug && isCityVoiceLink(this.routeVoiceEntry()));
+    });
     effect((onCleanup) => {
       const guide = this.cityGuide();
       if (!guide || !this.isPublicView() || !this.isCityLandingPage()) return;
@@ -4350,6 +4375,29 @@ export class ChatComponent implements AfterViewChecked, OnDestroy {
     await this.startVoiceInLanguage(language);
   }
 
+  selectCityVoiceEntryLanguage(key: string): void {
+    const language = this.voiceLanguages().find(item => `${item.code}:${item.country}` === key);
+    if (language) this.selectVoiceLanguage(language);
+  }
+
+  async startCityVoiceEntry(): Promise<void> {
+    if (this.cityVoiceEntryStarting() || !this.cityVoiceEntryVisible()) return;
+    const language = this.selectedVoiceLanguage() ?? this.voiceLanguages().find(item => item.code === 'en' && item.country === 'United States');
+    if (!language) return;
+    this.cityVoiceEntryStarting.set(true);
+    this.realtimeVoiceError.set(null);
+    try {
+      await this.startVoiceInLanguage(language);
+      if (this.realtimeVoicePanelOpen()) this.cityVoiceEntryPending.set(false);
+    } finally { this.cityVoiceEntryStarting.set(false); }
+  }
+
+  closeCityVoiceEntry(): void {
+    if (this.cityVoiceEntryStarting()) return;
+    this.cityVoiceEntryPending.set(false);
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { voice: null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
   async startBusinessVoice(): Promise<void> {
     const language = this.businessActiveVoiceLanguage();
     if (!language) {
@@ -4980,11 +5028,26 @@ export class ChatComponent implements AfterViewChecked, OnDestroy {
     if (guide?.name) {
       const name = guide.name;
       switch (language?.code) {
+        case 'ar': return `مرحباً، أنا ${name}، دليلك لاستكشاف ${city}. ما الذي تود استكشافه؟`;
+        case 'cs': return `Dobrý den, jsem ${name}, váš průvodce městem ${city}. Co byste chtěli prozkoumat?`;
+        case 'de': return `Hallo, ich bin ${name}, dein Stadtführer für ${city}. Was möchtest du entdecken?`;
+        case 'fa': return `سلام، من ${name} هستم، راهنمای شما در ${city}. دوست دارید چه چیزی را کشف کنید؟`;
+        case 'hi': return `नमस्ते, मैं ${name} हूँ, ${city} में आपका गाइड। आप क्या जानना चाहेंगे?`;
+        case 'hr': return `Pozdrav, ja sam ${name}, vaš vodič za ${city}. Što biste željeli istražiti?`;
+        case 'ko': return `안녕하세요, ${city}의 가이드 ${name}입니다. 무엇을 알아보고 싶으신가요?`;
+        case 'nl': return `Hallo, ik ben ${name}, je stadsgids voor ${city}. Wat wil je ontdekken?`;
+        case 'no': return `Hei, jeg er ${name}, din byguide til ${city}. Hva vil du utforske?`;
+        case 'ru': return `Здравствуйте, я ${name}, ваш гид по ${city}. Что бы вы хотели узнать?`;
+        case 'sv': return `Hej, jag är ${name}, din stadsguide till ${city}. Vad vill du utforska?`;
+        case 'tr': return `Merhaba, ben ${name}, ${city} şehir rehberiniz. Neyi keşfetmek istersiniz?`;
+        case 'zh': return `你好，我是${name}，你的${city}城市向导。你想探索什么？`;
         case 'fr': return `Bonjour, je suis ${name}, votre guide de ${city}. Que souhaitez-vous explorer ?`;
         case 'es': return `Hola, soy ${name}, tu guía de ${city}. ¿Qué te gustaría explorar?`;
         case 'pt': case 'pt-br': return `Olá, sou ${name}, seu guia de ${city}. O que você gostaria de explorar?`;
         case 'ja': return `こんにちは、${city}のガイド、${name}です。何を探検したいですか？`;
+        case 'it': return `Ciao, sono ${name}, la tua guida di ${city}. Cosa vorresti esplorare?`;
         case 'en': case undefined: return `Hi, I'm ${name}, your curious guide to ${city}. What would you like to explore?`;
+        default: return `Hi, I'm ${name}, your curious guide to ${city}. What would you like to explore?`;
       }
     }
     if (!city) {

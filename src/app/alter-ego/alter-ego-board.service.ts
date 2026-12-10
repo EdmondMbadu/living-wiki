@@ -44,7 +44,7 @@ export class AlterEgoBoardService {
     });
   }
   read(boardId: string, cardId: string, full = false) {
-    return this.readOnly<{ front: string; back: string }>({
+    return this.readOnly<{ front: string; back: string; shareUrl?: string }>({
       action: 'read',
       boardId,
       cardId,

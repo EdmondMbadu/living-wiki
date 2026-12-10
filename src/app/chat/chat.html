@@ -258,6 +258,11 @@
               <span>{{ isSignedIn() ? uiText('subscribe') : uiText('joinForFree') }}</span>
             </button>
           }
+          @if (cityShareSlug()) {
+            <button type="button" class="chat-nav-icon" (click)="citySharing?.open()" aria-label="Share this city" data-tooltip="Share this city" i18n-aria-label i18n-data-tooltip>
+              <span class="material-symbols-outlined" aria-hidden="true">ios_share</span>
+            </button>
+          }
           @if (canShareActiveThread()) {
             <button
               type="button"
@@ -307,6 +312,24 @@
         </div>
       </header>
 
+      @if (cityShareSlug(); as citySlug) {
+        <app-city-guide-share [slug]="citySlug" [city]="currentWikiName()" [guideName]="cityGuide()?.name || 'Picamo'" />
+      }
+      @if (cityVoiceEntryVisible()) {
+        <app-city-voice-welcome
+          [city]="currentWikiName()"
+          [guideName]="cityGuide()?.name || 'Picamo'"
+          [avatar]="cityGuide()?.image_url || '/assets/picamo/avatar.webp'"
+          [greeting]="realtimeVoiceGreeting()"
+          [languages]="voiceLanguages()"
+          [selectedLanguage]="cityVoiceEntryLanguage()"
+          [starting]="cityVoiceEntryStarting()"
+          [error]="realtimeVoiceError()"
+          (languageChanged)="selectCityVoiceEntryLanguage($event)"
+          (started)="startCityVoiceEntry()"
+          (closed)="closeCityVoiceEntry()"
+        />
+      }
       @if (realtimeVoicePanelOpen()) {
         <section
           class="voice-mode-overlay"
@@ -382,7 +405,7 @@
                 {{ realtimeVoiceOrbState() }}
               </p>
               <p class="voice-mode-orb-subtitle">
-                {{ realtimeVoiceMode() === 'speaking' ? uiText('aiTalking') : uiText('listeningForYou') }}
+                {{ realtimeVoiceActive() ? (realtimeVoiceMode() === 'speaking' ? uiText('aiTalking') : uiText('listeningForYou')) : realtimeVoiceGreeting() }}
               </p>
               @if (realtimeVoiceError()) {
                 <p class="voice-mode-error">{{ realtimeVoiceError() }}</p>
@@ -397,6 +420,11 @@
                 >
                   <span class="material-symbols-outlined">call_end</span>
                   {{ uiText('end') }}
+                </button>
+              } @else {
+                <button type="button" class="primary-btn" [disabled]="!canStartRealtimeVoice()" (click)="toggleRealtimeVoice()">
+                  <span class="material-symbols-outlined" aria-hidden="true">mic</span>
+                  <span i18n>Start conversation</span>
                 </button>
               }
             </div>

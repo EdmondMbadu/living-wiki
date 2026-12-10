@@ -226,6 +226,14 @@ describe('Alter Ego guest consent and collectible result', () => {
     expect(f.componentInstance.connectionIssue()).toBe('');
     f.destroy();
   });
+  it('selects Back and Front explicitly, and the turn button actually flips the displayed card', () => {
+    const f=TestBed.createComponent(AlterEgoResult);f.componentRef.setInput('view',{status:'ready',profile:{name:'Alex',nickname:'Explorer'},images:{front:'data:image/png;base64,front',back:'data:image/png;base64,back',combined:'data:image/png;base64,both'}});f.detectChanges();
+    let controls=f.nativeElement.querySelectorAll('.ego-view-controls button');controls[1].click();f.detectChanges();
+    expect(f.nativeElement.querySelector('.ego-flip').classList.contains('is-back')).toBeTrue();expect(controls[1].getAttribute('aria-pressed')).toBe('true');
+    controls[2].click();f.detectChanges();expect(f.nativeElement.querySelector('.ego-combined')).not.toBeNull();
+    controls[0].click();f.detectChanges();expect(f.nativeElement.querySelector('.ego-flip').classList.contains('is-back')).toBeFalse();
+    f.nativeElement.querySelector('.ego-turn').click();f.detectChanges();expect(f.nativeElement.querySelector('.ego-flip').classList.contains('is-back')).toBeTrue();f.destroy();
+  });
   it('shows both sides together or an accessible card that turns over without a second generation', () => {
     const f = TestBed.createComponent(AlterEgoResult);
     const view = {
@@ -246,7 +254,7 @@ describe('Alter Ego guest consent and collectible result', () => {
     expect(button.classList.contains('is-back')).toBeTrue();
     expect(button.getAttribute('aria-label')).toBe('Show card front');
     const controls = f.nativeElement.querySelectorAll('.ego-view-controls button');
-    controls[1].click();
+    controls[2].click();
     f.detectChanges();
     expect(f.nativeElement.querySelector('.ego-combined').getAttribute('src')).toBe(
       view.images!.combined,

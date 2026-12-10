@@ -1,3 +1,4 @@
+import { publicAlterEgoShareUrl } from './alter-ego-sharing';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { FieldPath, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
@@ -232,7 +233,7 @@ export const alterEgoBoardCards = onCall(
       await access(boardId, request.auth?.uid);
       if (!(await cards(boardId).doc(cardId).get()).exists)
         throw new HttpsError('not-found', 'This card was removed.');
-      return { front: images[0], back: images[1] };
+      return { front: images[0], back: images[1], shareUrl: await publicAlterEgoShareUrl(cardId) };
     }
     throw new HttpsError('invalid-argument', 'Choose a valid card action.');
   },

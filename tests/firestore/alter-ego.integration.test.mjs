@@ -550,6 +550,36 @@ test('recovery prioritizes failed publications even while more than fifty other 
   await publications.retryAlterEgoPublications.run({});assert((await db.doc(`boards/${target.boardId}/alter_ego_cards/${retry.publicationId}`).get()).exists);
   const cleanup=db.batch();for(let i=0;i<51;i++)cleanup.delete(db.doc('alter_ego_publications/a-active-'+String(i).padStart(3,'0')));cleanup.delete(db.doc(`alter_ego_sessions/${active}`));await cleanup.commit();
 });
+const sharing = require('./lib/alter-ego-sharing');
+async function shareRequest(path, method='GET') {
+  const response={statusCode:200,headers:{},body:null};
+  const res={set(key,value){if(typeof key==='object')Object.assign(response.headers,key);else response.headers[key]=value;return this;},status(code){response.statusCode=code;return this;},type(value){response.type=value;return this;},send(value){response.body=value;return this;}};
+  await sharing.alterEgoShare({path,method},res);return response;
+}
+test('public share pages contain crawlable image metadata and no private session capabilities',async()=>{
+  const {sessionId,publicationId}=await readyPublication('sharing');await publications.publishAlterEgo(sessionId);
+  const url=await sharing.publicAlterEgoShareUrl(publicationId);assert.equal(url,`https://www.livingwiki.com/share/alter-ego/${publicationId}`);
+  const page=await shareRequest(`/share/alter-ego/${publicationId}`);assert.equal(page.statusCode,200);assert.match(page.body,/property="og:image"/);assert.match(page.body,/name="twitter:card"/);assert.match(page.body,/Open &amp; flip this card/);assert(!page.body.includes(sessionId));assert(!page.body.includes('key='));assert(!page.body.includes('guest@example.org'));
+  assert.equal(page.headers['Cache-Control'],'private, no-store');assert.match(page.headers['Content-Security-Policy'],/default-src 'none'/);
+  const image=await shareRequest(`/share/alter-ego/${publicationId}/preview.jpg`);assert.equal(image.statusCode,200);const metadata=await sharp(image.body).metadata();assert.equal(metadata.width,1200);assert.equal(metadata.height,630);
+  assert.equal((await shareRequest(`/share/alter-ego/${publicationId}/front.png`)).statusCode,200);
+  assert.equal((await call(publications.alterEgoBoardCards,{action:'read',boardId:target.boardId,cardId:publicationId})).shareUrl,url);
+  await db.doc(`boards/${target.boardId}`).update({visibility:'private'});
+  for(const suffix of ['', '/preview.jpg','/front.png','/back.png'])assert.equal((await shareRequest(`/share/alter-ego/${publicationId}${suffix}`)).statusCode,404);
+  assert.equal(await sharing.publicAlterEgoShareUrl(publicationId),'');
+  assert.equal((await call(publications.alterEgoBoardCards,{action:'read',boardId:target.boardId,cardId:publicationId},'ego-owner')).shareUrl,'');
+  await db.doc(`boards/${target.boardId}`).update({visibility:'unlisted'});assert.equal((await shareRequest(`/share/alter-ego/${publicationId}`)).statusCode,200);
+  await publications.removeAlterEgoPublication(publicationId);assert.equal((await shareRequest(`/share/alter-ego/${publicationId}`)).statusCode,404);assert.equal((await shareRequest(`/share/alter-ego/${publicationId}/preview.jpg`)).statusCode,404);
+  await db.doc(`boards/${target.boardId}`).update({visibility:'public'});
+});
+test('share routes escape profile text, reject arbitrary asset paths and do not accept mutations',async()=>{
+  const {sessionId,publicationId}=await readyPublication('sharing-escape');await publications.publishAlterEgo(sessionId);
+  await db.doc(`boards/${target.boardId}/alter_ego_cards/${publicationId}`).update({'profile.name':'<script>alert(1)</script>','profile.description':'" onload="alert(1)'});
+  const page=await shareRequest(`/share/alter-ego/${publicationId}`);assert.equal(page.statusCode,200);assert(!page.body.includes('<script>'));assert.match(page.body,/&lt;script&gt;/);
+  assert.equal((await shareRequest(`/share/alter-ego/${publicationId}/original.jpg`)).statusCode,404);
+  assert.equal((await shareRequest('/share/alter-ego/../../private')).statusCode,404);
+  assert.equal((await shareRequest(`/share/alter-ego/${publicationId}`,'POST')).statusCode,405);
+});
 test('legacy ready sessions stay private, publication failure retries without rendering, and board deletion cleans assets',async()=>{
   const legacy=await readyPublication('legacy',false);await publications.publishAlterEgo(legacy.sessionId);
   assert(!(await db.doc(`boards/${target.boardId}/alter_ego_cards/${legacy.publicationId}`).get()).exists);

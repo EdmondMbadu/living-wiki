@@ -15,6 +15,7 @@ export interface AlterEgoView {
   expiresAt: string;
   publicationStatus?: string;
   removalUrl?: string;
+  shareUrl?: string;
   boardId?: string;
   turns?: AlterEgoTurn[];
   questionIndex: number;

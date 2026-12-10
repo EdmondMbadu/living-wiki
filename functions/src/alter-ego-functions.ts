@@ -1,3 +1,4 @@
+import { publicAlterEgoShareUrl } from './alter-ego-sharing';
 import { publishAlterEgo, removeAlterEgoPublication, publicationRemovalUrl } from './alter-ego-board-cards';
 import { readAlterEgoDesignReference, generateAlterEgoArtwork } from './alter-ego-design';
 import { alterEgoPalette, type AlterEgoPalette } from './alter-ego-design-model';
@@ -559,6 +560,7 @@ export const readAlterEgoSession = onCall(
       status: record.status,
       publicationStatus: record.publicationId ? ((await db.doc(`alter_ego_publications/${record.publicationId}`).get()).data()?.status || record.publicationStatus || '') : '',
       removalUrl: publicationRemovalUrl(record),
+      shareUrl: await publicAlterEgoShareUrl(record.publicationId),
       boardId: record.boardId,
       profile: record.profile || null,
       emailStatus: record.emailStatus || '',

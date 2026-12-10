@@ -1,0 +1,86 @@
+@if (opened()) {
+  <div class="backdrop" (click)="close()">
+    <section
+      class="dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="city-share-title"
+      (click)="$event.stopPropagation()"
+    >
+      <button
+        #closeButton
+        class="close"
+        type="button"
+        (click)="close()"
+        aria-label="Close city sharing"
+        i18n-aria-label
+      >
+        ×
+      </button>
+      <p class="eyebrow">LIVINGWIKI</p>
+      <h2 id="city-share-title" i18n>Share {{ city() }}</h2>
+      <div class="choices" role="group" aria-label="What to share" i18n-aria-label>
+        <button type="button" [attr.aria-pressed]="mode() === 'voice'" (click)="select('voice')">
+          <span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span
+          ><span i18n>Talk to the guide</span>
+        </button>
+        <button type="button" [attr.aria-pressed]="mode() === 'page'" (click)="select('page')">
+          <span class="material-symbols-outlined" aria-hidden="true">travel_explore</span
+          ><span i18n>City page</span>
+        </button>
+      </div>
+      @if (mode() === 'voice') {
+        <p i18n>
+          Open a voice welcome with {{ guideName() }}, your guide to {{ city() }}. Tap Start and
+          allow your microphone to talk.
+        </p>
+      } @else {
+        <p i18n>Open the city page to explore local boards, places, and chat at your own pace.</p>
+      }
+      <div class="qr">
+        <img
+          [src]="qrImage()"
+          width="224"
+          height="224"
+          alt="QR code for the selected city link"
+          i18n-alt
+        />
+      </div>
+      @if (mode() === 'voice') {
+        <p class="scan" i18n>Scan to meet the city guide</p>
+      } @else {
+        <p class="scan" i18n>Scan to explore the city page</p>
+      }
+      <label class="link-label"
+        ><span i18n>Share link</span
+        ><input readonly [value]="url()" (click)="$any($event.target).select()"
+      /></label>
+      <div class="actions">
+        <button type="button" class="primary" [disabled]="busy()" (click)="copy()" i18n>
+          Copy link
+        </button>
+        <button type="button" [disabled]="busy()" (click)="share()" i18n>Share link</button>
+      </div>
+      <div class="downloads">
+        <button type="button" [disabled]="busy()" (click)="download('png')" i18n>
+          Download QR · PNG
+        </button>
+        <button type="button" [disabled]="busy()" (click)="download('svg')" i18n>
+          SVG for print
+        </button>
+      </div>
+      <div class="socials" aria-label="Social sharing" i18n-aria-label>
+        @for (social of socials(); track social.name) {
+          <a [href]="social.href" target="_blank" rel="noopener noreferrer">{{ social.name }}</a>
+        }
+      </div>
+      @if (busy()) {
+        <p role="status" i18n>Preparing your link or QR code…</p>
+      }
+      @if (feedback()) {
+        <p role="status" class="feedback">{{ feedback() }}</p>
+      }
+      <p class="privacy" i18n>This shares the city experience. Your conversations stay private.</p>
+    </section>
+  </div>
+}

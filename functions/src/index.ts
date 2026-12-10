@@ -1,3 +1,4 @@
+export { alterEgoShare } from './alter-ego-sharing';
 export { alterEgoBoardCards, retryAlterEgoPublications, cleanupAlterEgoBoardCards } from './alter-ego-board-cards';
 export { alterEgoDesign } from './alter-ego-design';
 import { verifiedTransferContext } from './talking-card-transfer';

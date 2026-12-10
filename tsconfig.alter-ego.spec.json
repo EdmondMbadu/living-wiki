@@ -13,7 +13,8 @@
     "src/app/card-progress/card-progress.spec.ts",
     "src/app/talking-card-conversation/talking-card-transfer.spec.ts",
     "src/app/alter-ego/alter-ego-design-editor.spec.ts",
-    "src/app/alter-ego/alter-ego-board.spec.ts"
+    "src/app/alter-ego/alter-ego-board.spec.ts",
+    "src/app/alter-ego/alter-ego-share.spec.ts"
   ],
   "include": [
     "src/**/*.d.ts"

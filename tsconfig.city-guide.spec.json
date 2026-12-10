@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.spec.json",
+  "files": [
+    "src/app/chat/city-guide-sharing.spec.ts",
+    "src/app/qr-links.spec.ts",
+    "src/app/share-links.spec.ts",
+    "src/app/chat-voice-session.spec.ts",
+    "src/app/kiwi/picamo-city-chat.service.spec.ts"
+  ],
+  "include": ["src/**/*.d.ts"]
+}

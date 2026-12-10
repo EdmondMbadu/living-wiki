@@ -1,3 +1,5 @@
+import { AlterEgoFaces } from './alter-ego-faces';
+import { AlterEgoShare, type AlterEgoShareImages } from './alter-ego-share';
 import {
   Component,
   ElementRef,
@@ -13,7 +15,7 @@ import { ActivatedRoute } from '@angular/router';
 import { CardProgress } from '../card-progress/card-progress';
 @Component({
   selector: 'app-alter-ego-board-card',
-  imports: [CardProgress],
+  imports: [CardProgress, AlterEgoShare, AlterEgoFaces],
   template: `<article
       class="souvenir"
       [id]="'souvenir-' + card().id"
@@ -83,11 +85,11 @@ import { CardProgress } from '../card-progress/card-progress';
         >
           <span class="material-symbols-outlined" aria-hidden="true">open_in_full</span>
         </button>
-        <a
-          [href]="'/boards/' + boardId() + '?generated=' + card().id"
-          aria-label="Link to this character card"
-          ><span class="material-symbols-outlined" aria-hidden="true">link</span></a
-        >
+        <app-alter-ego-share
+          [loadImages]="shareImages"
+          [title]="card().profile.name + ' — ' + card().profile.nickname"
+          [disabled]="!images()"
+        />
       </footer>
       @if (confirming()) {
         <div class="confirm" role="alert">
@@ -129,27 +131,18 @@ import { CardProgress } from '../card-progress/card-progress';
             <p role="alert">{{ fullError() }}</p>
             <button type="button" (click)="open()">Retry full-size images</button>
           }
-          <div class="full-sides">
-            @for (side of ['front', 'back']; track side) {
-              <figure>
-                <img
-                  [src]="
-                    side === 'front'
-                      ? (fullImages() || images())!.front
-                      : (fullImages() || images())!.back
-                  "
-                  [alt]="side === 'front' ? 'Character card front' : 'Character card back'"
-                />
-                @if (fullImages(); as full) {
-                  <a
-                    [href]="side === 'front' ? full.front : full.back"
-                    [download]="'alter-ego-' + side + '.png'"
-                    >Download {{ side }}</a
-                  >
-                }
-              </figure>
-            }
-          </div>
+          <app-alter-ego-share
+            [images]="fullImages()"
+            [loadImages]="shareImages"
+            [title]="card().profile.name + ' — ' + card().profile.nickname"
+          />
+          <app-alter-ego-faces [images]="fullImages() || images()!" />
+          @if (fullImages(); as full) {
+            <div class="full-sides">
+              <a [href]="full.front" download="alter-ego-front.png">Download front</a
+              ><a [href]="full.back" download="alter-ego-back.png">Download back</a>
+            </div>
+          }
           <p class="hint">AI-created fictional entertainment · LivingWiki</p>
         </section>
       </div>
@@ -376,8 +369,8 @@ export class AlterEgoBoardCardComponent implements AfterViewInit, OnDestroy {
   private api = inject(AlterEgoBoardService);
   private route = inject(ActivatedRoute);
   private element = inject<ElementRef<HTMLElement>>(ElementRef);
-  images = signal<{ front: string; back: string } | null>(null);
-  fullImages = signal<{ front: string; back: string } | null>(null);
+  images = signal<AlterEgoShareImages | null>(null);
+  fullImages = signal<AlterEgoShareImages | null>(null);
   error = signal('');
   back = signal(false);
   expanded = signal(false);
@@ -386,6 +379,21 @@ export class AlterEgoBoardCardComponent implements AfterViewInit, OnDestroy {
   deleteError = signal('');
   fullError = signal('');
   fullLoading = signal(false);
+  private shareLoading: Promise<AlterEgoShareImages> | null = null;
+  readonly shareImages = async (): Promise<AlterEgoShareImages> => {
+    if (this.fullImages()) return this.fullImages()!;
+    if (!this.shareLoading)
+      this.shareLoading = this.api
+        .read(this.boardId(), this.card().id, true)
+        .then((images) => {
+          if (!this.destroyed) this.fullImages.set(images);
+          return images;
+        })
+        .finally(() => {
+          this.shareLoading = null;
+        });
+    return this.shareLoading;
+  };
   private observer?: IntersectionObserver;
   private destroyed = false;
   private loading = false;

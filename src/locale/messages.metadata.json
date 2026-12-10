@@ -29506,5 +29506,129 @@
   "recapOpeningHint": {
     "source": "Gathering the highlights and details from your conversation.",
     "file": "src/app/answer-card/answer-card.html"
+  },
+  "1124819614113361714": {
+    "source": "QR download failed. Please retry or choose SVG.",
+    "file": "src/app/chat/city-guide-share.ts"
+  },
+  "1224440321286797201": {
+    "source": "Scan to explore the city page",
+    "file": "src/app/chat/city-guide-share.html"
+  },
+  "1234193932120996470": {
+    "source": "Copy failed. Select the link above to copy it.",
+    "file": "src/app/chat/city-guide-share.ts"
+  },
+  "1279928104580427911": {
+    "source": " Explore the city page instead ",
+    "file": "src/app/chat/city-voice-welcome.html"
+  },
+  "13717639458029420": {
+    "source": " Tap Start, then allow microphone access when your browser asks. No microphone opens before you start. ",
+    "file": "src/app/chat/city-voice-welcome.html"
+  },
+  "144376196355041498": {
+    "source": "QR code for the selected city link",
+    "file": "src/app/chat/city-guide-share.html"
+  },
+  "1657653124546291317": {
+    "source": "Conversation language",
+    "file": "src/app/chat/city-voice-welcome.html"
+  },
+  "1740845955134172270": {
+    "source": " SVG for print ",
+    "file": "src/app/chat/city-guide-share.html"
+  },
+  "2082351863013696490": {
+    "source": "Preparing your link or QR code…",
+    "file": "src/app/chat/city-guide-share.html"
+  },
+  "2146892590615817865": {
+    "source": "Close city sharing",
+    "file": "src/app/chat/city-guide-share.html"
+  },
+  "2557385854816395312": {
+    "source": " Download QR · PNG ",
+    "file": "src/app/chat/city-guide-share.html"
+  },
+  "3757248736760967172": {
+    "source": "Social sharing",
+    "file": "src/app/chat/city-guide-share.html"
+  },
+  "4004975071697716107": {
+    "source": "Could not open sharing. Use Copy link or the social buttons.",
+    "file": "src/app/chat/city-guide-share.ts"
+  },
+  "4064719136120095035": {
+    "source": "What to share",
+    "file": "src/app/chat/city-guide-share.html"
+  },
+  "4859540792253964051": {
+    "source": "Go to the city page",
+    "file": "src/app/chat/city-voice-welcome.html"
+  },
+  "5124317337111679158": {
+    "source": "Talk to {$INTERPOLATION} in {$INTERPOLATION_1}",
+    "file": "src/app/chat/city-voice-welcome.html"
+  },
+  "5508871641654823753": {
+    "source": "City link copied.",
+    "file": "src/app/chat/city-guide-share.ts"
+  },
+  "5682748250348453373": {
+    "source": "QR code downloaded.",
+    "file": "src/app/chat/city-guide-share.ts"
+  },
+  "5944173703494073673": {
+    "source": "Open the city page to explore local boards, places, and chat at your own pace.",
+    "file": "src/app/chat/city-guide-share.html"
+  },
+  "6143795228406387052": {
+    "source": " Copy link ",
+    "file": "src/app/chat/city-guide-share.html"
+  },
+  "623519521888488593": {
+    "source": "Preparing your conversation…",
+    "file": "src/app/chat/city-voice-welcome.html"
+  },
+  "6312849308640813623": {
+    "source": "Sharing cancelled.",
+    "file": "src/app/chat/city-guide-share.ts"
+  },
+  "6349706115349323062": {
+    "source": "Link handed to your device’s share menu.",
+    "file": "src/app/chat/city-guide-share.ts"
+  },
+  "6367824035836589203": {
+    "source": "This shares the city experience. Your conversations stay private.",
+    "file": "src/app/chat/city-guide-share.html"
+  },
+  "6406177709348072067": {
+    "source": "Scan to meet the city guide",
+    "file": "src/app/chat/city-guide-share.html"
+  },
+  "663769868210857932": {
+    "source": " Open a voice welcome with {$INTERPOLATION}, your guide to {$INTERPOLATION_1}. Tap Start and allow your microphone to talk. ",
+    "file": "src/app/chat/city-guide-share.html"
+  },
+  "6814428641047981244": {
+    "source": "City page",
+    "file": "src/app/chat/city-guide-share.html"
+  },
+  "6953073423855011537": {
+    "source": " Local stories, places to explore, and useful answers — just ask out loud. ",
+    "file": "src/app/chat/city-voice-welcome.html"
+  },
+  "7599768061199555725": {
+    "source": "Talk to the guide",
+    "file": "src/app/chat/city-guide-share.html"
+  },
+  "8164249047075468795": {
+    "source": "LIVINGWIKI · YOUR CITY GUIDE",
+    "file": "src/app/chat/city-voice-welcome.html"
+  },
+  "8767364156336174937": {
+    "source": "Share this city",
+    "file": "src/app/chat/chat.html"
   }
 }

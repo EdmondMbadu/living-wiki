@@ -1,0 +1,65 @@
+<div class="backdrop">
+  <section
+    class="welcome"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="city-voice-title"
+    aria-describedby="city-voice-description"
+  >
+    <button
+      class="close"
+      type="button"
+      [disabled]="starting()"
+      (click)="closed.emit()"
+      aria-label="Go to the city page"
+      i18n-aria-label
+    >
+      ×
+    </button>
+    <p class="eyebrow" i18n>LIVINGWIKI · YOUR CITY GUIDE</p>
+    <img [src]="avatar()" width="140" height="140" alt="" />
+    <h1 id="city-voice-title" i18n>Talk to {{ guideName() }} in {{ city() }}</h1>
+    <p class="greeting">{{ greeting() }}</p>
+    <p id="city-voice-description" i18n>
+      Local stories, places to explore, and useful answers — just ask out loud.
+    </p>
+    <label for="city-voice-language" i18n>Conversation language</label>
+    <select
+      id="city-voice-language"
+      [ngModel]="selectedLanguage()"
+      [disabled]="starting()"
+      (ngModelChange)="languageChanged.emit($event)"
+    >
+      @for (language of languages(); track language.code + ':' + language.country) {
+        <option [value]="language.code + ':' + language.country">
+          {{ language.flag }} {{ language.language }} · {{ language.country }}
+        </option>
+      }
+    </select>
+    @if (error()) {
+      <p role="alert">{{ error() }}</p>
+    }
+    <button
+      #startButton
+      class="start"
+      type="button"
+      [disabled]="starting()"
+      (click)="started.emit()"
+    >
+      @if (starting()) {
+        <span class="spinner" aria-hidden="true"></span
+        ><span i18n>Preparing your conversation…</span>
+      } @else {
+        <span class="material-symbols-outlined" aria-hidden="true">mic</span
+        ><span i18n>Start conversation</span>
+      }
+    </button>
+    <p class="hint" role="status" i18n>
+      Tap Start, then allow microphone access when your browser asks. No microphone opens before you
+      start.
+    </p>
+    <button class="browse" type="button" [disabled]="starting()" (click)="closed.emit()" i18n>
+      Explore the city page instead
+    </button>
+  </section>
+</div>

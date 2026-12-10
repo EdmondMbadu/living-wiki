@@ -151,55 +151,7 @@
 .ego-result {
   text-align: center;
 }
-.ego-view-controls {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  margin: 20px;
-}
-.ego-view-controls [aria-pressed='true'] {
-  background: var(--ego-ink);
-  color: white;
-}
-.ego-combined {
-  width: 100%;
-  height: auto;
-  border-radius: 12px;
-}
-.ego-flip {
-  display: block;
-  width: min(360px, 100%);
-  aspect-ratio: 720/1000;
-  background: none !important;
-  border: 0 !important;
-  padding: 0 !important;
-  margin: 0 auto;
-  perspective: 1400px;
-}
-.ego-flip-inner {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 100%;
-  transform-style: preserve-3d;
-  transition: transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.ego-flip.is-back .ego-flip-inner {
-  transform: rotateY(180deg);
-}
-.ego-flip img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  backface-visibility: hidden;
-  border-radius: 18px;
-  box-shadow: 0 14px 35px #38271c40;
-}
-.ego-back {
-  transform: rotateY(180deg);
-}
+.ego-share-action { margin: 20px auto; }
 .ego-downloads {
   display: flex;
   justify-content: center;
@@ -222,11 +174,6 @@ a:focus-visible,
 input:focus-visible {
   outline: 3px solid #a46b26;
   outline-offset: 4px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .ego-flip-inner {
-    transition: none;
-  }
 }
 @media (max-width: 520px) {
   .ego-backdrop {
