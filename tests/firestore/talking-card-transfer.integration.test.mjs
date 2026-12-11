@@ -227,3 +227,13 @@ test('ambiguous aliases are choices and settings are normalized without enabling
     { enabled: false, topics: ['A'], aliases: [], recommendFor: 'x' },
   );
 });
+
+
+test('a duplicated avatar defaults to its regular conversation and preserves explicit Alter Ego selection',()=>{
+ const normal={cardId:'franklin',atlasId:'franklin-shared',name:'Benjamin Franklin',aliases:[],topics:[],recommendFor:'',role:'',kind:'talking'};
+ const portrait={...normal,cardId:'franklin-portrait',kind:'alter-ego'};
+ const conversation=explicitTransfer('Oh, yes. Franklin and lightning. Could you pass me, transfer me to Benjamin Franklin by any chance?',[portrait,normal]);
+ assert.equal(conversation.kind,'explicit');assert.equal(conversation.peers[0].cardId,'franklin');
+ const souvenir=explicitTransfer('Can you connect me to Benjamin Franklin to create my character card?',[normal,portrait]);
+ assert.equal(souvenir.kind,'explicit');assert.equal(souvenir.peers[0].cardId,'franklin-portrait');
+});

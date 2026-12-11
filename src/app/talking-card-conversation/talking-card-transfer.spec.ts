@@ -5,6 +5,7 @@ import { TalkingCardTransferService, type TransferState } from './talking-card-t
 import { TalkingCardSwitcher } from './talking-card-switcher';
 import {
   explicitTransfer,
+  transferReply,
   isTransferRequest,
   cleanHandoff,
   isTransferControlText,
@@ -269,6 +270,23 @@ describe('Same-board transfer continuity', () => {
     ])
       expect(isTransferControlText(q)).withContext(q).toBeFalse();
   });
+  it('recognizes natural approvals and conversational requests without treating hesitation as consent',()=>{
+    for(const q of ['Yes, please go ahead.','Sure, connect me to him.','That would be great.','Please go ahead.','I would like that.']) expect(transferReply(q)).withContext(q).toBe('yes');
+    for(const q of ['No, please stay here.','Yes, but not now.','Do not transfer me.']) expect(transferReply(q)).withContext(q).toBe('no');
+    for(const q of ['Oh yes, could you please transfer me to Madison?','You can connect me to Madison.','Actually, I would like you to transfer me to Madison.','Oh, yes. Madison and the convention. Could you pass me, transfer me to Madison by any chance?','Yes, let’s talk to Madison.']) expect(explicitTransfer(q,[peer])?.kind).withContext(q).toBe('explicit');
+    for(const q of ['Yes, but tell me more first.','Maybe later.','What did Madison say?']) expect(transferReply(q)).withContext(q).toBeNull();
+    expect(isTransferRequest('Actually, do not transfer me to Madison.')).toBeFalse();
+    expect(isTransferRequest('He asked could you transfer me to Madison.')).toBeFalse();
+  });
+
+  it('defaults to conversation when the same avatar also has an Alter Ego, while honoring an explicit experience request',()=>{
+    const ego={...peer,cardId:'madison-portrait',kind:'alter-ego' as const};
+    expect(explicitTransfer('Talk to Madison',[ego,peer])?.peers.map(p=>p.cardId)).toEqual(['madison']);
+    expect(explicitTransfer('Talk to Madison for my Alter Ego portrait card',[peer,ego])?.peers.map(p=>p.cardId)).toEqual(['madison-portrait']);
+    const other={...peer,cardId:'other-madison',atlasId:'another-person'};
+    expect(explicitTransfer('Talk to Madison',[other,peer])?.kind).toBe('choices');
+  });
+
   it('keeps optional controls hidden during connection and supports spoken approval', () => {
     const f = TestBed.createComponent(TalkingCardSwitcher);
     f.componentRef.setInput('peers', [peer]);

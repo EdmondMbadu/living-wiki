@@ -1,0 +1,313 @@
+:host {
+  --interview-green: #216040;
+  --interview-line: var(--line, #dbe4dc);
+  --interview-muted: var(--muted, #64766c);
+  --interview-surface: var(--surface, #fffdf8);
+  color: var(--text, #193c2d);
+}
+* {
+  box-sizing: border-box;
+}
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 10px 0 16px;
+}
+.section-heading > div {
+  flex: 1;
+}
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+h1,
+h2 {
+  font-family: Georgia, serif;
+}
+.section-heading p,
+.hint {
+  color: var(--interview-muted);
+  font-size: 13px;
+  line-height: 1.6;
+  margin-top: 6px;
+}
+label {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
+  margin: 16px 0 8px;
+}
+input:not([type='checkbox']),
+textarea,
+select {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  padding: 12px 14px;
+  border: 1px solid var(--interview-line);
+  border-radius: 12px;
+  background: var(--interview-surface);
+  color: inherit;
+  font: inherit;
+}
+textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 11px 15px;
+  border: 1px solid var(--interview-line);
+  border-radius: 13px;
+  background: var(--interview-surface);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 3px solid #b99a48;
+  outline-offset: 3px;
+}
+.primary {
+  background: var(--interview-green);
+  color: white;
+  border-color: var(--interview-green);
+  font-weight: 750;
+}
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  line-height: 1.65;
+  font-weight: 450;
+}
+.check input {
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+.question-editor {
+  padding: 15px;
+  border: 1px solid var(--interview-line);
+  border-radius: 16px;
+  margin: 12px 0;
+}
+.question-editor > label {
+  margin-top: 0;
+}
+.question-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.question-actions > div {
+  display: flex;
+  gap: 5px;
+}
+.notice {
+  background: #2160400b;
+  border: 1px solid var(--interview-line);
+  border-radius: 13px;
+  padding: 14px;
+  font-size: 12px;
+  line-height: 1.7;
+  margin: 16px 0;
+}
+.error {
+  color: #a43c31;
+  background: #a43c310a;
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 12px 0;
+}
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.muted {
+  color: var(--interview-muted);
+}
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  padding: 18px;
+  background: #061b15b3;
+  backdrop-filter: blur(7px);
+  display: grid;
+  place-items: center;
+}
+.dialog {
+  position: relative;
+  width: min(100%, 650px);
+  max-height: calc(100dvh - 36px);
+  overflow: auto;
+  padding: 30px;
+  background: var(--interview-surface);
+  border: 1px solid var(--interview-line);
+  border-radius: 28px;
+  box-shadow: 0 20px 90px #0004;
+}
+.dialog h1 {
+  font-size: clamp(25px, 5vw, 35px);
+  margin: 12px 0;
+  line-height: 1.2;
+}
+.eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: var(--interview-muted);
+}
+.close {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  font-size: 25px;
+  border: 0;
+  background: transparent;
+  min-width: 40px;
+  min-height: 40px;
+}
+.host {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 50%;
+  margin: 16px 0;
+}
+.lead {
+  font-size: 15px;
+  line-height: 1.75;
+  margin: 14px 0;
+}
+.summary {
+  padding: 18px;
+  border: 1px solid var(--interview-line);
+  border-radius: 17px;
+  margin: 18px 0;
+  background: #21604007;
+}
+.summary h2 {
+  font-size: 22px;
+  margin-bottom: 10px;
+}
+.summary p {
+  font-size: 14px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+.answer {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--interview-line);
+}
+.answer h3 {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.answer p {
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  margin-top: 6px;
+}
+.danger {
+  color: #a43c31;
+}
+.progress {
+  font-size: 13px;
+  margin: 15px 0;
+  line-height: 1.7;
+}
+.recap-status {
+  padding: 15px;
+  border: 1px solid var(--interview-line);
+  border-radius: 15px;
+  margin: 16px 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.transcript-message {
+  padding: 15px;
+  border: 1px solid var(--interview-line);
+  border-radius: 14px;
+  margin: 10px 0;
+  font-size: 14px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.transcript-message header {
+  font-size: 11px;
+  font-weight: 750;
+  color: var(--interview-muted);
+  margin-bottom: 6px;
+  display: flex;
+  justify-content: space-between;
+}
+.transcript-message.user {
+  background: #21604008;
+}
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0;
+}
+.tabs [aria-pressed='true'] {
+  background: var(--interview-green);
+  color: white;
+}
+.hint {
+  margin: 8px 0;
+}
+.status {
+  display: inline-flex;
+  border-radius: 100px;
+  padding: 4px 9px;
+  background: #21604012;
+  color: var(--interview-green);
+  font-size: 11px;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .backdrop {
+    padding: 10px;
+  }
+  .dialog {
+    padding: 26px 20px;
+    max-height: calc(100dvh - 20px);
+  }
+  .actions > button {
+    flex: 1;
+  }
+  .question-actions {
+    display: block;
+  }
+  .question-actions > div {
+    margin-top: 10px;
+  }
+}

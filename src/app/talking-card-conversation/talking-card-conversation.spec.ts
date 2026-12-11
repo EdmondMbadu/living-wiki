@@ -1,3 +1,6 @@
+import { MastermindService } from '../mastermind/mastermind.service';
+import { InterviewService } from '../interview/interview.service';
+import { INTERVIEW_DEFAULTS } from '../../../functions/src/interview-model';
 import { TalkingCardTransferService } from '../talking-card-conversation/talking-card-transfer.service';
 import { ALTER_EGO_DEFAULTS } from '../../../functions/src/alter-ego-model';
 import { BoardMemoryService } from '../board-memory.service';
@@ -131,6 +134,46 @@ describe('TalkingCardConversationComponent', () => {
     }).compileComponents();
   });
 
+  it('keeps Mastermind questions, transcripts and handoffs out of ordinary board memory and recap endpoints',async()=>{
+    const f=TestBed.createComponent(TalkingCardConversationComponent),c=f.componentInstance;
+    f.componentRef.setInput('atlasId',atlas.id);f.componentRef.setInput('boardId','board');f.componentRef.setInput('cardId','host');
+    f.componentRef.setInput('reviewSession',{sessionId:'review-private',key:'a'.repeat(64),version:1});
+    f.componentRef.setInput('reviewExperts',[{cardId:'host',atlasId:atlas.id,name:'Host',imageUrl:'',specialty:'Planning'},{cardId:'peer',atlasId:'peer-wiki',name:'Peer',imageUrl:'',specialty:'Testing'}]);
+    spyOn(c,'startVoice').and.resolveTo();
+    const api=TestBed.inject(MastermindService),ask=spyOn(api,'ask').and.resolveTo({answer:'A private project answer'});
+    f.detectChanges();await f.whenStable();expect(c.conversationMode()).toBe('text');c.draft.set('Please critique my private design');await c.send();
+    expect(ask).toHaveBeenCalledWith(jasmine.objectContaining({sessionId:'review-private',version:1}),'host','Please critique my private design',jasmine.any(String),[]);
+    expect(memoryService.load).not.toHaveBeenCalled();expect(chatService.askScoped).not.toHaveBeenCalled();expect(chatService.askPublic).not.toHaveBeenCalled();
+    const next=spyOn(c.reviewPeerRequested,'emit');await c.continueWithPeer('peer');expect(next).toHaveBeenCalledWith(jasmine.objectContaining({cardId:'peer',voice:false,language:'en'}));
+    expect(memoryService.rememberHandoff).not.toHaveBeenCalled();f.destroy();
+  });
+  async function interviewFixture() {
+    const f=TestBed.createComponent(TalkingCardConversationComponent);
+    f.componentRef.setInput('atlasId',atlas.id);f.componentRef.setInput('boardId','board');f.componentRef.setInput('cardId','interview');
+    f.componentRef.setInput('interviewSession',{sessionId:'private-session',key:'a'.repeat(64)});
+    f.componentRef.setInput('interviewSettings',INTERVIEW_DEFAULTS);
+    f.componentRef.setInput('initialInterviewTurns',[{id:'opening',role:'agent',text:'What was your experience?'}]);
+    f.componentInstance.conversationMode.set('text');spyOn(f.componentInstance,'startVoice').and.resolveTo();
+    f.detectChanges();await f.whenStable();
+    return {f,c:f.componentInstance,api:TestBed.inject(InterviewService)};
+  }
+  it('routes interview answers through private storage without shared memory or ordinary recap endpoints',async()=>{
+    const {f,c,api}=await interviewFixture();
+    const ask=spyOn(api,'ask').and.resolveTo({answer:'What stood out?',questionIndex:1,complete:false,agentTurnId:'agent',userTurnId:'user'});
+    c.draft.set('The waterfront was lovely.');await c.send();
+    expect(ask).toHaveBeenCalled();expect(c.interviewQuestionIndex()).toBe(1);
+    expect(memoryService.load).not.toHaveBeenCalled();expect(chatService.askPublic).not.toHaveBeenCalled();
+    expect(chatService.sendVoiceConversationSummary).not.toHaveBeenCalled();f.destroy();
+  });
+  it('reuses an interview request ID after an uncertain response so retry does not double-save an answer',async()=>{
+    const {f,c,api}=await interviewFixture();
+    const ask=spyOn(api,'ask').and.rejectWith(new Error('Connection lost'));
+    spyOn(api,'readAll').and.rejectWith(new Error('Offline'));
+    c.draft.set('The food was wonderful.');await c.send();
+    expect(c.draft()).toBe('The food was wonderful.');
+    ask.and.resolveTo({answer:'What could improve?',questionIndex:1,complete:false,agentTurnId:'agent',userTurnId:'user'});await c.send();
+    expect(ask.calls.argsFor(0)[2]).toBe(ask.calls.argsFor(1)[2]);f.destroy();
+  });
   async function transferFixture() {
     const f=TestBed.createComponent(TalkingCardConversationComponent);
     f.componentRef.setInput('atlasId',atlas.id);f.componentRef.setInput('boardId','board');f.componentRef.setInput('cardId','george');
@@ -260,6 +303,89 @@ describe('TalkingCardConversationComponent', () => {
     (c.startVoice as jasmine.Spy).and.callThrough();c.conversationMode.set('voice');await c.startVoice();
     const options=connect.calls.mostRecent().args[0];expect(options.clientTools?.['request_board_transfer']).toEqual(jasmine.any(Function));
     expect(options.dynamicVariables?.['board_transfer_available']).toBeTrue();f.destroy();
+  });
+
+  it('automatically resumes an approved public voice transfer even when credits are enabled',async()=>{
+    voiceCredits.status.set({enabled:true,admin:false});
+    const api=TestBed.inject(TalkingCardTransferService) as any;
+    api.receive=()=>({sourceCardId:'franklin',sourceName:'Franklin',mode:'voice',language:'en',handoff:null});
+    const f=TestBed.createComponent(TalkingCardConversationComponent),c=f.componentInstance;
+    f.componentRef.setInput('atlasId',atlas.id);f.componentRef.setInput('boardId','board');f.componentRef.setInput('cardId','george');f.componentRef.setInput('publicVoiceCredits',true);
+    const start=spyOn(c,'startVoice').and.resolveTo();f.detectChanges();await f.whenStable();await new Promise(resolve=>setTimeout(resolve,0));
+    expect(start).toHaveBeenCalledTimes(1);expect(voiceCredits.quote).not.toHaveBeenCalled();f.destroy();
+  });
+  it('does not auto-start a new event recording without the destination recording consent',async()=>{
+    const api=TestBed.inject(TalkingCardTransferService) as any;
+    api.receive=()=>({sourceCardId:'franklin',sourceName:'Franklin',mode:'voice',language:'en',handoff:null});
+    const f=TestBed.createComponent(TalkingCardConversationComponent),c=f.componentInstance;
+    f.componentRef.setInput('atlasId',atlas.id);f.componentRef.setInput('boardId','new-event-board');f.componentRef.setInput('cardId','new-event-card');f.componentRef.setInput('eventGuide',eventGuide);
+    const start=spyOn(c,'startVoice').and.resolveTo();f.detectChanges();await f.whenStable();
+    expect(start).not.toHaveBeenCalled();expect(c.transferArriving()).toBeFalse();f.destroy();
+  });
+  it('queues a spoken approval behind its in-flight topic match and prepares the connection just once',async()=>{
+    const {f,c,peer,api}=await transferFixture();let resolve!:(value:any)=>void;
+    api.route=jasmine.createSpy('route').and.returnValue(new Promise(r=>resolve=r));
+    api.prepare=jasmine.createSpy('prepare').and.resolveTo({peer,source:{name:'George'},privateSource:false});api.stage=jasmine.createSpy('stage');
+    const first=(c as any).evaluateVoiceTransfer('What did the delegates debate?');
+    expect((c as any).evaluateVoiceTransfer('What did the delegates debate?')).toBe(first);
+    c.messages.set([{id:'offer',role:'agent',text:'Would you like me to connect you to Madison?'},{id:'approval',role:'user',text:'Yes, please go ahead.'}]);
+    const approval=(c as any).evaluateVoiceTransfer('Yes, please go ahead.');
+    resolve({kind:'suggestion',peers:[peer],reason:'Constitution specialist'});await approval;
+    expect(api.route).toHaveBeenCalledTimes(1);expect(api.prepare).toHaveBeenCalledTimes(1);f.destroy();
+  });
+  it('accepts a named guide from an existing choice and suppresses old holding speech during connection',async()=>{
+    const {f,c,peer,api}=await transferFixture();
+    c.transferProposal.set({kind:'choices',peers:[peer,{...peer,cardId:'franklin',name:'Benjamin Franklin',aliases:['Franklin']}],reason:'Choose a guide'});
+    const volume=jasmine.createSpy('volume');(c as any).voiceConversation={setVolume:volume};
+    api.prepare=jasmine.createSpy('prepare').and.resolveTo({peer,source:{name:'George'},privateSource:false});api.stage=jasmine.createSpy('stage');spyOn(c,'endVoice').and.resolveTo();
+    await c.considerTransfer('Madison',true);
+    expect(api.prepare).toHaveBeenCalledOnceWith('board','george','madison');expect(volume).toHaveBeenCalledWith({volume:0});expect(c.transferProposal()).toBeNull();f.destroy();
+  });
+  it('keeps exactly one progress panel and no extra Start voice control during a voice handoff',async()=>{
+    const {f,c}=await transferFixture();c.conversationMode.set('voice');c.transferArriving.set(true);c.voiceStatus.set('connecting');f.detectChanges();
+    expect(f.nativeElement.querySelectorAll('app-card-progress').length).toBe(1);
+    expect(f.nativeElement.querySelector('.talking-chat__call-actions').hidden).toBeTrue();
+    expect(f.nativeElement.textContent).toContain('No button is needed');f.destroy();
+  });
+
+  it('shares one transfer between the live transcript and a concurrent provider tool call',async()=>{
+    const {f,c,peer,api}=await transferFixture();const client=await import('@elevenlabs/client');
+    let prepared!:(value:any)=>void;
+    api.prepare=jasmine.createSpy('prepare').and.returnValue(new Promise(resolve=>prepared=resolve));api.stage=jasmine.createSpy('stage');
+    const volume=jasmine.createSpy('volume');
+    const conversation={endSession:jasmine.createSpy('end').and.resolveTo(),setVolume:volume,sendContextualUpdate:()=>{},getInputVolume:()=>0,getOutputVolume:()=>0};
+    const connect=spyOn(client.Conversation,'startSession').and.resolveTo(conversation as never);
+    chatService.createElevenLabsVoiceSession.and.resolveTo({signedUrl:'wss://example.test',userId:'card_fixture',dynamicVariables:{}});
+    (c.startVoice as jasmine.Spy).and.callThrough();c.conversationMode.set('voice');await c.startVoice();
+    const options=connect.calls.mostRecent().args[0];
+    options.onMessage?.({role:'user',source:'user',message:'You can connect me to Madison.'});
+    const tool=options.clientTools!['request_board_transfer']({});
+    prepared({peer,source:{name:'George'},privateSource:false});
+    const result=JSON.parse(await tool as string);
+    expect(result.status).toBe('connecting');expect(result.instruction).toContain('Stop speaking');
+    expect(api.prepare).toHaveBeenCalledTimes(1);expect(volume).toHaveBeenCalledWith({volume:0});f.destroy();
+  });
+
+  it('does not open a recap if the source provider ends the call while the handoff is being prepared',async()=>{
+    const {f,c}=await transferFixture();c.transferring.set(true);
+    c.recapTranscript.set([{role:'user',text:'Tell me about the convention.'},{role:'agent',text:'We debated the Constitution.'}]);
+    (c as any).handleVoiceDisconnect((c as any).voiceAttempt,{reason:'agent',context:{type:'end_call'}});
+    expect(c.conversationStage()).toBe('conversation');expect(c.transferring()).toBeTrue();f.destroy();
+  });
+  it('keeps an unsuccessful receiving connection open for retry without a recap or stuck progress',async()=>{
+    const {f,c}=await transferFixture();c.transferArriving.set(true);c.voiceStatus.set('connecting');
+    c.recapTranscript.set([{role:'user',text:'Tell me about the convention.'},{role:'agent',text:'We debated the Constitution.'}]);
+    (c as any).handleVoiceError((c as any).voiceAttempt,'Connection lost');
+    expect(c.conversationStage()).toBe('conversation');expect(c.transferProgress()).toBeFalse();expect(c.voiceStatus()).toBe('error');f.destroy();
+  });
+
+  it('does not mistake a yes to an ordinary question for approval of an unfinished topic suggestion',async()=>{
+    const {f,c,peer,api}=await transferFixture();let resolve!:(value:any)=>void;
+    api.route=jasmine.createSpy('route').and.returnValue(new Promise(r=>resolve=r));api.prepare=jasmine.createSpy('prepare');
+    c.messages.set([{id:'question',role:'agent',text:'Do you enjoy history?'},{id:'answer',role:'user',text:'Yes.'}]);
+    const match=(c as any).evaluateVoiceTransfer('What happened at the convention?');
+    await (c as any).evaluateVoiceTransfer('Yes.');resolve({kind:'suggestion',peers:[peer],reason:'Constitution specialist'});await match;
+    expect(api.prepare).not.toHaveBeenCalled();expect(c.transferring()).toBeFalse();f.destroy();
   });
 
   it('keeps Alter Ego interviews out of shared memory and ordinary recap emails, including interruptions', async () => {

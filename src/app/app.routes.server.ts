@@ -1,6 +1,10 @@
 import { RenderMode, ServerRoute } from '@angular/ssr';
 
 export const serverRoutes: ServerRoute[] = [
+  {path:'mastermind-review/:sessionId',renderMode:RenderMode.Client},
+  {path:'my-reviews',renderMode:RenderMode.Client},
+  { path: 'interview-recap/:sessionId', renderMode: RenderMode.Client },
+  { path: 'manage/boards/:boardId/cards/:cardId/findings', renderMode: RenderMode.Client },
   { path: 'alter-ego-remove/:publicationId', renderMode: RenderMode.Client },
   { path: 'alter-ego/:sessionId', renderMode: RenderMode.Client },
   { path: 'guest-terms', renderMode: RenderMode.Client },

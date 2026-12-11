@@ -1,3 +1,5 @@
+import { InterviewSetup } from '../interview/interview-setup';
+import { INTERVIEW_DEFAULTS } from '../../../functions/src/interview-model';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
@@ -145,6 +147,21 @@ describe('TalkingCardEditorComponent', () => {
         { provide: AlterEgoService, useValue: { call: jasmine.createSpy('call') } },
       ],
     }).compileComponents();
+  });
+
+  it('restores interview questions before editing and uses a separate avatar step',async()=>{
+    const saved={...structuredClone(INTERVIEW_DEFAULTS),title:'Local visitor feedback'};
+    draftStore.load.and.resolveTo({key:'board:interview-board:interview',version:1,boardId:'interview-board',mode:'existing',selectedAtlasId:'',createdAtlasId:'',name:'',role:'Interviewer',personaPrompt:'Neutral interviewer',openingMessage:'Welcome',ctaLabel:'Start interview',placement:'end',actions:[],catalogVoiceId:'',voiceChoice:'wiki',publishAvatar:false,imageFile:null,uploadedImageUrl:'',documentFiles:[],updatedAt:new Date().toISOString(),interviewDraft:saved} as any);
+    const f=TestBed.createComponent(TalkingCardEditorComponent),c=f.componentInstance;
+    f.componentRef.setInput('boardId','interview-board');f.componentRef.setInput('prefill',{experience:'interview',draftKey:'interview'});
+    f.detectChanges();await f.whenStable();f.detectChanges();
+    expect(c.interviewDraft().title).toBe('Local visitor feedback');
+    expect(f.debugElement.query(By.directive(InterviewSetup))).not.toBeNull();
+    expect(c.interviewStep()).toBe('questions');
+    const next=[...f.nativeElement.querySelectorAll('button')].find((b:any)=>b.textContent.includes('Continue to avatar')) as HTMLButtonElement;
+    expect(next.disabled).toBeFalse();next.click();f.detectChanges();
+    expect(c.interviewStep()).toBe('avatar');
+    expect(f.debugElement.query(By.directive(InterviewSetup))).toBeNull();f.destroy();
   });
 
   it('locks souvenir design until the saved draft is restored, then preserves custom input', async () => {

@@ -1,3 +1,4 @@
+import { interviewSettings, type InterviewSettings } from '../../../functions/src/interview-model';
 import { transferSettings, type TalkingCardTransferSettings } from '../../../functions/src/talking-card-transfer-model';
 import { alterEgoSettings, type AlterEgoSettings } from '../../../functions/src/alter-ego-model';
 import { isPlatformBrowser } from '@angular/common';
@@ -36,6 +37,7 @@ export interface TalkingCardDraftRecord {
   emailBannerFile?: File | null;
   transferDraft?:TalkingCardTransferSettings;
   alterEgoDraft?: AlterEgoSettings;
+  interviewDraft?: InterviewSettings;
   eventDraft?: { settings: EventGuideSettings; dataset: Partial<EventDataset> };
   updatedAt: string;
 }
@@ -210,6 +212,7 @@ export class TalkingCardDraftStore {
       uploadedImageUrl: this.stringValue(record.uploadedImageUrl).slice(0, 2000),
       documentFiles,
       emailBannerFile: typeof File !== 'undefined' && record.emailBannerFile instanceof File ? record.emailBannerFile : null,
+      ...(interviewSettings(record.interviewDraft, true) ? {interviewDraft:interviewSettings(record.interviewDraft, true)!} : {}),
       ...(alterEgoSettings(record.alterEgoDraft, true) ? {alterEgoDraft:alterEgoSettings(record.alterEgoDraft, true)!} : {}),
       ...(record.eventDraft?.settings && record.eventDraft.dataset ? { eventDraft: record.eventDraft } : {}),
       updatedAt: this.stringValue(record.updatedAt),

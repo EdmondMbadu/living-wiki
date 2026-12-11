@@ -69,9 +69,43 @@ describe('Voice session callable request', () => {
     expect(requests[0]['cardId']).toBe('host');
   });
 
-  it('forwards a same-board handoff through the actual callable serializer',async()=>{
-    const transferContext={sourceCardId:'george',targetCardId:'madison',sourceName:'George',question:'How did the debates work?',turns:[{role:'user',text:'How did the debates work?'}]};
-    await service.createElevenLabsVoiceSession({experience:'talking-card',boardId:'board',cardId:'madison',atlasId:'madison',transferContext});
+  it('forwards private Interview credentials only to the interview voice request', async () => {
+    await service.createElevenLabsVoiceSession({
+      experience: 'interview',
+      boardId: 'board',
+      cardId: 'host',
+      atlasId: 'avatar',
+      interviewSessionId: 'private-interview',
+      interviewKey: 'private-interview-key',
+    });
+    expect(requests[0]['interviewSessionId']).toBe('private-interview');
+    expect(requests[0]['interviewKey']).toBe('private-interview-key');
+    expect(requests[0]['alterEgoKey']).toBeUndefined();
+    await service.createElevenLabsVoiceSession({
+      experience: 'talking-card',
+      atlasId: 'avatar',
+      interviewSessionId: 'private-interview',
+      interviewKey: 'private-interview-key',
+    });
+    expect(requests[1]['interviewSessionId']).toBeUndefined();
+    expect(requests[1]['interviewKey']).toBeUndefined();
+  });
+
+  it('forwards a same-board handoff through the actual callable serializer', async () => {
+    const transferContext = {
+      sourceCardId: 'george',
+      targetCardId: 'madison',
+      sourceName: 'George',
+      question: 'How did the debates work?',
+      turns: [{ role: 'user', text: 'How did the debates work?' }],
+    };
+    await service.createElevenLabsVoiceSession({
+      experience: 'talking-card',
+      boardId: 'board',
+      cardId: 'madison',
+      atlasId: 'madison',
+      transferContext,
+    });
     expect(requests[0]['transferContext']).toEqual(transferContext);
   });
 

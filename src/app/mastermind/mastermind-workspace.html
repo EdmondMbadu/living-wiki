@@ -1,0 +1,476 @@
+@if (talking() && advisor() && credential()) {
+  <app-talking-card-conversation
+    [atlasId]="advisor()!.atlasId"
+    [boardId]="view()!.boardId"
+    [boardTitle]="view()!.boardTitle"
+    [cardId]="advisor()!.cardId"
+    [cardTitle]="advisor()!.name"
+    [imageUrl]="advisor()!.imageUrl"
+    [openingMessage]="opening"
+    [reviewSession]="credential()"
+    [reviewExperts]="view()!.experts"
+    [initialReviewTurns]="advisorTurns"
+    [reviewAutoVoice]="voiceArrival()"
+    [reviewHandoff]="handoff()"
+    [contentLanguage]="language()"
+    [publicVoiceCredits]="true"
+    (reviewPeerRequested)="transfer($event)"
+    (reviewFinished)="finished()"
+  />
+} @else {
+  <div [class.backdrop]="embedded()" [class.page]="!embedded()">
+    <main
+      class="panel"
+      [attr.role]="embedded() ? 'dialog' : null"
+      [attr.aria-modal]="embedded() ? 'true' : null"
+      aria-labelledby="review-title"
+      [attr.aria-busy]="busy()"
+    >
+      <header>
+        <a href="/" class="brand">Living<span>Wiki</span></a>
+        @if (embedded()) {
+          <button
+            class="close"
+            type="button"
+            aria-label="Close private review"
+            [disabled]="busy()"
+            (click)="dismiss()"
+          >
+            ×
+          </button>
+        }
+      </header>
+      <p class="eyebrow">PRIVATE MASTERMIND REVIEW</p>
+      <h1 id="review-title">
+        {{
+          library()
+            ? 'My reviews'
+            : view()
+              ? view()!.boardTitle
+              : 'Bring the team your next big idea'
+        }}
+      </h1>
+      @if (busy()) {
+        <app-card-progress
+          [label]="status()"
+          detail="Your review stays private. This panel will update when the next step is ready."
+        />
+        @if (percent() !== null) {
+          <progress max="100" [value]="percent()"></progress>
+          <p class="hint">{{ percent() }}% uploaded</p>
+        }
+      }
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+      @if (library()) {
+        <p>Your saved projects stay private to you. Reviews expire after 30 days.</p>
+        @for (item of saved(); track item.sessionId) {
+          <a class="saved" [href]="'/mastermind-review/' + item.sessionId"
+            ><strong>{{ item.boardTitle }}</strong
+            ><span>{{ item.filename }} · {{ item.goal }}</span></a
+          >
+        }
+        @if (!busy() && !saved().length && !error()) {
+          <p>No saved reviews yet. Start one on a board with Mastermind Reviews enabled.</p>
+        }
+      } @else if (!credential() && boardId()) {
+        <p class="lead">
+          Share a document, design, or idea. Meet your advisors, explore their perspectives, and
+          leave with a useful plan.
+        </p>
+        <form (submit)="$event.preventDefault(); start()">
+          <label
+            >Your name<input
+              name="review-name"
+              autocomplete="given-name"
+              maxlength="80"
+              [(ngModel)]="name"
+              required
+              [disabled]="busy()"
+          /></label>
+          <div class="drop" (dragover)="$event.preventDefault()" (drop)="drop($event)">
+            <span aria-hidden="true">↥</span
+            ><strong>{{ file ? file.name : 'Drop your document or image here' }}</strong
+            ><label class="file-button"
+              >{{ file ? 'Choose a different file' : 'Choose a file'
+              }}<input
+                type="file"
+                accept=".pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg"
+                (change)="choose($event)"
+                [disabled]="busy()" /></label
+            ><small>PDF, DOCX, PPTX, TXT, Markdown, PNG, JPG · up to 20 MB</small
+            ><small
+              >PDFs and images include visual analysis. Office documents use extracted text.</small
+            >
+            @if (file) {
+              <button type="button" (click)="file = null" [disabled]="busy()">Remove file</button>
+            }
+          </div>
+          <details>
+            <summary>Or paste an idea or project text</summary>
+            <label
+              >Project text<textarea
+                name="review-text"
+                rows="7"
+                maxlength="180000"
+                [(ngModel)]="pasted"
+                [disabled]="busy() || !!file"
+                placeholder="Describe your idea, or paste the section you want reviewed."
+              ></textarea>
+            </label>
+          </details>
+          <label
+            >What would you like feedback on?<textarea
+              name="review-goal"
+              rows="3"
+              maxlength="4000"
+              [(ngModel)]="goal"
+              required
+              [disabled]="busy()"
+              placeholder="For example: challenge the design, spot risks, and suggest the next experiment."
+            ></textarea>
+          </label>
+          <p class="notice">{{ notice }}</p>
+          <label class="check"
+            ><input
+              name="review-consent"
+              type="checkbox"
+              [(ngModel)]="consent"
+              [disabled]="busy()"
+            />I understand and want the AI advisors to review this content.</label
+          >
+          <button
+            type="submit"
+            class="primary"
+            [disabled]="
+              busy() || !consent || !name.trim() || !goal.trim() || (!file && !pasted.trim())
+            "
+          >
+            Start with the board’s host <span aria-hidden="true">→</span>
+          </button>
+        </form>
+      } @else if (view(); as v) {
+        <div class="source-line">
+          <span class="tag">SOURCE · VERSION {{ v.version }}</span
+          ><strong>{{ v.filename }}</strong
+          ><span>{{ v.experts.length }} available advisors</span>
+        </div>
+        <p class="lead">{{ v.goal }}</p>
+        @if (v.warning) {
+          <p class="notice">{{ v.warning }}</p>
+        }
+        @if (v.state !== 'ready') {
+          <p>
+            {{
+              v.state === 'uploading'
+                ? 'Your upload is waiting to finish.'
+                : v.state === 'reading'
+                  ? 'Your document is being prepared.'
+                  : v.error
+            }}
+          </p>
+          @if (!v.readOnly) {
+            @if (v.state === 'uploading') {
+              <label
+                >Choose the original file to retry<input
+                  type="file"
+                  accept=".pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg"
+                  (change)="choose($event)"
+                  [disabled]="busy()"
+              /></label>
+            }
+            <button type="button" class="primary" (click)="retryRead()" [disabled]="busy()">
+              {{ v.state === 'uploading' ? 'Retry upload' : 'Retry reading document' }}
+            </button>
+          }
+        } @else {
+          <nav class="actions" aria-label="Review actions">
+            <button type="button" [disabled]="busy()" (click)="checkStatus()">Refresh</button
+            ><button type="button" [disabled]="!v.turns.length" (click)="transcript()">
+              Download transcript
+            </button>
+            @if (!v.readOnly) {
+              <button type="button" [disabled]="busy()" (click)="copyLink()">
+                Copy private link
+              </button>
+            }
+          </nav>
+          @if (status().includes('copied')) {
+            <p role="status">{{ status() }}</p>
+          }
+          @if (v.pendingVoices) {
+            <app-card-progress
+              label="Saving your complete voice transcript…"
+              detail="You can continue with another advisor. The synthesis becomes available once all voice discussions are saved."
+            />
+          }
+          <details>
+            <summary>The team’s shared project brief</summary>
+            <p class="prose">{{ v.brief }}</p>
+          </details>
+          <section aria-labelledby="advisors-title">
+            <div class="section-heading">
+              <h2 id="advisors-title">Your advisors</h2>
+              <span>{{ v.feedback.length }} {{v.feedback.length===1?'perspective':'perspectives'}} prepared</span>
+            </div>
+            <p class="hint">
+              Each initial assessment is formed independently. These are AI personas, not
+              endorsements from the people portrayed.
+            </p>
+            <div class="advisors">
+              @for (a of v.experts; track a.cardId) {
+                <article class="advisor">
+                  @if (a.imageUrl) {
+                    <img [src]="a.imageUrl" [alt]="a.name" loading="lazy" />
+                  }
+                  <div>
+                    <strong>{{ a.name }}</strong
+                    ><small>{{
+                      a.cardId === v.hostCardId
+                        ? 'Your host'
+                        : a.specialty || 'A distinct perspective'
+                    }}</small>
+                  </div>
+                  @if (!v.readOnly) {
+                    <button
+                      type="button"
+                      [class.primary]="a.cardId === v.hostCardId"
+                      [disabled]="busy() || (!v.feedback.length && a.cardId !== v.hostCardId)"
+                      (click)="discuss(a.cardId)"
+                    >
+                      {{
+                        a.cardId === v.hostCardId && !v.feedback.length
+                          ? 'Start with ' + a.name
+                          : 'Discuss →'
+                      }}
+                    </button>
+                  }
+                </article>
+              }
+            </div>
+          </section>
+          @if (v.feedback.length) {
+            <section aria-labelledby="perspectives-title">
+              <h2 id="perspectives-title">Individual perspectives</h2>
+              @for (f of v.feedback; track f.cardId) {
+                <details class="feedback">
+                  <summary>
+                    <strong>{{ f.name }}</strong
+                    ><span class="tag">{{
+                      f.discussed ? 'Discussed' : 'Written perspective'
+                    }}</span>
+                  </summary>
+                  <p class="prose">{{ f.perspective }}</p>
+                  <div class="feedback-grid">
+                    <div>
+                      <h3>Strengths</h3>
+                      <ul>
+                        @for (item of f.strengths; track $index) {
+                          <li>{{ item }}</li>
+                        }
+                      </ul>
+                    </div>
+                    <div>
+                      <h3>Concerns</h3>
+                      <ul>
+                        @for (item of f.concerns; track $index) {
+                          <li>{{ item }}</li>
+                        }
+                      </ul>
+                    </div>
+                    <div>
+                      <h3>Assumptions to test</h3>
+                      <ul>
+                        @for (item of f.assumptions; track $index) {
+                          <li>{{ item }}</li>
+                        }
+                      </ul>
+                    </div>
+                    <div>
+                      <h3>Suggested improvements</h3>
+                      <ul>
+                        @for (item of f.improvements; track $index) {
+                          <li>{{ item }}</li>
+                        }
+                      </ul>
+                    </div>
+                  </div>
+                  <p><strong>Next step:</strong> {{ f.nextStep }}</p>
+                  <p class="hint">Source passages: {{ f.citations.join(', ') }}</p>
+                  @if (!v.readOnly) {
+                    <button type="button" [disabled]="busy()" (click)="inspect(f.cardId)">
+                      Inspect source passages
+                    </button>
+                  }
+                </details>
+              }
+            </section>
+            @if (sources().length) {
+              <details open>
+                <summary>Source passages · version {{ v.version }}</summary>
+                @for (p of sources(); track p.id) {
+                  <article>
+                    <strong>{{ p.location }} · {{ p.id }}</strong>
+                    <p class="prose">{{ p.text }}</p>
+                  </article>
+                }
+              </details>
+            }
+            <section class="synthesis" aria-labelledby="synthesis-title">
+              <span class="eyebrow">BRING IT TOGETHER</span>
+              <h2 id="synthesis-title">Your synthesis</h2>
+              @if (v.feedback.length >= 3 && !v.synthesis) {
+                <p>
+                  You have several perspectives. This is a good time to bring them together—or keep
+                  exploring with another advisor.
+                </p>
+              }
+              @if (v.synthesis; as s) {
+                <p class="prose">{{ s.text }}</p>
+                <h3>Where perspectives agree</h3>
+                <ul>
+                  @for (item of s.agreements; track $index) {
+                    <li>{{ item }}</li>
+                  }
+                </ul>
+                <h3>Tradeoffs and open questions</h3>
+                <ul>
+                  @for (item of s.disagreements; track $index) {
+                    <li>{{ item }}</li>
+                  }
+                </ul>
+                <h3>Your next steps</h3>
+                <ol>
+                  @for (item of s.nextSteps; track $index) {
+                    <li>{{ item }}</li>
+                  }
+                </ol>
+                @if (summaryStale()) {
+                  <p class="notice">
+                    New discussion has been saved since this synthesis. Update it to include your
+                    latest conversation.
+                  </p>
+                }
+              }
+              @if (!v.readOnly) {
+                <button
+                  type="button"
+                  class="primary"
+                  [disabled]="busy() || !!v.pendingVoices"
+                  (click)="synthesis()"
+                >
+                  {{ v.synthesis ? 'Update synthesis' : 'Create my synthesis' }}
+                </button>
+              }
+            </section>
+          }
+          @if (v.synthesis && !v.readOnly) {
+            <section class="email">
+              <h2>Keep your review</h2>
+              <p>
+                A personal recap with advisor highlights, next steps, a private report link, and
+                your complete transcript. Your original document is not attached.
+              </p>
+              <form
+                (submit)="
+                  $event.preventDefault();
+                  sendEmail(
+                    v.emailStatus === 'failed' ||
+                      v.emailStatus === 'uncertain' ||
+                      v.emailStatus === 'accepted'
+                  )
+                "
+              >
+                <label
+                  >Your name<input
+                    name="recap-name"
+                    autocomplete="name"
+                    [(ngModel)]="name"
+                    maxlength="80"
+                    required
+                    [disabled]="busy()" /></label
+                ><label
+                  >Email address<input
+                    name="recap-email"
+                    type="email"
+                    autocomplete="email"
+                    [(ngModel)]="email"
+                    maxlength="254"
+                    required
+                    [disabled]="busy()" /></label
+                ><label class="check"
+                  ><input
+                    name="recap-consent"
+                    type="checkbox"
+                    [(ngModel)]="emailConsent"
+                    [disabled]="busy()"
+                  />Send this private recap to this address.</label
+                ><button
+                  class="primary"
+                  [disabled]="
+                    busy() ||
+                    !emailConsent ||
+                    !email.trim() ||
+                    ['queued', 'sending'].includes(v.emailStatus)
+                  "
+                >
+                  {{ v.emailStatus === 'accepted' ? 'Send another copy' : 'Email my recap' }}
+                </button>
+              </form>
+              <p role="status" class="email-state">
+                {{
+                  v.emailStatus === 'accepted'
+                    ? 'Your email provider accepted the recap for delivery. Check your inbox and spam folder.'
+                    : v.emailStatus === 'failed'
+                      ? 'The email could not be submitted. Check the address and retry.'
+                      : v.emailStatus === 'uncertain'
+                        ? 'The email may have been submitted. Check your inbox before requesting another copy.'
+                        : v.emailStatus === 'queued'
+                          ? 'Your recap is queued. This panel will update automatically.'
+                          : v.emailStatus === 'sending'
+                            ? 'Submitting your recap to the email provider…'
+                            : ''
+                }}
+              </p>
+            </section>
+          }
+        }
+        <footer>
+          <p class="hint">
+            Private review · expires {{ v.expiresAt.slice(0, 10) }} · {{ v.turns.length }} saved
+            messages
+          </p>
+          @if (!v.readOnly) {
+            <div class="actions">
+              @if (boardId()) {
+                <button type="button" [disabled]="busy()" (click)="newReview()">
+                  Start a new document or round
+                </button>
+              }
+              <button
+                class="danger"
+                type="button"
+                [disabled]="busy()"
+                (click)="confirmDelete.set(!confirmDelete())"
+              >
+                Delete private review
+              </button>
+            </div>
+            @if (confirmDelete()) {
+              <p>Delete this document, its advisor assessments, and all saved discussion?</p>
+              <button type="button" class="danger" [disabled]="busy()" (click)="remove()">
+                Delete this review permanently
+              </button>
+            }
+          }
+        </footer>
+      } @else if (!busy() && !library()) {
+        <p>
+          This private review is unavailable. Use the complete link in your recap email or sign in
+          to the account that created it.
+        </p>
+      }
+    </main>
+  </div>
+}

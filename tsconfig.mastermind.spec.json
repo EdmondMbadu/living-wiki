@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.spec.json",
+  "files": [
+    "src/app/interview/interview.spec.ts",
+    "src/app/chat-voice-session.spec.ts",
+    "src/app/talking-card-conversation/talking-card-conversation.spec.ts",
+    "src/app/talking-card-editor/talking-card-editor.spec.ts",
+    "src/app/boards/talking-card-creation.spec.ts",
+    "src/app/boards/talking-card.spec.ts",
+    "src/app/boards/talking-card-persistence.spec.ts",
+    "src/app/boards/card-creation.spec.ts",
+    "src/app/mastermind/mastermind.spec.ts"
+  ],
+  "include": [
+    "src/**/*.d.ts"
+  ]
+}

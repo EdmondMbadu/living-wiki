@@ -199,6 +199,7 @@
 .talking-chat__voice-subtitle { margin-top: .25rem; color: var(--muted); font-size: .75rem; font-weight: 650; }
 .talking-chat__voice-error { max-width: 28rem; margin: .55rem 0 0; color: #dc2626; font-size: .72rem; font-weight: 700; line-height: 1.4; }
 .talking-chat__call-actions { display: flex; min-height: 2.75rem; align-items: center; gap: .65rem; margin-top: .65rem; }
+.talking-chat__call-actions[hidden] { display: none; }
 .talking-chat__end-call,
 .talking-chat__retry-voice { display: inline-flex; min-height: 2.6rem; align-items: center; justify-content: center; gap: .45rem; border: 0; border-radius: 999px; padding: 0 1rem; color: #fff; font-weight: 900; cursor: pointer; }
 .talking-chat__end-call { background: linear-gradient(135deg, #f04444, #e32626); }

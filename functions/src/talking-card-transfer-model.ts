@@ -58,10 +58,27 @@ export function transferKey(s: string): string {
     .trim();
 }
 export function isTransferRequest(s: string): boolean {
-  const v = transferKey(s);
+  const v = transferKey(s).replace(
+    /^(?:(?:oh|well|actually|so|yes|yeah|okay|ok|sure|hello|hi|hey)\s+)+/,
+    '',
+  );
   if (/\b(?:do not|don t|dont|not now|never|no quiero|ne veux pas|nao quero|nicht)\b/.test(v))
     return false;
+  // Speech often includes a topic or a false start before the actual request.
+  // Keep reported/quoted requests distinct from the visitor asking to connect.
+  const embedded =
+    /\b(?:can|could|would|will) you (?:please )?(?:transfer|connect|switch|pass) (?:me|us)\b/.exec(
+      v,
+    );
+  if (embedded && !/\b(?:said|asked|quote|phrase|example)\b/.test(v.slice(0, embedded.index)))
+    return true;
   return (
+    /^(?:(?:let s|lets|i would love to|i d love to) (?:speak (?:to|with)|talk (?:to|with)|switch to)|(?:please )?take me to)\b/.test(
+      v,
+    ) ||
+    /^(?:(?:please|can you|could you|would you|will you|you can|you could|i want you to|i would like you to)\s+)*(?:please\s+)?(?:transfer|connect|switch|pass)\s+(?:me|us)\b/.test(
+      v,
+    ) ||
     /^(?:(?:yes|yeah|sure|okay|ok) )?(?:(?:hi|hello|hey) )?(?:please )?(?:(?:can you|could you|would you|can i|could i|i want to|i would like to|i d like to|let me) )?(?:please )?(?:speak (?:to|with)|talk (?:to|with)|switch (?:to|over)|transfer (?:me|to)|connect me|bring .{1,55} in|hear from|pass me)\b/i.test(
       v,
     ) ||
@@ -78,6 +95,20 @@ export function isTransferRequest(s: string): boolean {
 }
 export function transferReply(s: string): 'yes' | 'no' | null {
   const v = transferKey(s);
+  if (/\b(?:not now|no thanks|do not|don t|dont|rather stay|stay here)\b/.test(v)) return 'no';
+  if (
+    /^(?:yes|yeah|yep|sure|okay|ok)\b/.test(v) &&
+    /^(?:yes|yeah|yep|sure|okay|ok)(?:\s+(?:please|do|go|ahead|connect|transfer|switch|me|us|to|him|her|them|that|sounds|great|good|let|s|it|would|be|lovely))*$/.test(
+      v,
+    )
+  )
+    return 'yes';
+  if (
+    /^(?:please go ahead|please do that|that sounds (?:great|good)|that would be (?:great|lovely)|i d (?:love|like) (?:that|to)|i would (?:love|like) (?:that|to)|go ahead please)$/.test(
+      v,
+    )
+  )
+    return 'yes';
   if (
     /^(?:yes|yeah|yep|sure|please do|go ahead|connect me|do that|oui|si|sim|ja|ok|okay|let s do it|lets do it|yes please|yes go ahead|yes please do|yes connect me|sure go ahead|oui merci|si gracias|はい|네|نعم|हाँ|да)[.! ]*$/.test(
       v,
@@ -98,11 +129,14 @@ export function explicitTransfer(
 ): TalkingCardTransferProposal | null {
   if (!isTransferRequest(question)) return null;
   const q = ` ${transferKey(question)} `;
-  const matches = peers.filter((p) =>
-    [p.name, ...p.aliases].some((n) => {
-      const k = transferKey(n.replace(/^(?:talk to|ask)\s+/i, ''));
-      return k.length > 1 && q.includes(` ${k} `);
-    }),
+  const matches = preferredTransferPeers(
+    question,
+    peers.filter((p) =>
+      [p.name, ...p.aliases].some((n) => {
+        const k = transferKey(n.replace(/^(?:talk to|ask)\s+/i, ''));
+        return k.length > 1 && q.includes(` ${k} `);
+      }),
+    ),
   );
   if (!matches.length) return null;
   return {
@@ -110,6 +144,25 @@ export function explicitTransfer(
     peers: matches.slice(0, 3),
     reason: 'Requested guide',
   };
+}
+/** The same avatar may have a conversation and a gated souvenir experience.
+ * A plain request to talk means its conversation, not a second choice screen. */
+export function preferredTransferPeers(
+  question: string,
+  peers: TalkingCardPeer[],
+): TalkingCardPeer[] {
+  if (peers.length < 2 || !peers.every((p) => p.atlasId === peers[0].atlasId)) return peers;
+  const q = transferKey(question);
+  const kind =
+    /\b(?:alter ego|souvenir|portrait card|character card|(?:create|make|generate|discover) (?:my |an? )?(?:portrait|character))\b/.test(
+      q,
+    )
+      ? 'alter-ego'
+      : /\b(?:event guide|itinerary)\b/.test(q)
+        ? 'event'
+        : 'talking';
+  const preferred = peers.filter((p) => p.kind === kind);
+  return preferred.length === 1 ? preferred : peers;
 }
 export function cleanHandoff(value: unknown): TalkingCardHandoff | null {
   if (!value || typeof value !== 'object') return null;
@@ -158,4 +211,4 @@ export function handoffInstruction(handoff: TalkingCardHandoff, targetName?: str
   );
 }
 export const TRANSFER_VOICE_INSTRUCTION =
-  "Same-board transfers: only when board_transfer_available is true, use request_board_transfer for a NEW request to speak to ANOTHER guide, a question about which guide to ask, or a topic clearly better covered by another guide. Use the visitor's actual question, never invent a request. Never offer a transfer to yourself or reprocess the past transfer that brought the visitor to you. A clear request to connect already gives permission: the app switches automatically; do not ask again. For a topic suggestion ask once, then a spoken yes connects automatically. A mere mention of a name is not permission to switch. Follow the tool status: connecting means wait without asking for confirmation; proposal means ask once; none means continue naturally. After a declined suggestion continue naturally and do not repeat it. Without board_transfer_available, never call this tool.";
+  "Same-board transfers: only when board_transfer_available is true, use request_board_transfer for a NEW request to speak to ANOTHER guide, a question about which guide to ask, or a topic clearly better covered by another guide. Use the visitor's actual question, never invent a request. Never offer a transfer to yourself or reprocess the past transfer that brought the visitor to you. A clear request to connect already gives permission: call the tool immediately without asking again or announcing that you can request a transfer. For an unsolicited topic suggestion ask at most once; a spoken yes or a named guide choice connects automatically. Never require a button. A mere mention of a name is not permission to switch. Follow the tool status: connecting means STOP speaking; the app displays connection progress. Do not say please wait, transferring, shall I connect you, or other holding messages. A proposal already offered must not be repeated. None means continue naturally. After a declined suggestion continue naturally and do not repeat it. Without board_transfer_available, never call this tool.";

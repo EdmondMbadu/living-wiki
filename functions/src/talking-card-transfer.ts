@@ -11,6 +11,7 @@ import {
   transferSettings,
   transferText,
   explicitTransfer,
+  preferredTransferPeers,
   isTransferRequest,
   cleanHandoff,
   handoffInstruction,
@@ -33,6 +34,7 @@ function find(cards: any[], id: string): any {
 export async function transferDirectory(request: Request) {
   const { boardId, cardId } = request.data;
   const target = await memoryBoardTarget(boardId, cardId, request.auth?.uid);
+  if (find(target.board.cards, cardId)?.conversation?.interview) throw new HttpsError('failed-precondition', 'Finish this private interview before switching cards.');
   await loadTalkingCardAtlas(target.card.atlasId, request.auth?.uid || null, { boardId, cardId });
   const ids = [...new Set(target.peers.map((p) => p.atlasId))];
   const avatars = new Map<string, any>();
@@ -53,7 +55,7 @@ export async function transferDirectory(request: Request) {
   const peers: TalkingCardPeer[] = target.peers.flatMap((p) => {
     const card = find(target.board.cards, p.cardId),
       a = avatars.get(p.atlasId);
-    if (!card || !a) return [];
+    if (!card || !a || card.conversation?.interview) return [];
     const s = transferSettings(card.conversation?.transfer);
     if (!s.enabled && p.cardId !== cardId) return [];
     return [
@@ -139,7 +141,8 @@ export async function resolveTransfer(
     );
   }
   matches.sort((a, b) => b.confidence - a.confidence);
-  const selected = matches.slice(0, 3);
+  const preferred = new Set(preferredTransferPeers(question, matches.map(m => m.peer)).map(p => p.cardId));
+  const selected = matches.filter(m => preferred.has(m.peer.cardId)).slice(0, 3);
   return selected.length
     ? ({
         kind:

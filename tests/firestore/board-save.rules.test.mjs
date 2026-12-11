@@ -1779,3 +1779,13 @@ test('sponsorship defaults save atomically with cards and only the board owner c
   }
   await assertSucceeds(updateDoc(ref, { ...patch, sponsorship: null, studioSaveNonce: crypto.randomUUID(), server_updated_at: serverTimestamp() }));
 });
+
+test('Mastermind config is additive, typed, owner-controlled and survives focused settings saves', async () => {
+  const database=testEnvironment.authenticatedContext(ownerUid).firestore(),ref=doc(database,'boards','wizard-board-1');
+  const initial={...personalWizardBoard({socialVideoRenderVersion:'',socialLandscapeVideoRenderVersion:'',trailerVideoRenderVersion:'',trailerLandscapeVideoRenderVersion:'',trailerVideoSourceFingerprint:'',showCardNumbers:true,insideCardsDisplay:'nested',askVisitorLanguage:false,photoStudioDraft:false}),mastermind:{enabled:true,hostCardId:'host-card'}};
+  const batch=writeBatch(database);batch.set(ref,initial);batch.delete(doc(database,'users',ownerUid,'board_wizard_drafts','wizard-board-1'));await assertSucceeds(batch.commit());
+  await assertSucceeds(updateDoc(ref,{...boardStudioPatch({...initial,mastermind:{enabled:true,hostCardId:'another-host'},updated_at_iso:new Date().toISOString()},'settings'),server_updated_at:serverTimestamp()}));
+  await assertFails(updateDoc(ref,{...boardStudioPatch({...initial,mastermind:{enabled:'yes',hostCardId:'host'},updated_at_iso:new Date().toISOString()},'settings'),server_updated_at:serverTimestamp()}));
+  await assertFails(updateDoc(ref,{...boardStudioPatch({...initial,mastermind:{enabled:true,hostCardId:'../other',key:'private-secret'},updated_at_iso:new Date().toISOString()},'settings'),server_updated_at:serverTimestamp()}));
+  const other=testEnvironment.authenticatedContext('another-user').firestore();await assertFails(updateDoc(doc(other,'boards','wizard-board-1'),{mastermind:{enabled:false,hostCardId:'host'}}));
+});

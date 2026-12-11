@@ -2085,6 +2085,7 @@
           </div>
           }
 
+          @if (board.mastermind?.enabled && !board.teamDraft) { @defer (on idle) {<app-mastermind-entry [boardId]="board.id" />} }
           @if (!isTourBoard(board) || tourBoardView() === 'cards') {
           <div class="board-editorial-utility">
             <label class="board-editorial-search">
@@ -3400,6 +3401,7 @@
                             <span class="material-symbols-outlined">qr_code_2</span>
                             <span i18n>Share card</span>
                           </button>
+                            @if(canOpenInterviewFindings(cardHostBoard(board, card),card)){<button type="button" role="menuitem" [routerLink]="['/manage/boards', cardHostBoard(board, card).id, 'cards', card.id, 'findings']" (click)="closeCardActionMenu()"><span class="material-symbols-outlined" aria-hidden="true">summarize</span><span>Findings</span></button>}
                           @if (canEditBoard(cardHostBoard(board, card)) || canOpenAvatarQa(cardHostBoard(board, card), card)) {
                             <button type="button" role="menuitem" [routerLink]="['/manage/boards', cardHostBoard(board, card).id, 'cards', card.id, 'analytics']" (click)="closeCardActionMenu()"><span class="material-symbols-outlined" aria-hidden="true">monitoring</span><span i18n>Analytics</span></button>
                           }
@@ -3663,12 +3665,18 @@
                       } @else if (isTalkingCard(card)) {
                         <div class="detail-card__summary detail-card__summary--talking">
                           <div class="talking-card-invitation">
-                            <span class="talking-card-invitation__eyebrow" i18n>
-                              <span class="material-symbols-outlined">smart_toy</span>
-                              Virtual agent · Ready to answer
-                            </span>
-                            <strong>{{ talkingCardQuestionLabel(card) }}</strong>
-                            <p i18n>Get answers about {{ card.tags.includes('listing-agent-guide') ? templateText.message106 : templateText.message107 }} by text or voice.</p>
+                            @if (card.conversation?.interview) {
+                              <span class="talking-card-invitation__eyebrow"><span class="material-symbols-outlined">assignment</span> Interview · Your voice matters</span>
+                              <strong>{{ card.conversation?.interview?.title }}</strong>
+                              <p>Share your experience by text or voice and receive your personal recap.</p>
+                            } @else {
+                              <span class="talking-card-invitation__eyebrow" i18n>
+                                <span class="material-symbols-outlined">smart_toy</span>
+                                Virtual agent · Ready to answer
+                              </span>
+                              <strong>{{ talkingCardQuestionLabel(card) }}</strong>
+                              <p i18n>Get answers about {{ card.tags.includes('listing-agent-guide') ? templateText.message106 : templateText.message107 }} by text or voice.</p>
+                            }
                           </div>
                           <button
                             type="button"
@@ -3682,8 +3690,8 @@
                           </button>
                           <button type="button" class="talking-card-cta talking-card-cta--invitation" (click)="openTalkingCardConversation(card, $event, 'board')">
                             <span class="material-symbols-outlined" aria-hidden="true">forum</span>
-                            @if (card.conversation?.event) {
-                              <span><strong>{{ talkingCardButtonLabel(card) }}</strong></span>
+                            @if (card.conversation?.event || card.conversation?.interview) {
+                              <span><strong>{{ talkingCardButtonLabel(card) }}</strong>@if (card.conversation?.interview) {<small>Share your experience · get a recap</small>}</span>
                             } @else {
                               <span><strong i18n>Start a conversation</strong><small i18n>Ask by text or talk live</small></span>
                             }
@@ -9474,6 +9482,13 @@
           </label>
 
 
+          @if (!settingsBoard.teamId && mastermindCandidates(settingsBoard).length >= 2) {
+            <section class="board-inside-display board-settings-choice" aria-label="Mastermind Reviews">
+              <label><input type="checkbox" [checked]="boardSettingsDraft().mastermindEnabled" [disabled]="boardSettingsSaving()" (change)="updateBoardSettingsDraft('mastermindEnabled',$any($event.target).checked)"/> Enable private Mastermind Reviews</label>
+              <p>Visitors can review a document or idea with this board’s regular Talking Cards. Their source and discussion stay private to their review.</p>
+              @if(boardSettingsDraft().mastermindEnabled){<label>Review host<select [value]="boardSettingsDraft().mastermindHost" [disabled]="boardSettingsSaving()" (change)="updateBoardSettingsDraft('mastermindHost',$any($event.target).value)">@for(host of mastermindCandidates(settingsBoard);track host.id){<option [value]="host.id">{{host.title}}</option>}</select></label>}
+            </section>
+          }
           <section class="board-inside-display board-settings-choice" aria-labelledby="board-settings-card-numbers-title">
             <div class="board-inside-display__copy board-settings-choice__copy">
               <span class="material-symbols-outlined" aria-hidden="true">format_list_numbered</span>
@@ -11772,7 +11787,9 @@
 @defer (when !!talkingConversationCard(); prefetch when !!stackCurrentCard()?.conversation) {
 @if (talkingConversationCard(); as talkingCard) {
   @if (talkingCard.conversation; as conversation) {
-    @if (conversation.alterEgo; as settings) {
+    @if (conversation.interview; as settings) {
+      <app-interview-guest [contentLanguage]="talkingConversationLanguage()" [atlasId]="conversation.atlasId" [boardId]="talkingConversationBoard()?.id || ''" [cardId]="talkingCard.id" [hostName]="talkingCard.title" [hostImage]="talkingCard.imageUrl" [settings]="settings" [publicVoiceCredits]="isLinkReadableVisibility(talkingConversationBoard()?.visibility)" (closed)="closeAlterEgoConversation()" />
+    } @else if (conversation.alterEgo; as settings) {
       <app-alter-ego-guest [atlasId]="conversation.atlasId" [boardId]="talkingConversationBoard()?.id || ''" [cardId]="talkingCard.id" [hostName]="talkingCard.title" [hostImage]="talkingCard.imageUrl" [openingMessage]="conversation.openingMessage" [settings]="settings" [publicVoiceCredits]="isLinkReadableVisibility(talkingConversationBoard()?.visibility)" (peerRequested)="continueTalkingCardWithPeer($event)" (closed)="closeAlterEgoConversation()"/>
     } @else {
     <app-talking-card-conversation

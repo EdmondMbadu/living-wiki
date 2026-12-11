@@ -1,0 +1,228 @@
+@if (talking() && credential(); as session) {
+  <app-talking-card-conversation
+    [atlasId]="atlasId()"
+    [boardId]="boardId()"
+    [cardId]="cardId()"
+    [cardTitle]="hostName()"
+    [imageUrl]="hostImage()"
+    [openingMessage]="(view()?.turns?.length || 0) <= 1 ? (view()?.turns?.[0]?.text || 'Welcome, ' + name) : 'Welcome back, ' + name + '. Let’s continue your interview.'"
+    [interviewSession]="session"
+    [interviewSettings]="effectiveSettings()"
+    [initialInterviewTurns]="view()?.turns || []"
+    [initialInterviewQuestionIndex]="view()?.questionIndex || 0"
+    [publicVoiceCredits]="publicVoiceCredits()"
+    [contentLanguage]="contentLanguage()"
+    (interviewFinished)="finished($event)"
+  />
+} @else {
+  <div class="backdrop">
+    <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="interview-title">
+      <button
+        class="close"
+        type="button"
+        [disabled]="busy()"
+        (click)="dismiss()"
+        aria-label="Close interview"
+      >
+        ×
+      </button>
+      <p class="eyebrow">LIVINGWIKI · INTERVIEW TALKING CARD</p>
+      <h1 id="interview-title">{{ effectiveSettings().title }}</h1>
+      @if (restoring()) {
+        <app-card-progress
+          label="Opening your saved interview…"
+          detail="Checking this tab for a private interview session."
+        />
+      } @else if (!credential()) {
+        @if (hostImage()) {
+          <img class="host" [src]="hostImage()" [alt]="hostName()" />
+        }
+        <p class="lead">{{ effectiveSettings().purpose }}</p>
+        <p class="hint">
+          {{ effectiveSettings().questions.length }} questions · text or voice · personal email
+          recap
+        </p>
+        <form (submit)="$event.preventDefault(); start()">
+          <label
+            >What should we call you?<input
+              name="interviewName"
+              maxlength="80"
+              autocomplete="given-name"
+              [(ngModel)]="name"
+              (ngModelChange)="nameTouched = true"
+              [disabled]="busy()"
+              required
+          /></label>
+          @if (accountName()) {
+            <p class="hint">From your account. You can change it for this interview.</p>
+          }
+          <p class="notice">{{ notice() }}</p>
+          <label class="check"
+            ><input
+              type="checkbox"
+              name="interviewConsent"
+              [(ngModel)]="consent"
+              [disabled]="busy()"
+            />I agree to save my responses and transcript for this interview and its combined
+            findings.</label
+          >
+          <button class="primary" type="submit" [disabled]="busy() || !name.trim() || !consent">
+            Begin interview
+          </button>
+        </form>
+      } @else if (view(); as interview) {
+        @if (interview.status === 'submitted') {
+          <p class="lead">Thank you, {{ interview.name }}. Your interview is submitted.</p>
+          <div class="recap-status" role="status">
+            <strong>{{ emailLabel() }}</strong>
+            <p>{{ interview.email }}</p>
+            @if (interview.emailStatus === 'sent') {
+              <p class="hint">Accepted by our email provider. Check your inbox and spam folder.</p>
+            } @else if (
+              interview.emailStatus === 'failed' || interview.emailStatus === 'uncertain'
+            ) {
+              <p class="hint">{{ interview.emailError }}</p>
+              <button type="button" [disabled]="busy()" (click)="retry()">Retry recap email</button>
+            } @else {
+              <p class="hint">
+                Your interview is safe. We’re preparing the recap and complete transcript. You can
+                close this window.
+              </p>
+              <button type="button" [disabled]="busy()" (click)="refresh()">Check status</button>
+            }
+          </div>
+        } @else {
+          <p class="lead">{{ effectiveSettings().closing }}</p>
+          <div class="actions">
+            <button type="button" [disabled]="busy()" (click)="continue()">
+              Continue interview</button
+            ><button
+              type="button"
+              [disabled]="busy() || !interview.turns.length"
+              (click)="prepare()"
+            >
+              {{ interview.summary ? 'Refresh my summary' : 'Prepare my recap' }}
+            </button>
+          </div>
+        }
+        @if (interview.summary; as summary) {
+          <section class="summary">
+            <h2>Here’s what I heard</h2>
+            <p>{{ summary.text }}</p>
+          </section>
+          @for (answer of summary.answers; track answer.questionId) {
+            <article class="answer">
+              <h3>{{ question(answer.questionId) }}</h3>
+              <p>{{ answer.text }}</p>
+            </article>
+          }
+        }
+        @if (interview.status === 'draft') {
+          <label
+            >Add a correction or a missing answer<textarea
+              rows="3"
+              maxlength="12000"
+              [(ngModel)]="correction"
+              [disabled]="busy()"
+              placeholder="Tell us which question you are answering or what should be corrected."
+            ></textarea>
+          </label>
+          <button type="button" [disabled]="busy() || !correction.trim()" (click)="addCorrection()">
+            Save correction &amp; update recap
+          </button>
+          @if (missing().length) {
+            <div class="notice">
+              <strong>Still needed</strong>
+              @for (q of missing(); track q.id) {
+                <p>{{ q.text }}</p>
+              }
+            </div>
+          }
+          <form (submit)="$event.preventDefault(); submit()">
+            <label
+              >Your name<input
+                name="recapName"
+                required
+                maxlength="80"
+                [(ngModel)]="name"
+                [disabled]="busy()"
+            /></label>
+            <label
+              >Email for your recap<input
+                name="recapEmail"
+                type="email"
+                required
+                maxlength="254"
+                autocomplete="email"
+                [(ngModel)]="email"
+                (ngModelChange)="emailTouched = true"
+                [disabled]="busy()"
+            /></label>
+            <p class="hint">
+              Your name and email will be available to this interview’s authorized reviewers.
+            </p>
+            <label class="check"
+              ><input
+                name="recapConsent"
+                type="checkbox"
+                [(ngModel)]="emailConsent"
+                [disabled]="busy()"
+              />Email my personal recap and complete transcript to this address.</label
+            >
+            <button class="primary" type="submit" [disabled]="!canSubmit()">
+              Finish interview &amp; email my recap
+            </button>
+            @if (correction.trim()) {
+              <p class="hint">Save your correction before submitting.</p>
+            }
+          </form>
+        }
+        @if (interview.turns.length) {
+          <details class="notice">
+            <summary>Your saved conversation</summary>
+            @for (turn of interview.turns; track turn.id) {
+              <article class="transcript-message" [class.user]="turn.role === 'user'">
+                <header>{{ turn.role === 'user' ? name : hostName() }}</header>
+                {{ turn.text }}
+              </article>
+            }
+            <button type="button" (click)="download()">Download full transcript</button>
+          </details>
+        }
+      }
+      @if (busy()) {
+        <app-card-progress
+          [label]="operation()"
+          detail="Your saved answers remain available if this step needs a retry."
+        />
+      }
+      @if (credential()) {
+        @if (confirmDelete()) {
+          <div class="notice" role="alert">
+            Delete your saved LivingWiki interview, name, email and transcript, and remove it from
+            combined findings?
+            <div class="actions">
+              <button type="button" [disabled]="busy()" (click)="confirmDelete.set(false)">
+                Keep my interview</button
+              ><button class="danger" type="button" [disabled]="busy()" (click)="remove()">
+                Delete my interview
+              </button>
+            </div>
+          </div>
+        } @else {
+          <button
+            type="button"
+            class="danger"
+            [disabled]="busy()"
+            (click)="confirmDelete.set(true)"
+          >
+            Delete my saved interview
+          </button>
+        }
+      }
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+    </section>
+  </div>
+}

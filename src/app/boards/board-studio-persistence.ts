@@ -42,12 +42,12 @@ export function boardStudioPatch(record: Record<string, unknown>, kind: BoardStu
       : kind === 'fresh-narration' || kind === 'cards'
         ? ['cards', 'sponsorship', ...mediaInvalidationFields]
         : kind === 'settings'
-          ? ['title', 'description', 'visibility', 'showCardNumbers', 'insideCardsDisplay', 'askVisitorLanguage',
+          ? ['title', 'description', 'visibility', 'showCardNumbers', 'insideCardsDisplay', 'askVisitorLanguage', 'mastermind',
             'photoStudioDraft', ...mediaInvalidationFields]
           : [...finalScreenFields, 'socialVideoRenderVersion', 'socialLandscapeVideoRenderVersion'];
   return {
-    ...Object.fromEntries([...fields, 'updated_at_iso'].filter(field => field !== 'sponsorship' || (kind === 'cards' && record[field] !== undefined)).map((field) => [field,
-      field === 'askVisitorLanguage' ? record[field] ?? false : record[field]])),
+    ...Object.fromEntries([...fields, 'updated_at_iso'].filter(field => (field !== 'sponsorship' || (kind === 'cards' && record[field] !== undefined)) && (field !== 'mastermind' || record[field] !== undefined)).map((field) => [field,
+      field === 'askVisitorLanguage' ? record[field] ?? false : field === 'mastermind' ? record[field] ?? null : record[field]])),
     // Lets Firestore evaluate this focused write before legacy full-board rules.
     studioSaveNonce: globalThis.crypto.randomUUID(),
   };

@@ -1,0 +1,342 @@
+<div class="findings-workspace">
+  <app-workspace-sidebar active="boards" [rail]="true" />
+  <div class="findings-shell">
+    <header class="findings-topbar">
+      <app-mobile-menu activePage="boards" /><a routerLink="/home" aria-label="LivingWiki home"
+        ><img src="/assets/image/livingwiki-brand.svg" alt="LivingWiki" /></a
+      ><span>Private workspace</span><app-theme-toggle />
+    </header>
+    <main class="findings-main" [attr.aria-busy]="loading() || refreshing()">
+      <a class="back-link" [routerLink]="['/boards', boardId()]">← Back to board</a>
+      @if (loading()) {
+        <app-card-progress
+          label="Opening private interview findings…"
+          detail="Loading submitted interviews and their summaries."
+        />
+      }
+      @if (error()) {
+        <p class="error" role="alert">
+          {{ error() }} <button type="button" (click)="load()">Try again</button>
+        </p>
+      }
+      @if (report(); as r) {
+        <header class="findings-heading">
+          <div>
+            <p class="eyebrow">INTERVIEW TALKING CARD · {{ r.boardTitle }}</p>
+            <h1>{{ r.title }}</h1>
+            <p class="hint">
+              Findings from this interview card. Access is limited to authorized reviewers.
+            </p>
+          </div>
+          <div class="actions">
+            <a
+              class="button"
+              [routerLink]="['/boards', boardId()]"
+              [queryParams]="{ card: cardId() }"
+              >View card</a
+            ><a
+              class="button"
+              [routerLink]="['/manage/boards', boardId(), 'cards', cardId(), 'analytics']"
+              >Analytics</a
+            ><button type="button" [disabled]="refreshing()" (click)="load()">Refresh</button>
+          </div>
+        </header>
+        <section class="findings-panel combined" aria-labelledby="combined-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">FINDINGS</p>
+              <h2 id="combined-title">Combined findings</h2>
+            </div>
+            <button
+              type="button"
+              [disabled]="refreshing() || !r.stats.submitted"
+              (click)="refreshFindings()"
+            >
+              Update findings
+            </button>
+          </div>
+          @if (r.state === 'pending') {
+            <app-card-progress
+              label="Updating combined findings…"
+              detail="New or changed interviews are being summarized. Individual saved interviews remain available below."
+            />
+          } @else if (r.state === 'failed') {
+            <p class="error" role="alert">
+              The combined summary needs a retry. All interviews remain saved. Use Update findings.
+            </p>
+          } @else if (r.aggregate; as findings) {
+            <p class="hint">
+              Based on {{ findings.interviews }} submitted interviews with ready summaries · Updated
+              {{ findings.updatedAt | date: 'medium' }}
+            </p>
+            @if (r.stats.submitted > findings.interviews) {
+              <p class="notice">
+                {{ r.stats.submitted - findings.interviews }} submitted interviews are awaiting
+                summaries or verification.
+              </p>
+            }
+            <p class="combined-text">
+              {{
+                findings.text || 'Findings will appear after the first interview summary is ready.'
+              }}
+            </p>
+            <div class="theme-list">
+              @for (theme of findings.themes; track $index) {
+                <button type="button" (click)="showSupporting(theme.label, theme.sessionIds)">
+                  <span>{{ theme.label }}</span
+                  ><strong>{{ theme.count }} / {{ findings.interviews }}</strong
+                  ><span aria-hidden="true">→</span>
+                </button>
+              }
+            </div>
+            <p class="hint">
+              Themes may overlap. Counts are computed from the cited interviews.
+              {{ findings.questionVersions.length }} question version(s) included; inspect each
+              interview’s version before comparing responses.
+            </p>
+          } @else {
+            <p class="lead">
+              Your combined findings will appear here after participants submit their interviews.
+            </p>
+          }
+        </section>
+        <section class="findings-kpis" aria-label="Interview counts">
+          <article>
+            <strong>{{ r.stats.started | number }}</strong
+            ><span>Started</span>
+          </article>
+          <article>
+            <strong>{{ r.stats.submitted | number }}</strong
+            ><span>Submitted</span>
+          </article>
+          <article>
+            <strong>{{ r.stats.inProgress | number }}</strong
+            ><span>In progress</span>
+          </article>
+          <article>
+            <strong>{{ r.stats.recapSent | number }}</strong
+            ><span>Recaps sent</span>
+          </article>
+        </section>
+        <p class="hint">
+          These are interview sessions, not a verified count of individual people. A resumed
+          interview remains one session.
+        </p>
+        <section class="findings-panel" aria-labelledby="individual-title">
+          <div class="section-heading">
+            <h2 id="individual-title">Individual interviews</h2>
+            <span>{{ r.stats.submitted }} submitted</span>
+          </div>
+          <div class="findings-filters">
+            <label
+              >Search name or email<input
+                type="search"
+                placeholder="Search interviews"
+                [(ngModel)]="search"
+                (ngModelChange)="filter()" /></label
+            ><label
+              >Status<select [(ngModel)]="status" (ngModelChange)="load()">
+                <option value="submitted">Submitted</option>
+                <option value="draft">In progress</option>
+                <option value="">All interviews</option>
+              </select></label
+            >
+          </div>
+          @if (supportingLabel()) {
+            <div class="notice">
+              Supporting interviews for “{{ supportingLabel() }}”
+              <button type="button" (click)="clearSupporting()">Clear theme filter</button>
+            </div>
+          }
+          @for (row of r.rows; track row.sessionId) {
+            <button class="interview-row" type="button" (click)="open(row)">
+              <span class="row-identity"
+                ><strong>{{ row.name }}</strong
+                ><small>{{ row.email || 'Email not provided yet' }}</small></span
+              ><span class="row-summary">{{
+                row.summary?.text ||
+                  (row.summaryState === 'failed' ? 'Summary needs a retry' : 'Summary pending')
+              }}</span
+              ><span class="status">{{
+                row.status === 'submitted' ? 'Submitted' : 'In progress'
+              }}</span
+              ><span class="row-recap">{{ label(row.emailStatus) }}</span
+              ><span>View interview →</span>
+            </button>
+          } @empty {
+            <p class="lead">
+              {{
+                search || supportingLabel()
+                  ? 'No interviews match these filters.'
+                  : 'No interviews in this view yet.'
+              }}
+            </p>
+          }
+          @if (r.nextCursor) {
+            <button type="button" [disabled]="refreshing()" (click)="load(true)">
+              Load more interviews
+            </button>
+          }
+        </section>
+      }
+      @if (feedback()) {
+        <p class="notice" role="status">{{ feedback() }}</p>
+      }
+    </main>
+  </div>
+</div>
+@if (selected(); as interview) {
+  <div class="drawer-backdrop" (click)="close()">
+    <section
+      #drawer
+      class="interview-drawer"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="interview-detail-title"
+      (click)="$event.stopPropagation()"
+      (keydown)="onKey($event, drawer)"
+    >
+      <button
+        id="close-interview-detail"
+        class="close"
+        type="button"
+        (click)="close()"
+        [disabled]="actionBusy()"
+        aria-label="Close interview details"
+      >
+        ×
+      </button>
+      <p class="eyebrow">PRIVATE INTERVIEW</p>
+      <h2 id="interview-detail-title">{{ interview.name }}</h2>
+      <p class="detail-email">{{ interview.email || 'Email not provided yet' }}</p>
+      <p class="hint">
+        {{ interview.submittedAt || interview.createdAt | date: 'medium' }} ·
+        {{ interview.status === 'submitted' ? 'Submitted' : 'In progress' }}
+      </p>
+      <p class="hint">Question version {{ interview.questionVersion }}</p>
+      @if (detailLoading()) {
+        <app-card-progress
+          label="Loading this interview…"
+          detail="Reading the participant’s summary and saved transcript."
+        />
+      }
+      <section class="summary">
+        <h2>Individual summary</h2>
+        <p>
+          {{
+            interview.summary?.text ||
+              'This summary is not ready yet. The saved transcript is available below.'
+          }}
+        </p>
+      </section>
+      @if (interview.summaryState === 'failed') {
+        <button type="button" [disabled]="actionBusy()" (click)="retrySummary()">
+          Retry summary
+        </button>
+      }
+      <section class="recap-status">
+        <div class="section-heading">
+          <strong>Recap email</strong><span class="status">{{ label(interview.emailStatus) }}</span>
+        </div>
+        <p>{{ interview.email || 'Not requested yet' }}</p>
+        @if (interview.emailStatus === 'sent') {
+          <p class="hint">Accepted by the email provider. This is not a delivery receipt.</p>
+        }
+        @if (interview.status === 'submitted' && interview.emailStatus !== 'sending') {
+          <button type="button" [disabled]="actionBusy()" (click)="confirmAction.set('resend')">
+            Resend recap
+          </button>
+        }
+      </section>
+      <div class="tabs" role="group" aria-label="Interview detail view">
+        <button
+          type="button"
+          [attr.aria-pressed]="tab() === 'answers'"
+          (click)="tab.set('answers')"
+        >
+          Answers by question</button
+        ><button
+          type="button"
+          [attr.aria-pressed]="tab() === 'transcript'"
+          (click)="tab.set('transcript')"
+        >
+          Full transcript
+        </button>
+      </div>
+      @if (tab() === 'answers') {
+        @for (answer of interview.summary?.answers || []; track answer.questionId) {
+          <article class="answer">
+            <h3>{{ question(answer.questionId) }}</h3>
+            <p>{{ answer.text }}</p>
+            <button type="button" (click)="evidence(answer.sourceTurnIds)">
+              View transcript evidence
+            </button>
+          </article>
+        }
+      } @else {
+        @for (turn of turns(); track turn.id) {
+          <article
+            class="transcript-message"
+            [id]="'evidence-' + turn.id"
+            [class.user]="turn.role === 'user'"
+            tabindex="-1"
+          >
+            <header>
+              <span>{{ turn.role === 'user' ? interview.name : 'Interviewer' }}</span
+              ><time>{{ turn.at | date: 'shortTime' }}</time>
+            </header>
+            {{ turn.text }}
+          </article>
+        }
+        @if (nextTurn() !== null) {
+          <button type="button" [disabled]="detailLoading()" (click)="loadDetail(true)">
+            Load more saved messages
+          </button>
+        }
+      }
+      @if (interview.transcriptStatus === 'syncing') {
+        <p class="notice" role="status">
+          The final voice transcript is syncing with the provider. The recap will wait for it before
+          sending.
+        </p>
+      }
+      <div class="actions">
+        <button type="button" [disabled]="downloading() || detailLoading()" (click)="download()">
+          {{ downloading() ? 'Preparing transcript…' : 'Download full transcript' }}</button
+        ><button
+          type="button"
+          class="danger"
+          [disabled]="actionBusy()"
+          (click)="confirmAction.set('delete')"
+        >
+          Delete interview
+        </button>
+      </div>
+      @if (confirmAction(); as action) {
+        <div class="notice" role="alert">
+          <p>
+            {{
+              action === 'delete'
+                ? 'Delete this interview, its name, email and transcript? It will be removed from combined findings.'
+                : 'Send another personal recap to ' + interview.email + '?'
+            }}
+          </p>
+          <div class="actions">
+            <button type="button" [disabled]="actionBusy()" (click)="confirmAction.set(null)">
+              Cancel</button
+            ><button type="button" class="primary" [disabled]="actionBusy()" (click)="act()">
+              {{
+                actionBusy() ? 'Working…' : action === 'delete' ? 'Delete interview' : 'Send recap'
+              }}
+            </button>
+          </div>
+        </div>
+      }
+      @if (detailError()) {
+        <p class="error" role="alert">
+          {{ detailError() }} <button type="button" (click)="loadDetail(false)">Try again</button>
+        </p>
+      }
+    </section>
+  </div>
+}

@@ -391,6 +391,7 @@ service cloud.firestore {
         'parentCardTitle',
         'insideCardsDisplay',
         'askVisitorLanguage',
+        'mastermind',
         'showCardNumbers',
         'like_count',
         'atlas_id',
@@ -1001,6 +1002,16 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
+    // Optional public board configuration only. Review content, keys, transcripts,
+    // source passages, and jobs have no client grants and remain default-denied.
+    function validMastermindConfig(data) {
+      let value = data.get('mastermind', null);
+      return value == null || (value is map
+        && value.keys().hasOnly(['enabled', 'hostCardId'])
+        && value.enabled is bool
+        && value.hostCardId is string
+        && value.hostCardId.matches('^[A-Za-z0-9_-]{1,180}$'));
+    }
     match /boards/{boardId} {
       function personalBoardMutation() {
         // Create paths already enforce their strict field allowlists. Existing
@@ -1026,11 +1037,11 @@ service cloud.firestore {
         && (
           (
             request.resource.data.diff(resource.data).affectedKeys().hasAny([
-              'visibility', 'showCardNumbers', 'insideCardsDisplay', 'askVisitorLanguage', 'photoStudioDraft'
+              'visibility', 'showCardNumbers', 'insideCardsDisplay', 'askVisitorLanguage', 'mastermind', 'photoStudioDraft'
             ])
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'title', 'description', 'visibility', 'showCardNumbers',
-              'insideCardsDisplay', 'askVisitorLanguage', 'photoStudioDraft',
+              'insideCardsDisplay', 'askVisitorLanguage', 'mastermind', 'photoStudioDraft',
               'socialVideoRenderVersion', 'socialLandscapeVideoRenderVersion',
               'trailerVideoRenderVersion', 'trailerLandscapeVideoRenderVersion',
               'trailerVideoSourceFingerprint', 'studioSaveNonce', 'updated_at_iso', 'server_updated_at'
@@ -1049,6 +1060,7 @@ service cloud.firestore {
             )
             && request.resource.data.get('showCardNumbers', true) is bool
             && request.resource.data.get('askVisitorLanguage', false) is bool
+            && validMastermindConfig(request.resource.data)
             && request.resource.data.get('insideCardsDisplay', 'nested') in ['nested', 'alongside']
             && (
               !request.resource.data.diff(resource.data).affectedKeys().hasAny(['photoStudioDraft'])
@@ -1105,6 +1117,7 @@ service cloud.firestore {
             && validDetailsString('description', 5000)
             && validDetailsString('imageUrl', 2500)
             && isValidBoardSponsorship(request.resource.data)
+        && validMastermindConfig(request.resource.data)
             && request.resource.data.cards is list
             && request.resource.data.cards.size() <= 200
             && request.resource.data.socialVideoRenderVersion == ''
@@ -1260,6 +1273,7 @@ service cloud.firestore {
         && hasNearbyGemsGenerationGrant(request.resource.data, boardId, true)
         && request.resource.data.keys().hasOnly(personalBoardKeys())
         && isValidBoardSponsorship(request.resource.data)
+        && validMastermindConfig(request.resource.data)
         && request.resource.data.get('atlas_id', null) == null
         && request.resource.data.get('generated_for_atlas_id', null) == null
         && request.resource.data.title is string
@@ -1285,6 +1299,7 @@ service cloud.firestore {
         && hasNearbyGemsGenerationGrant(request.resource.data, boardId, false)
         && request.resource.data.keys().hasOnly(personalBoardKeys())
         && isValidBoardSponsorship(request.resource.data)
+        && validMastermindConfig(request.resource.data)
         && request.resource.data.get('atlas_id', null) == null
         && request.resource.data.get('generated_for_atlas_id', null) == null
         && request.resource.data.title is string
@@ -1311,6 +1326,7 @@ service cloud.firestore {
         // This keeps unrelated focused saves below the expression budget.
         && data.keys().hasOnly(personalBoardKeys())
         && validBoardSponsorshipMutation()
+        && validMastermindConfig(request.resource.data)
         && data.get('atlas_id', null) == null
         && data.get('generated_for_atlas_id', null) == null
         && safeFullBoardVisibilityMutation()
@@ -1675,11 +1691,11 @@ service cloud.firestore {
         && (
           (
             request.resource.data.diff(resource.data).affectedKeys().hasAny([
-              'visibility', 'showCardNumbers', 'insideCardsDisplay', 'askVisitorLanguage', 'photoStudioDraft'
+              'visibility', 'showCardNumbers', 'insideCardsDisplay', 'askVisitorLanguage', 'mastermind', 'photoStudioDraft'
             ])
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'title', 'description', 'visibility', 'showCardNumbers',
-              'insideCardsDisplay', 'askVisitorLanguage', 'photoStudioDraft',
+              'insideCardsDisplay', 'askVisitorLanguage', 'mastermind', 'photoStudioDraft',
               'socialVideoRenderVersion', 'socialLandscapeVideoRenderVersion',
               'trailerVideoRenderVersion', 'trailerLandscapeVideoRenderVersion',
               'trailerVideoSourceFingerprint', 'updated_at_iso', 'server_updated_at'
@@ -1698,6 +1714,7 @@ service cloud.firestore {
             )
             && request.resource.data.get('showCardNumbers', true) is bool
             && request.resource.data.get('askVisitorLanguage', false) is bool
+            && validMastermindConfig(request.resource.data)
             && request.resource.data.get('insideCardsDisplay', 'nested') in ['nested', 'alongside']
             && (
               !request.resource.data.diff(resource.data).affectedKeys().hasAny(['photoStudioDraft'])
@@ -2103,6 +2120,7 @@ service cloud.firestore {
         && request.resource.data.get('insideCardsDisplay', 'nested') in ['nested', 'alongside']
         && request.resource.data.get('showCardNumbers', true) is bool
         && request.resource.data.get('askVisitorLanguage', false) is bool
+            && validMastermindConfig(request.resource.data)
         && request.resource.data.stickers is list
         && request.resource.data.stickers.size() <= 48
         && (

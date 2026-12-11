@@ -13,6 +13,10 @@ const loadLibraryComponent = () => import('./library/library').then((m) => m.Lib
 const loadWikiComponent = () => import('./wiki/wiki').then((m) => m.WikiComponent);
 
 export const routes: Routes = [
+  {path:'mastermind-review/:sessionId',loadComponent:()=>import('./mastermind/mastermind-workspace').then(m=>m.MastermindWorkspace),title:'Your private Mastermind review | LivingWiki'},
+  {path:'my-reviews',loadComponent:()=>import('./mastermind/mastermind-workspace').then(m=>m.MastermindWorkspace),title:'My private reviews | LivingWiki'},
+  { path: 'interview-recap/:sessionId', loadComponent: () => import('./interview/interview-recap').then(m => m.InterviewRecap), title: 'Your private interview recap | LivingWiki' },
+  { path: 'manage/boards/:boardId/cards/:cardId/findings', loadComponent: () => import('./interview/interview-findings').then(m => m.InterviewFindings), canActivate: [authGuard], title: 'Interview findings | LivingWiki' },
   {path:'alter-ego-remove/:publicationId',loadComponent:()=>import('./alter-ego/alter-ego-remove-page').then(m=>m.AlterEgoRemovePage),title:'Remove your Alter Ego board card | LivingWiki'},
   { path: 'alter-ego/:sessionId', loadComponent: () => import('./alter-ego/alter-ego-page').then(m => m.AlterEgoPage), title: 'Your private Alter Ego Card | LivingWiki' },
   // Old preview/bookmarked consent URLs return to browsing; consent now opens

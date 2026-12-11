@@ -1,6 +1,6 @@
 # Pass the conversation
 
-Talking cards can transfer a visitor to another eligible Talking Card on the **same board**. The guide picker is visible outside the memory panel. Explicit, unambiguous requests switch directly without another confirmation; relevant topics produce one offer. A spoken yes connects automatically, with optional accept/decline controls. Guide selection and earlier dialogue sit in the optional picker, and controls disappear during connection in favor of progress feedback. Ambiguous names produce choices labelled by experience type. Ordinary topic matching does not recommend another copy of the current character; visitors can explicitly request or choose that experience. Declining suppresses further topic suggestions for those guides in the current board conversation; visitors can still request them explicitly.
+Talking cards can transfer a visitor to another eligible Talking Card on the **same board**. The guide picker is visible outside the memory panel. Explicit, unambiguous requests switch directly without another confirmation; relevant topics produce one offer. A spoken yes connects automatically, with optional accept/decline controls. Guide selection and earlier dialogue sit in the optional picker, and controls disappear during connection in favor of progress feedback. Genuinely ambiguous names produce choices labelled by experience type. If one avatar has a regular conversation and a souvenir experience, a plain request to talk selects the regular conversation automatically; an explicit Alter Ego/portrait request selects that experience. Ordinary topic matching does not recommend another copy of the current character; visitors can explicitly request or choose that experience. Declining suppresses further topic suggestions for those guides in the current board conversation; visitors can still request them explicitly.
 
 ## Access and routing
 
@@ -31,3 +31,12 @@ node scripts/configure-board-transfer-voice.mjs --apply
 ```
 
 Publish the compatible web client before enabling the provider tool. Browser regressions are included in `npm run test:alter-ego`. Emulator regressions in `tests/firestore/talking-card-transfer.integration.test.mjs` cover access, aliases, semantic proposal validation, large boards and private-context exclusion. Existing card, memory, event and Alter Ego suites are run alongside them. No guest emails are sent by these tests.
+
+
+## Smooth voice handoffs
+
+An approved voice handoff starts the receiving voice automatically, including on public boards where a fresh session normally shows the sponsored allowance first. Credit limits are still enforced by the existing voice factory; exhausted credit, browser permission or a new recording/privacy consent can still require action. A fresh event recording or Alter Ego photo/consent gate is not skipped.
+
+Natural approvals (for example, “yes, please go ahead”) and a named guide choice from the current offer are accepted without an extra button. The transcript detector and ElevenLabs client tool share one in-flight transfer evaluation; an approval of an actual shown/spoken offer arriving during topic matching waits for that match instead of being dropped. A yes to an ordinary question never approves a future background suggestion. Explicit spoken requests are handled immediately, including requests after a spoken false start. Unsolicited topic suggestions still ask once; mere name mentions do not switch guides.
+
+Once an approved transfer starts, the old guide's audio is silenced so it cannot talk over the connection. Failed preparation restores that audio and keeps the original session available. One progress panel replaces the checking/connecting/reply indicators and extra start controls until the receiving session connects. The live agent instructions explicitly prohibit repeated permission requests and holding phrases while the application displays connection progress.

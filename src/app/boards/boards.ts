@@ -1,3 +1,6 @@
+import { MastermindEntry } from '../mastermind/mastermind-entry';
+import { reviewConfig } from '../../../functions/src/mastermind-model';
+import { InterviewGuest } from '../interview/interview-guest';
 import { AlterEgoBoardCollection } from '../alter-ego/alter-ego-board-collection';
 import { AlterEgoGuest } from '../alter-ego/alter-ego-guest';
 import { VoiceCreditsService } from '../voice-credits.service';
@@ -634,6 +637,7 @@ type BoardCard = {
 };
 
 type Board = {
+  mastermind?: {enabled:boolean;hostCardId:string} | null;
   sponsorship?: Sponsorship | null;
   id: string;
   teamId?: string;
@@ -754,6 +758,8 @@ type BoardDraft = {
 };
 
 type BoardSettingsDraft = {
+  mastermindEnabled: boolean;
+  mastermindHost: string;
   askVisitorLanguage: boolean;
   title: string;
   description: string;
@@ -1745,7 +1751,7 @@ type BoardLoadContext = {
 
 @Component({
   selector: 'app-boards',
-  imports: [AlterEgoBoardCollection, StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
+  imports: [MastermindEntry, AlterEgoBoardCollection, StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, InterviewGuest, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
   templateUrl: './boards.html',
   styleUrls: ['../teams/team-board-context.css', './boards.css', './boards-mobile-create.css', './tour-experience.css', './board-wizard-drafts.css', './board-wizard-media-mode.css', './board-narration-style.css', './board-wizard-redesign.css', './real-estate-wizard-modal.css', './card-image-tools.css', './wizard-card-editor.css', './youtube-video.css', './board-live-entry.css', './board-learning.css', './tour-order.css', './tour-stop-editor.css', './stack-audio.css', './stack-voice.css', './stack-script.css', './stack-listing-groups.css', './listing-contact-card.css', './listing-talking-card.css', './card-type-chooser.css', './stack-cover-final.css', './stack-doc-export.css', './stack-studio-redesign.css', './board-city-tag.css', './board-custom-link.css', './nearby-gems-gallery.css', './talking-card.css', './board-settings.css', './live-language.css', './talk-drop/board-talk-drop.css'],
 })
@@ -2445,6 +2451,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   readonly boardSettingsSaving = signal(false);
   readonly boardSettingsError = signal<string | null>(null);
   readonly boardSettingsDraft = signal<BoardSettingsDraft>({
+    mastermindEnabled:false,mastermindHost:'',
     askVisitorLanguage: false,
     title: '',
     description: '',
@@ -2529,7 +2536,9 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     };
   });
   readonly alterEgoTalkingCardSetup = signal(false);
+  readonly interviewTalkingCardSetup = signal(false);
   readonly talkingCardEditorPrefill = computed<TalkingCardEditorPrefill | null>(() => {
+    if (this.interviewTalkingCardSetup()) return {experience:'interview',draftKey:'interview',role:'Interviewer',ctaLabel:'Start interview',openingMessage:'Welcome. I would love to hear your experience.',personaPrompt:'You are a warm, neutral interviewer. Ask approved questions one at a time, listen without leading, and accurately preserve the participant’s views.'};
     if (this.alterEgoTalkingCardSetup()) return { experience: 'alter-ego', draftKey: 'alter-ego', role: 'Character host', ctaLabel: 'Discover my alter ego', openingMessage: 'Welcome. Let us discover your fictional character.', personaPrompt: 'You are a theatrical character host. Run the approved fictional entertainment interview warmly. Never infer traits from appearance or claim to be the actual historical person.' };
     if (this.eventTalkingCardSetup()) return {
       experience: 'event', draftKey: 'event-guide',
@@ -7448,6 +7457,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       return;
     }
     this.boardSettingsDraft.set({
+      mastermindEnabled:board.mastermind?.enabled===true,mastermindHost:board.mastermind?.hostCardId||this.mastermindCandidates(board)[0]?.id||'',
       askVisitorLanguage: board.askVisitorLanguage === true,
       title: board.title,
       description: board.description,
@@ -7458,6 +7468,8 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     this.boardSettingsError.set(null);
     this.boardSettingsBoardId.set(board.id);
   }
+
+  mastermindCandidates(board: Board): BoardCard[] {return this.talkingCards(board).filter(c=>c.conversation?.provider==='atlas'&&!c.conversation.event&&!c.conversation.alterEgo&&!c.conversation.interview);}
 
   closeBoardSettings(event?: Event): void {
     event?.preventDefault();
@@ -7524,7 +7536,9 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     const languagePromptChanged = (current.askVisitorLanguage === true) !== draft.askVisitorLanguage;
     const showCardNumbersChanged = this.boardShowsCardNumbers(current) !== draft.showCardNumbers;
     const insideCardsDisplayChanged = this.boardInsideDisplay(current) !== draft.insideCardsDisplay;
-    const contentChanged = title !== current.title
+    const mastermindChanged=draft.mastermindEnabled!==(current.mastermind?.enabled===true)||draft.mastermindEnabled&&draft.mastermindHost!==current.mastermind?.hostCardId;
+    if(draft.mastermindEnabled&&(this.mastermindCandidates(current).length<2||!this.mastermindCandidates(current).some(c=>c.id===draft.mastermindHost))){this.boardSettingsError.set('Choose a host from at least two regular Talking Cards.');return;}
+    const contentChanged = mastermindChanged || title !== current.title
       || draft.description.trim() !== current.description
       || showCardNumbersChanged || insideCardsDisplayChanged;
     const teamAudienceChanged = !!current.teamId && this.canPublishTeamBoard(current)
@@ -7550,6 +7564,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       title,
       description: draft.description.trim(),
       visibility,
+      ...(draft.mastermindEnabled?{mastermind:{enabled:true,hostCardId:draft.mastermindHost}}:current.mastermind!==undefined?{mastermind:null}:{}),
       askVisitorLanguage: draft.askVisitorLanguage,
       showCardNumbers: draft.showCardNumbers,
       insideCardsDisplay: draft.insideCardsDisplay,
@@ -8250,6 +8265,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     this.listingTalkingCardSetup.set(null);
     this.eventTalkingCardSetup.set(false);
     this.alterEgoTalkingCardSetup.set(false);
+    this.interviewTalkingCardSetup.set(false);
     this.talkingCardEditingCardId.set(null);
     this.talkingCardEditorBoardId.set(board.id);
   }
@@ -8268,6 +8284,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     }
     this.eventTalkingCardSetup.set(false);
     this.alterEgoTalkingCardSetup.set(false);
+    this.interviewTalkingCardSetup.set(false);
     this.listingTalkingCardSetup.set({
       boardId: board.id,
       placeholderCardId: placeholderCard && this.isListingTalkingCardPlaceholder(placeholderCard) ? placeholderCard.id : '',
@@ -8287,6 +8304,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     this.listingTalkingCardSetup.set(null);
     this.eventTalkingCardSetup.set(false);
     this.alterEgoTalkingCardSetup.set(false);
+    this.interviewTalkingCardSetup.set(false);
     this.talkingCardEditingCardId.set(card.id);
     this.talkingCardEditorBoardId.set(board.id);
   }
@@ -8301,6 +8319,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     this.listingTalkingCardSetup.set(null);
     this.eventTalkingCardSetup.set(false);
     this.alterEgoTalkingCardSetup.set(false);
+    this.interviewTalkingCardSetup.set(false);
     this.boardSettingsBoardId.set(null);
     this.boardSettingsError.set(null);
     this.talkingCardEditingCardId.set(null);
@@ -8310,6 +8329,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   closeTalkingCardEditor(): void {
     this.eventTalkingCardSetup.set(false);
     this.alterEgoTalkingCardSetup.set(false);
+    this.interviewTalkingCardSetup.set(false);
     this.talkingCardEditorBoardId.set(null);
     this.talkingCardEditingCardId.set(null);
     this.listingTalkingCardSetup.set(null);
@@ -8346,6 +8366,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
           ctaLabel: result.ctaLabel,
           ...(result.transfer ? {transfer:result.transfer} : existing.conversation.transfer ? {transfer:existing.conversation.transfer} : {}),
           ...(result.sponsorship ? { sponsorship: result.sponsorship } : existing.conversation.sponsorship ? { sponsorship: existing.conversation.sponsorship } : {}),
+          ...((result.interview || existing.conversation.interview) ? {interview:result.interview || existing.conversation.interview} : {}),
           ...((result.alterEgo || existing.conversation.alterEgo) ? {alterEgo: result.alterEgo || existing.conversation.alterEgo} : {}),
           ...((result.event || existing.conversation.event) ? { event: result.event || existing.conversation.event } : {}),
           ...(existing.conversation.starters?.length ? { starters: existing.conversation.starters } : {}),
@@ -8418,7 +8439,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       rating: 5,
       imageUrl: result.imageUrl,
       imageUrls: result.imageUrl ? [result.imageUrl] : [],
-      tags: ['talking-card', 'conversational-guide', ...(result.event ? ['event-talking-card'] : []), ...(result.alterEgo ? ['alter-ego-talking-card'] : [])],
+      tags: ['talking-card', 'conversational-guide', ...(result.event ? ['event-talking-card'] : []), ...(result.alterEgo ? ['alter-ego-talking-card'] : []), ...(result.interview ? ['interview-talking-card'] : [])],
       tour: null,
       conversation: {
         version: 1,
@@ -8429,6 +8450,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
         ...(result.transfer ? {transfer:result.transfer} : {}),
         ...(result.sponsorship ? { sponsorship: result.sponsorship } : {}),
         ...(result.alterEgo ? {alterEgo:result.alterEgo} : {}),
+        ...(result.interview ? {interview:result.interview} : {}),
         ...(result.event ? { event: result.event, starters: [$localize`What’s on today?`, $localize`What are the exhibit hours?`, $localize`Build my itinerary`] } : {}),
         ...(result.actions.length ? { actions: result.actions } : {}),
       },
@@ -8549,6 +8571,11 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       && shouldOfferListingTalkingCardSetup(board);
   }
 
+  canOpenInterviewFindings(board: Board, card: BoardCard): boolean {
+    const uid = this.authService.uid();
+    return !!uid && !!card.conversation?.interview && (board.ownerUserId === uid || this.authService.isAdmin() || !!board.teamId && this.teams.isAdmin(board.teamId) && this.teams.hasAccess(board.teamId));
+  }
+
   canOpenAvatarQa(board: Board, card: BoardCard): boolean {
     if (!this.authService.uid() || !this.isTalkingCard(card) || board.teamId || card.tags.includes('listing-agent-guide')) return false;
     const atlas = this.atlasService.atlases().find(item => item.id === card.conversation?.atlasId);
@@ -8556,6 +8583,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   }
 
   talkingCardButtonLabel(card: Pick<BoardCard, 'conversation'>): string {
+    if (card.conversation?.interview) return card.conversation.ctaLabel || 'Start interview';
     if (card.conversation?.event) return $localize`Start conversation`;
     return talkingCardCtaLabel(card.conversation, this.boardSpeechLanguage());
   }
@@ -8695,6 +8723,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       this.openEventTalkingCardEditor(board);
       return;
     }
+    if (kind === 'interview') { this.openTalkingCardEditor(board.id); this.interviewTalkingCardSetup.set(true); return; }
     if (kind === 'alter-ego') { this.openTalkingCardEditor(board.id); this.alterEgoTalkingCardSetup.set(true); return; }
     this.openSpecialCardEditor(board, kind);
   }
@@ -23616,6 +23645,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
           forkedFromOwnerUserId: typeof board.forkedFromOwnerUserId === 'string' ? board.forkedFromOwnerUserId : '',
           forkedFromOwnerName: typeof board.forkedFromOwnerName === 'string' ? board.forkedFromOwnerName : '',
           ...normalizeBoardPrivacy(board),
+          mastermind:reviewConfig(board.mastermind),
           photoStoryBoard: (board as Partial<Board>).photoStoryBoard === true,
           imageUrl: board.imageUrl ?? '',
           logoUrl: typeof board.logoUrl === 'string' ? board.logoUrl : '',
@@ -24229,6 +24259,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     );
     return {
       id,
+      ...(data['mastermind']!==undefined?{mastermind:reviewConfig(data['mastermind'])}:{}),
       ...(data['sponsorship'] !== undefined ? { sponsorship: normalizeSponsorship(data['sponsorship']) } : {}),
       ...(typeof data['team_id'] === 'string' ? { teamId: data['team_id'], teamRevision: Number(data['team_revision']) || 0,
         teamStatus: String(data['team_status'] || 'published'), teamDraft: this.teamContextId() === data['team_id'],

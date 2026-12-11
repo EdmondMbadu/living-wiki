@@ -1,0 +1,356 @@
+import assert from 'node:assert/strict';
+import { before, after, test } from 'node:test';
+import { createRequire } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import { initializeTestEnvironment, assertFails } from '@firebase/rules-unit-testing';
+import { getDoc, doc } from 'firebase/firestore';
+const require = createRequire(new URL('../../functions/package.json', import.meta.url));
+process.env.GCLOUD_PROJECT = 'demo-living-wiki';
+process.env.GEMINI_API_KEY = 'test';
+process.env.SENDGRID_API_KEY = 'test';
+process.env.ELEVENLABS_API_KEY = 'test';
+const { db, storage } = require('./lib/firebase'),
+  { Timestamp } = require('firebase-admin/firestore');
+const ai = require('@google/genai'),
+  original = ai.GoogleGenAI,
+  mail = require('@sendgrid/mail'),
+  oldSend = mail.send,
+  oldFetch = globalThis.fetch;
+let prompts = [],
+  mailFailure = 0,
+  sent = [],
+  seq = 0,
+  customReply = null;
+ai.GoogleGenAI = class {
+  models = {
+    generateContent: async (args) => {
+      const prompt = args.contents[0].parts[0].text;
+      prompts.push(prompt);
+      const value =
+        customReply ||
+        (prompt.startsWith('Create a faithful')
+          ? { brief: 'A solar-powered community workshop with a 200 dollar prototype budget.' }
+          : prompt.startsWith('You are an AI historical')
+            ? {
+                perspective: 'Test the small prototype before committing.',
+                strengths: ['Clear budget'],
+                concerns: ['Reliability remains untested'],
+                assumptions: ['Enough sunlight'],
+                improvements: ['Run a field trial'],
+                nextStep: 'Build a small prototype',
+                citations: ['p1_1', 'invented'],
+              }
+            : prompt.startsWith('Synthesize ONE')
+              ? {
+                  text: 'Hill recommends a focused experiment; Edison proposes a prototype.',
+                  agreements: ['Test before scaling'],
+                  disagreements: ['Timing remains open'],
+                  nextSteps: ['Build and measure'],
+                }
+              : { answer: 'Measure the prototype in sunlight before scaling (Paragraph 1).' });
+      return { text: JSON.stringify(value) };
+    },
+  };
+};
+mail.send = async (msg) => {
+  sent.push(msg);
+  if (mailFailure) throw { code: mailFailure };
+  return [{ statusCode: 202 }, {}];
+};
+const f = require('./lib/mastermind-functions');
+const boardId = 'mastermind-test',
+  host = 'hill',
+  peer = 'edison';
+const call = (action, data = {}, uid) =>
+  f.mastermindReview.run({
+    data: { ...data, action },
+    auth: uid ? { uid } : undefined,
+    rawRequest: { ip: `192.0.2.${++seq}`, headers: { origin: 'http://localhost:4301' } },
+  });
+const create = (overrides = {}, uid) =>
+  call(
+    'create',
+    {
+      boardId,
+      name: 'Maya',
+      goal: 'Find design risks and the next experiment',
+      text: 'Solar-powered community workshop. The prototype budget is 200 dollars.',
+      consent: true,
+      ...overrides,
+    },
+    uid,
+  );
+const ready = async (overrides = {}, uid) => {
+  const c = await create(overrides, uid);
+  await call('ingest', c, uid);
+  return c;
+};
+before(async () => {
+  assert(process.env.FIRESTORE_EMULATOR_HOST, 'Never run against production');
+  for (const name of [host, peer])
+    await db.doc(`atlases/${name}`).set({ user_id: 'owner', is_public: false, name });
+  await db
+    .doc(`boards/${boardId}`)
+    .set({
+      owner_user_id: 'owner',
+      visibility: 'public',
+      title: 'The Mastermind',
+      mastermind: { enabled: true, hostCardId: host },
+      cards: [host, peer].map((id) => ({
+        id,
+        title: id,
+        conversation: { provider: 'atlas', atlasId: id },
+      })),
+    });
+});
+after(() => {
+  ai.GoogleGenAI = original;
+  mail.send = oldSend;
+  globalThis.fetch = oldFetch;
+});
+test('one private source, shared by eligible experts, never writes the permanent corpus', async () => {
+  const beforeDocs = (await db.collection('documents').get()).size,
+    beforeMemory = (await db.collection('board_visitor_memories').get()).size;
+  const c = await ready();
+  const v = await call('read', c);
+  assert.equal(v.state, 'ready');
+  const passages = await call('lookup', { ...c, cardId: peer, question: 'budget' });
+  assert.equal(passages.passages[0].location, 'Paragraph 1');
+  assert.match(passages.passages[0].text, /200 dollars/);
+  assert.equal((await db.collection('documents').get()).size, beforeDocs);
+  assert.equal((await db.collection('board_visitor_memories').get()).size, beforeMemory);
+});
+test('two visitors and two reviews on one board cannot cross access; board owner and admin gain no implicit access', async () => {
+  const a = await ready(),
+    b = await ready();
+  await assert.rejects(call('read', { ...a, key: b.key }), /unavailable/);
+  await assert.rejects(call('read', { ...a, key: '' }, 'owner'), /unavailable/);
+  await assert.rejects(call('read', { ...a, key: '' }, 'admin'), /unavailable/);
+  await assert.rejects(call('lookup', { ...a, key: b.key, cardId: host }), /unavailable/);
+});
+test('only the creating account can resume without a private key', async () => {
+  const c = await ready({}, 'review-owner');
+  assert.equal((await call('read', { ...c, key: '' }, 'review-owner')).name, 'Maya');
+  await assert.rejects(call('read', { ...c, key: '' }, 'another'), /unavailable/);
+  const library = await call('list', {}, 'review-owner');
+  assert(library.reviews.some((x) => x.sessionId === c.sessionId));
+});
+test('email view keys are read-only, version is bound, expired reviews are rejected', async () => {
+  const c = await ready(),
+    ref = db.doc(`mastermind_reviews/${c.sessionId}`),
+    s = (await ref.get()).data();
+  const view = await call('read', { ...c, key: s.viewKey });
+  assert.equal(view.readOnly, true);
+  await assert.rejects(
+    call('ask', { ...c, key: s.viewKey, cardId: host, question: 'Hi', requestId: 'r' }),
+    /unavailable/,
+  );
+  await assert.rejects(call('lookup', { ...c, version: 2, cardId: host }), /version/);
+  await ref.update({ expiresAt: Timestamp.fromMillis(Date.now() - 1) });
+  await assert.rejects(call('read', c), /expired/);
+});
+test('independent assessments exclude other opinions; invalid citations are discarded', async () => {
+  const c = await ready();
+  await call('feedback', { ...c, cardId: host });
+  const before = prompts.length;
+  const r = await call('feedback', { ...c, cardId: peer });
+  const prompt = prompts[before];
+  assert(!prompt.includes('Hill recommends'));
+  assert.match(prompt, /NOT seen any other advisor/);
+  assert.deepEqual(r.feedback.citations, ['p1_1']);
+  assert.equal(r.feedback.discussed, false);
+  const calls = prompts.length;
+  await call('feedback', { ...c, cardId: peer });
+  assert.equal(prompts.length, calls);
+});
+test('duplicate text requests are idempotent; conversations are privately persisted', async () => {
+  const c = await ready();
+  const request = {
+    ...c,
+    cardId: host,
+    question: 'What is the first experiment?',
+    requestId: 'stable_request',
+  };
+  const a = await call('ask', request),
+    b = await call('ask', request);
+  assert.equal(a.answer, b.answer);
+  assert.equal((await call('read', c)).turns.length, 2);
+  await assert.rejects(call('ask', { ...request, question: 'Changed request' }), /already used/);
+});
+test('synthesis includes the complete long transcript and only actual prepared perspectives', async () => {
+  const c = await ready(),
+    ref = db.doc(`mastermind_reviews/${c.sessionId}`);
+  await call('feedback', { ...c, cardId: host });
+  const batch = db.batch();
+  for (let i = 1; i <= 130; i++)
+    batch.set(ref.collection('turns').doc(`turn_${i}`), {
+      seq: i,
+      role: i % 2 ? 'user' : 'agent',
+      text: i === 1 ? 'FIRST_UNIQUE_REQUIREMENT' : `Full saved discussion ${i}`,
+      cardId: host,
+      expert: 'hill',
+    });
+  batch.update(ref, { turnCount: 130, turnCharacters: 4000 });
+  await batch.commit();
+  const result = await call('synthesize', c);
+  assert.deepEqual(result.synthesis.expertIds, [host]);
+  assert.match(prompts.at(-1), /FIRST_UNIQUE_REQUIREMENT/);
+  assert.match(prompts.at(-1), /Full saved discussion 130/);
+  const page = await call('read', c);
+  assert.equal(page.turns.length, 100);
+  assert.equal((await call('read', { ...c, cursor: page.nextCursor })).turns.length, 30);
+});
+test('deleted or substituted board experts are rejected, including voice bindings', async () => {
+  const c = await ready();
+  await assert.rejects(call('feedback', { ...c, cardId: 'not-on-board' }), /no longer/);
+  await assert.rejects(
+    f.mastermindVoiceContext(
+      {
+        ...c,
+        experience: 'mastermind',
+        reviewSessionId: c.sessionId,
+        reviewKey: c.key,
+        reviewVersion: 1,
+        boardId,
+        cardId: host,
+        atlasId: 'wrong',
+      },
+      null,
+    ),
+    /does not match/,
+  );
+  await db
+    .doc(`boards/${boardId}`)
+    .update({
+      cards: [{ id: host, title: host, conversation: { provider: 'atlas', atlasId: host } }],
+    });
+  await assert.rejects(call('feedback', { ...c, cardId: peer }), /at least/);
+  await db
+    .doc(`boards/${boardId}`)
+    .update({
+      cards: [host, peer].map((id) => ({
+        id,
+        title: id,
+        conversation: { provider: 'atlas', atlasId: id },
+      })),
+    });
+});
+test('voice tool is review/card/version bound; provider transcript is verified before synthesis', async () => {
+  const c = await ready(),
+    ref = db.doc(`mastermind_reviews/${c.sessionId}`);
+  await call('feedback', { ...c, cardId: host });
+  await f.registerMastermindVoice(
+    { reviewSessionId: c.sessionId, reviewKey: c.key, reviewVersion: 1, cardId: host },
+    'nonce_one',
+    'agent_one',
+  );
+  await assert.rejects(
+    call('lookup', { ...c, cardId: peer, nonce: 'nonce_one' }),
+    /does not match/,
+  );
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      user_id: 'someone_else',
+      agent_id: 'agent_one',
+      conversation_id: 'conv_one',
+      status: 'done',
+      transcript: [],
+    }),
+  });
+  await call('voice', { ...c, nonce: 'nonce_one', conversationId: 'conv_one', ended: true });
+  assert.equal((await call('read', c)).pendingVoices, 1);
+  await assert.rejects(call('synthesize', c), /still syncing/);
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      user_id: 'nonce_one',
+      agent_id: 'agent_one',
+      conversation_id: 'conv_one',
+      status: 'done',
+      transcript: [
+        { role: 'user', message: 'VOICE_ORIGINAL_REQUIREMENT' },
+        { role: 'agent', message: 'A concrete review answer.' },
+      ],
+    }),
+  });
+  await call('voice', { ...c, nonce: 'nonce_one', conversationId: 'conv_one', ended: true });
+  assert.equal((await call('read', c)).pendingVoices, 0);
+  const turns = await f.allReviewTurns(ref);
+  assert.equal(turns[0].text, 'VOICE_ORIGINAL_REQUIREMENT');
+  await call('voice', { ...c, nonce: 'nonce_one', conversationId: 'conv_one', ended: true });
+  assert.equal((await f.allReviewTurns(ref)).length, 2);
+  globalThis.fetch = oldFetch;
+});
+test('recap email uses private read-only report link and complete transcript, without original document', async () => {
+  const c = await ready(),
+    ref = db.doc(`mastermind_reviews/${c.sessionId}`);
+  await call('ask', {
+    ...c,
+    cardId: host,
+    question: 'Include my exact question',
+    requestId: 'email_question',
+  });
+  await call('synthesize', c);
+  await call('email', { ...c, name: 'Maya', email: 'maya@example.com', emailConsent: true });
+  await f.deliverReviewEmail(ref);
+  assert.equal((await call('read', c)).emailStatus, 'accepted');
+  const msg = sent.at(-1);
+  assert.match(msg.html, /mastermind-review/);
+  const s = (await ref.get()).data();
+  assert(msg.html.includes(s.viewKey));
+  assert(!msg.html.includes(c.key));
+  assert.equal(msg.attachments.length, 1);
+  assert.match(
+    Buffer.from(msg.attachments[0].content, 'base64').toString(),
+    /Include my exact question/,
+  );
+});
+test('email 4xx failure and ambiguous network failure remain visibly retryable without automatic duplicates', async () => {
+  for (const [code, status] of [
+    [400, 'failed'],
+    [503, 'uncertain'],
+  ]) {
+    const c = await ready(),
+      ref = db.doc(`mastermind_reviews/${c.sessionId}`);
+    await call('feedback', { ...c, cardId: host });
+    await call('synthesize', c);
+    await call('email', { ...c, name: 'Maya', email: 'maya@example.com', emailConsent: true });
+    mailFailure = code;
+    await f.deliverReviewEmail(ref);
+    assert.equal((await call('read', c)).emailStatus, status);
+    const count = sent.length;
+    await f.deliverReviewEmail(ref);
+    assert.equal(sent.length, count);
+  }
+  mailFailure = 0;
+});
+test('empty/unreadable sources and ungrounded feedback fail explicitly', async () => {
+  await assert.rejects(
+    create({ text: 'tiny' }).then((c) => call('ingest', c)),
+    /could not read enough/,
+  );
+  const c = await ready();
+  customReply = { perspective: 'Unsupported', nextStep: 'Guess', citations: ['not-real'] };
+  await assert.rejects(call('feedback', { ...c, cardId: host }), /not sufficiently grounded/);
+  customReply = null;
+});
+test('private Firestore collections reject direct reads for guests, owners, board owners and admins', async () => {
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-living-wiki',
+    firestore: { rules: await readFile('firestore.rules', 'utf8') },
+  });
+  const c = await ready();
+  for (const who of [null, 'owner', 'admin', 'review-owner']) {
+    const client = who
+      ? env.authenticatedContext(who).firestore()
+      : env.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(client, 'mastermind_reviews', c.sessionId)));
+    await assertFails(getDoc(doc(client, 'mastermind_reviews', c.sessionId, 'passages', 'p1_1')));
+  }
+  await env.cleanup();
+});
+
+test('the actual displayed opening and visitor transfer request remain in the private transcript',async()=>{
+ const c=await ready();await call('feedback',{...c,cardId:host});await call('enter',{...c,cardId:host});await call('enter',{...c,cardId:host});await call('control',{...c,cardId:host,question:'Please connect me to Edison',requestId:'switch-one'});await call('control',{...c,cardId:host,question:'Please connect me to Edison',requestId:'switch-one'});const v=await call('read',c);assert.equal(v.turns.length,2);assert.match(v.turns[0].text,/prototype/);assert.equal(v.turns[1].text,'Please connect me to Edison');assert.equal(v.feedback[0].discussed,false);
+});

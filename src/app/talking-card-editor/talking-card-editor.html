@@ -3,7 +3,7 @@
     <header class="talking-editor__header">
       <div>
         <span class="talking-editor__eyebrow">{{ boardTitle() }}</span>
-        <h2 id="talking-editor-title">{{ isAlterEgoSetup() ? (isEditing() ? 'Edit Alter Ego Talking Card' : 'Add Alter Ego Talking Card') : isEventSetup() ? eventEditorTitle() : isEditing() ? templateText.message1 : isRealEstateSetup() ? templateText.message2 : templateText.message3 }}</h2>
+        <h2 id="talking-editor-title">{{ isInterviewSetup() ? (isEditing() ? 'Edit Interview Talking Card' : 'Add Interview Talking Card') : isAlterEgoSetup() ? (isEditing() ? 'Edit Alter Ego Talking Card' : 'Add Alter Ego Talking Card') : isEventSetup() ? eventEditorTitle() : isEditing() ? templateText.message1 : isRealEstateSetup() ? templateText.message2 : templateText.message3 }}</h2>
         @if (isEventSetup()) {
           <p i18n>Add the schedule and event details, then choose or create the guide.</p>
         } @else {
@@ -37,7 +37,14 @@
         }
       </div>
     } @else {
-      <ng-container [ngTemplateOutlet]="avatarNavigation" />
+      @if (isInterviewSetup()) {
+        <nav class="talking-editor__event-nav" aria-label="Interview Talking Card setup">
+          <button type="button" [attr.aria-current]="interviewStep() === 'questions' ? 'step' : null" [disabled]="saving()" (click)="interviewStep.set('questions')"><span>1. Questions</span></button>
+          <button type="button" [attr.aria-current]="interviewStep() === 'avatar' ? 'step' : null" [disabled]="saving() || !draftReady() || !interviewQuestionsValid()" (click)="interviewStep.set('avatar')"><span>2. Avatar &amp; card</span></button>
+        </nav>
+        @if (interviewStep() === 'questions') { <div class="talking-editor__body"><app-interview-setup [(settings)]="interviewDraft" [disabled]="saving() || !draftReady()" /></div> }
+      }
+      @if (!isInterviewSetup() || interviewStep() === 'avatar') { <ng-container [ngTemplateOutlet]="avatarNavigation" /> }
     }
 
     <ng-template #avatarNavigation>
@@ -92,7 +99,7 @@
       </label>
     </ng-template>
 
-    <div class="talking-editor__body" [hidden]="isEventSetup() && eventStep() !== 'avatar'">
+    <div class="talking-editor__body" [hidden]="(isEventSetup() && eventStep() !== 'avatar') || (isInterviewSetup() && interviewStep() !== 'avatar')">
       @if (isAlterEgoSetup() && (!isEditing() || editorSection() === 'card')) {
         <section class="talking-editor__alter-ego" aria-labelledby="ego-setup-title">
           <h3 id="ego-setup-title">Character interview &amp; souvenir</h3>
@@ -748,7 +755,9 @@
       </span>
       }
       <button type="button" class="talking-editor__secondary" [disabled]="saving()" (click)="close()" i18n>Cancel</button>
-      @if (isEventSetup() && eventStep() === 'event') {
+      @if (isInterviewSetup() && interviewStep() === 'questions') {
+        <button type="button" class="talking-editor__primary" [disabled]="saving() || !draftReady() || !interviewQuestionsValid()" (click)="interviewStep.set('avatar')">Continue to avatar<span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
+      } @else if (isEventSetup() && eventStep() === 'event') {
         <button type="button" class="talking-editor__primary" [disabled]="eventImporting() || saving()" [attr.aria-describedby]="eventIssue ? 'event-editor-status' : null" (click)="showEventStep('avatar')">
           <span i18n>Continue to avatar</span><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
         </button>

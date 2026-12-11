@@ -1,0 +1,599 @@
+import assert from 'node:assert/strict';
+import { before, after, test } from 'node:test';
+import { createRequire } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import { initializeTestEnvironment, assertFails } from '@firebase/rules-unit-testing';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+const require = createRequire(new URL('../../functions/package.json', import.meta.url));
+process.env.GCLOUD_PROJECT = 'demo-living-wiki';
+process.env.GEMINI_API_KEY = 'test-no-network';
+process.env.SENDGRID_API_KEY = 'SG.test-no-network';
+process.env.ELEVENLABS_API_KEY = 'test-no-network';
+const { db } = require('./lib/firebase');
+const { Timestamp } = require('firebase-admin/firestore');
+const ai = require('@google/genai'),
+  OriginalAI = ai.GoogleGenAI;
+let reply = {},
+  calls = 0,
+  prompts = [];
+ai.GoogleGenAI = class {
+  models = {
+    generateContent: async ({ contents }) => {
+      calls++;
+      prompts.push(contents);
+      return { text: JSON.stringify(typeof reply === 'function' ? reply(contents) : reply) };
+    },
+  };
+};
+const mail = require('@sendgrid/mail'),
+  oldSend = mail.send;
+const sent = [];
+let failMail = false;
+mail.send = async (message) => {
+  if (failMail) throw { code: 400 };
+  sent.push(message);
+  return [{ statusCode: 202 }, {}];
+};
+const f = require('./lib/interview-functions');
+const { INTERVIEW_DEFAULTS, interviewSettings } = require('./lib/interview-model');
+const settings = { ...INTERVIEW_DEFAULTS, questions: INTERVIEW_DEFAULTS.questions.slice(0, 3) };
+const target = { boardId: 'interview-test-board', cardId: 'interview-test-card' };
+const call = (action, data = {}, uid) =>
+  f.interviewCard.run({
+    data: { ...data, action },
+    auth: uid ? { uid } : undefined,
+    rawRequest: { ip: '192.0.2.112' },
+  });
+const create = (name = 'Maya') =>
+  call('create', { ...target, name, consent: true, consentVersion: 1 });
+async function answers(credential) {
+  for (let index = 0; index < 3; index++)
+    await call('ask', {
+      ...credential,
+      answer: [
+        'The Boardwalk was wonderful.',
+        'Local food was a highlight.',
+        'Late-night transport was confusing.',
+      ][index],
+      requestId: `answer_${index}`,
+    });
+}
+async function summarize(credential) {
+  const turns = await f.allInterviewTurns(db.doc(`interview_sessions/${credential.sessionId}`));
+  const users = turns.filter((t) => t.role === 'user');
+  reply = {
+    text: 'Enjoyed the Boardwalk and food; wants clearer transport information.',
+    answers: settings.questions.map((q, i) => ({
+      questionId: q.id,
+      text: users[i]?.text || users[0].text,
+      sourceTurnIds: [users[i]?.id || users[0].id],
+    })),
+  };
+  return call('prepare', credential);
+}
+before(async () => {
+  assert(process.env.FIRESTORE_EMULATOR_HOST, 'Never run on production');
+  await db
+    .doc('atlases/interview-atlas')
+    .set({ user_id: 'interview-owner', is_public: false, name: 'Picamo' });
+  await db.doc(`boards/${target.boardId}`).set({
+    owner_user_id: 'interview-owner',
+    visibility: 'public',
+    title: 'Interview test',
+    cards: [
+      {
+        id: target.cardId,
+        title: 'Picamo',
+        conversation: {
+          version: 1,
+          provider: 'atlas',
+          atlasId: 'interview-atlas',
+          openingMessage: 'Welcome',
+          interview: settings,
+        },
+      },
+    ],
+  });
+  await db.doc('users/interview-admin').set({ role: 'admin' });
+});
+after(() => {
+  ai.GoogleGenAI = OriginalAI;
+  mail.send = oldSend;
+});
+
+test('validates an additive question contract without mutating old cards', () => {
+  assert(interviewSettings(settings));
+  assert.equal(interviewSettings({ ...settings, version: 2 }), null);
+  assert.equal(
+    interviewSettings({
+      ...settings,
+      questions: [
+        { id: 'q', text: 'One?' },
+        { id: 'q', text: 'Two?' },
+      ],
+    }),
+    null,
+  );
+  assert.equal(interviewSettings({ ...settings, retentionDays: 7 }), null);
+});
+test('requires consent, a name, and the correct public board/card binding', async () => {
+  await assert.rejects(call('create', { ...target, name: 'Maya' }), /notice/);
+  await assert.rejects(
+    call('create', { ...target, name: '', consent: true, consentVersion: 1 }),
+    /name/,
+  );
+  await assert.rejects(
+    call('create', {
+      ...target,
+      cardId: 'missing',
+      name: 'Maya',
+      consent: true,
+      consentVersion: 1,
+    }),
+    /unavailable/,
+  );
+});
+test('snapshots questions, protects private credentials, and stores the participant name', async () => {
+  const c = await create();
+  const view = await call('read', c);
+  assert.equal(view.name, 'Maya');
+  assert.equal(view.turns[0].role, 'agent');
+  assert.match(view.turns[0].text, /Maya/);
+  assert.equal(view.keyHash, undefined);
+  assert.equal(view.viewKey, undefined);
+  assert.equal(view.uid, undefined);
+  await assert.rejects(call('read', { ...c, key: '0'.repeat(64) }), /unavailable/);
+  await db.doc(`boards/${target.boardId}`).update({
+    cards: [
+      {
+        id: target.cardId,
+        title: 'Picamo',
+        conversation: {
+          provider: 'atlas',
+          atlasId: 'interview-atlas',
+          interview: {
+            ...settings,
+            questions: [{ id: 'new', text: 'Changed?', required: true }],
+          },
+        },
+      },
+    ],
+  });
+  assert.equal((await call('read', c)).settings.questions.length, 3);
+  await db.doc(`boards/${target.boardId}`).update({
+    cards: [
+      {
+        id: target.cardId,
+        title: 'Picamo',
+        conversation: { provider: 'atlas', atlasId: 'interview-atlas', interview: settings },
+      },
+    ],
+  });
+});
+test('text answers are ordered, durable and idempotent; required questions cannot be skipped', async () => {
+  const c = await create('Alex');
+  const request = { ...c, answer: 'I liked the ocean.', requestId: 'first-answer' };
+  await assert.rejects(call('ask', { ...request, skip: true }), /required|answer/);
+  const first = await call('ask', request),
+    again = await call('ask', request);
+  assert.deepEqual(first, again);
+  assert.equal(first.questionIndex, 1);
+  const view = await call('read', c);
+  assert.equal(view.turns.length, 3);
+  assert.equal(view.questionIndex, 1);
+  assert.equal(view.turns.filter((t) => t.role === 'user').length, 1);
+});
+test('preserves long transcripts past the old recap window and pages without dropping first or last turns', async () => {
+  const c = await create('Long interview');
+  for (let i = 0; i < 5; i++)
+    await call('append', {
+      ...c,
+      turns: Array.from({ length: 25 }, (_, n) => ({
+        id: `voice_${i * 25 + n}`,
+        role: n % 2 ? 'agent' : 'user',
+        text: `${i * 25 + n}: ${'long response '.repeat(100)}`,
+      })),
+    });
+  const page1 = await call('read', c),
+    page2 = await call('read', { ...c, cursor: page1.nextCursor });
+  assert.equal(page1.turns.length, 100);
+  assert.equal(page2.turns.length, 26);
+  assert.match(page1.turns[0].text, /Long interview/);
+  assert.match(page2.turns.at(-1).text, /^124:/);
+  await assert.rejects(
+    call('append', { ...c, turns: [{ id: 'voice_0', role: 'user', text: 'Overwrite' }] }),
+    /cannot be overwritten/,
+  );
+  await call('append', {
+    ...c,
+    turns: [{ id: 'voice_0', role: 'user', text: `0: ${'long response '.repeat(100)}` }],
+  });
+  assert.equal(
+    (await f.allInterviewTurns(db.doc(`interview_sessions/${c.sessionId}`))).length,
+    126,
+  );
+});
+test('personal summaries cite actual user turns; fabricated answers and source IDs are discarded', async () => {
+  const c = await create();
+  await answers(c);
+  const value = await summarize(c);
+  assert.equal(value.summary.answers.length, 3);
+  reply = {
+    text: 'Invented',
+    answers: [{ questionId: 'not-a-question', text: 'Invented', sourceTurnIds: ['fake'] }],
+  };
+  await call('correction', {
+    ...c,
+    text: 'Correction: the evening bus was actually helpful.',
+    requestId: 'correction-1',
+  });
+  await assert.rejects(call('prepare', c), /supported/);
+  assert((await call('read', c)).turns.some((t) => t.text.includes('actually helpful')));
+});
+test('submission requires name, email, request consent and answered required questions', async () => {
+  const c = await create();
+  await assert.rejects(
+    call('submit', { ...c, name: 'Maya', email: 'invalid', emailConsent: true }),
+    /valid email/,
+  );
+  await assert.rejects(
+    call('submit', { ...c, name: 'Maya', email: 'maya@example.org', emailConsent: true }),
+    /required questions/,
+  );
+  await answers(c);
+  await summarize(c);
+  await assert.rejects(
+    call('submit', { ...c, name: 'Maya', email: 'maya@example.org' }),
+    /request your recap/,
+  );
+});
+let completed;
+test('submits once, sends a branded personal recap with the complete transcript, and prevents duplicate delivery', async () => {
+  const c = (completed = await create('Email guest'));
+  await answers(c);
+  await summarize(c);
+  await call('submit', {
+    ...c,
+    name: 'Email guest',
+    email: 'guest@example.org',
+    emailConsent: true,
+  });
+  await call('submit', {
+    ...c,
+    name: 'Changed name',
+    email: 'other@example.org',
+    emailConsent: true,
+  });
+  const state = (await db.doc(`interview_sessions/${c.sessionId}`).get()).data();
+  const jobId = `session_${c.sessionId}_${state.revision}`;
+  const before = sent.length;
+  await f.processInterviewJob(jobId);
+  await f.processInterviewJob(jobId);
+  assert.equal(sent.length, before + 1);
+  const message = sent.at(-1);
+  assert.equal(message.to, 'guest@example.org');
+  assert.match(message.html, /LivingWiki/);
+  assert.match(message.html, /Your summary/);
+  const transcript = Buffer.from(message.attachments[0].content, 'base64').toString();
+  assert.match(transcript, /Hi Email guest/);
+  assert.match(transcript, /Late-night transport/);
+  assert.match(message.html, /interview-recap\//);
+  assert.equal((await call('read', c)).emailStatus, 'sent');
+  const stored = (await db.doc(`interview_sessions/${c.sessionId}`).get()).data();
+  const receipt = { sessionId: c.sessionId, key: stored.viewKey };
+  assert.equal((await call('read', receipt)).name, 'Email guest');
+  await assert.rejects(
+    call('append', { ...receipt, turns: [{ id: 'bad', role: 'user', text: 'bad' }] }),
+    /unavailable/,
+  );
+});
+test('private findings and transcripts require the board owner or an authorized administrator', async () => {
+  await assert.rejects(call('findings', target), /Sign in/);
+  await assert.rejects(call('findings', target, 'unrelated-user'), /authorized/);
+  const report = await call('findings', target, 'interview-owner');
+  assert(report.rows.some((r) => r.sessionId === completed.sessionId));
+  assert.equal(report.rows[0].keyHash, undefined);
+  const detail = await call(
+    'detail',
+    { ...target, sessionId: completed.sessionId },
+    'interview-admin',
+  );
+  assert(detail.turns.length >= 7);
+  assert.equal(detail.email, 'guest@example.org');
+  await assert.rejects(
+    call(
+      'detail',
+      { ...target, cardId: 'other', sessionId: completed.sessionId },
+      'interview-owner',
+    ),
+    /unavailable/,
+  );
+});
+test('aggregate counts use validated supporting session IDs and exclude drafts', async () => {
+  await call('refreshFindings', target, 'interview-owner');
+  const state = (await db.collection('interview_findings').get()).docs.find(
+    (d) => d.get('boardId') === target.boardId,
+  );
+  reply = {
+    text: 'People enjoyed the waterfront and wanted transport guidance.',
+    themes: [
+      {
+        label: 'Transport clarity',
+        sessionIds: [completed.sessionId, completed.sessionId, 'invented-session'],
+      },
+    ],
+  };
+  await f.processInterviewJob(`findings_${state.id}_${state.get('revision')}`);
+  const r = await call('findings', target, 'interview-owner');
+  assert.equal(r.aggregate.interviews, 1);
+  assert.equal(r.aggregate.themes[0].count, 1);
+  assert.deepEqual(r.aggregate.themes[0].sessionIds, [completed.sessionId]);
+  assert.equal(
+    (
+      await call(
+        'findings',
+        { ...target, sessionIds: [completed.sessionId], search: 'guest@example.org' },
+        'interview-owner',
+      )
+    ).rows.length,
+    1,
+  );
+});
+test('failed recap delivery leaves the interview and transcript available for a controlled retry', async () => {
+  const c = await create('Retry guest');
+  await answers(c);
+  await summarize(c);
+  await call('submit', {
+    ...c,
+    name: 'Retry guest',
+    email: 'retry@example.org',
+    emailConsent: true,
+  });
+  const state = (await db.doc(`interview_sessions/${c.sessionId}`).get()).data();
+  failMail = true;
+  await f.processInterviewJob(`session_${c.sessionId}_${state.revision}`);
+  failMail = false;
+  const view = await call('read', c);
+  assert.equal(view.status, 'submitted');
+  assert.equal(view.emailStatus, 'failed');
+  assert(view.turns.length >= 7);
+  await call('retry', c);
+  assert.equal((await call('read', c)).emailStatus, 'retry');
+});
+test('voice context is bound to the private interview, and browser messages cannot claim another nonce', async () => {
+  const c = await create('Voice guest');
+  const data = {
+    ...target,
+    experience: 'interview',
+    atlasId: 'interview-atlas',
+    interviewSessionId: c.sessionId,
+    interviewKey: c.key,
+  };
+  assert.match(await f.interviewVoiceContext(data, null), /Voice guest/);
+  await assert.rejects(
+    f.interviewVoiceContext({ ...data, interviewKey: 'b'.repeat(64) }, null),
+    /unavailable/,
+  );
+  await assert.rejects(
+    f.interviewVoiceContext(
+      { ...target, experience: 'talking-card', atlasId: 'interview-atlas' },
+      null,
+    ),
+    /Start this private interview/,
+  );
+  await assert.rejects(
+    call('append', {
+      ...c,
+      nonce: 'stolen_nonce',
+      turns: [{ id: 'voice-test', role: 'user', text: 'Hello' }],
+    }),
+    /unavailable/,
+  );
+});
+test('deleting an interview revokes receipt access, deletes full transcript records and invalidates findings', async () => {
+  const stored = (await db.doc(`interview_sessions/${completed.sessionId}`).get()).data();
+  await call('delete', { ...target, sessionId: completed.sessionId }, 'interview-owner');
+  await assert.rejects(call('read', completed), /unavailable/);
+  await assert.rejects(
+    call('read', { sessionId: completed.sessionId, key: stored.viewKey }),
+    /unavailable/,
+  );
+  assert.equal(
+    (await db.doc(`interview_sessions/${completed.sessionId}`).collection('turns').get()).size,
+    0,
+  );
+  assert.equal((await call('findings', target, 'interview-owner')).aggregate, null);
+});
+test('Firestore clients cannot directly read or write interview records, including public board viewers', async () => {
+  const [host, port] = process.env.FIRESTORE_EMULATOR_HOST.split(':');
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-living-wiki',
+    firestore: {
+      host,
+      port: +port,
+      rules: await readFile(new URL('../../firestore.rules', import.meta.url), 'utf8'),
+    },
+  });
+  try {
+    for (const context of [
+      env.unauthenticatedContext(),
+      env.authenticatedContext('interview-owner'),
+      env.authenticatedContext('unrelated-user'),
+    ]) {
+      const fs = context.firestore();
+      await assertFails(getDoc(doc(fs, `interview_sessions/${completed.sessionId}`)));
+      await assertFails(
+        setDoc(doc(fs, 'interview_jobs/malicious'), {
+          kind: 'session',
+          sessionId: completed.sessionId,
+        }),
+      );
+    }
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('expired answer locks recover and receipt holders can delete only their own interview', async () => {
+  const c = await create('Recovery guest');
+  await db.doc(`interview_sessions/${c.sessionId}`).update({
+    pendingRequest: 'old-request',
+    pendingUntil: Timestamp.fromMillis(Date.now() - 1000),
+  });
+  await call('ask', { ...c, answer: 'Clear signs were helpful.', requestId: 'new-request' });
+  assert.equal((await call('read', c)).questionIndex, 1);
+  const ref = db.doc(`interview_sessions/${c.sessionId}`);
+  const record = (await ref.get()).data();
+  await ref.update({ viewExpiresAt: Timestamp.fromMillis(Date.now() + 60000) });
+  await call('remove', { sessionId: c.sessionId, key: record.viewKey });
+  assert.equal((await ref.get()).exists, false);
+  await assert.rejects(call('read', c), /unavailable/);
+});
+test('verified provider transcripts replace provisional text completely and preserve surrounding text order', async () => {
+  const c = await create('Provider guest');
+  const ref = db.doc(`interview_sessions/${c.sessionId}`);
+  const data = { interviewSessionId: c.sessionId, interviewKey: c.key };
+  await f.registerInterviewVoice(data, 'card_test_provider', 'agent_test');
+  await call('append', {
+    ...c,
+    nonce: 'card_test_provider',
+    turns: [{ id: 'browser_partial', role: 'user', text: 'A partial response' }],
+  });
+  await call('voice', {
+    ...c,
+    nonce: 'card_test_provider',
+    conversationId: 'conv_test',
+    ended: true,
+  });
+  await call('append', {
+    ...c,
+    turns: [{ id: 'later_text', role: 'user', text: 'After voice: better bus maps.' }],
+  });
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      conversation_id: 'conv_test',
+      agent_id: 'agent_test',
+      user_id: 'card_test_provider',
+      status: 'done',
+      transcript: [
+        { role: 'agent', message: 'What stood out?' },
+        { role: 'user', message: 'The full response preserves every original word.' },
+        { role: 'user', message: 'The full response preserves every original word.' },
+      ],
+      metadata: { start_time_unix_secs: 1700000000 },
+    }),
+  });
+  reply = {
+    text: 'Helpful views and bus maps.',
+    answers: [
+      {
+        questionId: settings.questions[0].id,
+        text: 'Full response.',
+        sourceTurnIds: ['card_test_provider_0000001'],
+      },
+    ],
+  };
+  try {
+    await f.processInterviewJob(`session_${c.sessionId}_ended_card_test_provider`);
+  } finally {
+    globalThis.fetch = oldFetch;
+  }
+  const all = await f.allInterviewTurns(ref);
+  assert(!all.some((t) => t.id === 'browser_partial'));
+  assert.equal(
+    all.filter((t) => t.text === 'The full response preserves every original word.').length,
+    2,
+  );
+  assert.equal(all.at(-1).id, 'later_text');
+  assert.equal(
+    (await ref.collection('voices').doc('card_test_provider').get()).get('state'),
+    'verified',
+  );
+});
+test('a wrong or incomplete provider transcript never replaces saved visitor words', async () => {
+  for (const scenario of ['wrong-user', 'empty']) {
+    const c = await create('Guarded voice guest');
+    const nonce = `card_guard_${scenario}`;
+    await f.registerInterviewVoice(
+      { interviewSessionId: c.sessionId, interviewKey: c.key },
+      nonce,
+      'agent_test',
+    );
+    await call('append', {
+      ...c,
+      nonce,
+      turns: [{ id: 'keep_words', role: 'user', text: 'Keep these saved words.' }],
+    });
+    await call('voice', { ...c, nonce, conversationId: 'conv_guard', ended: true });
+    const oldFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({
+      ok: true,
+      json: async () => ({
+        conversation_id: 'conv_guard',
+        agent_id: 'agent_test',
+        user_id: scenario === 'wrong-user' ? 'someone-else' : nonce,
+        status: 'done',
+        transcript: [],
+      }),
+    });
+    try {
+      await f.processInterviewJob(`session_${c.sessionId}_ended_${nonce}`);
+    } finally {
+      globalThis.fetch = oldFetch;
+    }
+    assert((await call('read', c)).turns.some((t) => t.text === 'Keep these saved words.'));
+    assert.equal(
+      (await db.doc(`interview_sessions/${c.sessionId}/voices/${nonce}`).get()).get('state'),
+      'started',
+    );
+  }
+});
+test('only authorized reviewers can queue a failed summary retry', async () => {
+  const c = await create('Summary retry guest');
+  await call('ask', { ...c, answer: 'Useful bus information.', requestId: 'summary-retry' });
+  await db.doc(`interview_sessions/${c.sessionId}`).update({ summaryState: 'failed' });
+  await assert.rejects(
+    call('retrySummary', { ...target, sessionId: c.sessionId }, 'unrelated-user'),
+    /authorized/,
+  );
+  await call('retrySummary', { ...target, sessionId: c.sessionId }, 'interview-owner');
+  assert.equal((await call('read', c)).summaryState, 'pending');
+});
+
+test('the existing voice factory issues a private interview binding and keeps shared memory out', async (context) => {
+  const c = await create('Voice factory guest');
+  const { createElevenLabsVoiceSession } = require('./lib/index');
+  const oldAgent = process.env.ELEVENLABS_AGENT_ID;
+  process.env.ELEVENLABS_AGENT_ID = 'agent_local_fixture';
+  context.after(() => {
+    if (oldAgent === undefined) delete process.env.ELEVENLABS_AGENT_ID;
+    else process.env.ELEVENLABS_AGENT_ID = oldAgent;
+  });
+  context.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ signed_url: 'wss://example.test/interview', voices: [] }),
+  );
+  const data = {
+    ...target,
+    atlasId: 'interview-atlas',
+    experience: 'interview',
+    interviewSessionId: c.sessionId,
+    interviewKey: c.key,
+    anonymousVisitorId: 'visitor_fixture_12345678',
+    connectionType: 'websocket',
+  };
+  const voice = await createElevenLabsVoiceSession.run({ data, rawRequest: { ip: '192.0.2.113' } });
+  assert.equal(voice.signedUrl, 'wss://example.test/interview');
+  assert.equal(voice.boardMemory, null);
+  assert.match(voice.dynamicVariables.atlas_persona_instruction, /Voice factory guest/);
+  assert.match(voice.dynamicVariables.link_delivery_instruction, /private recap form/);
+  assert.equal(
+    (await db.doc(`interview_sessions/${c.sessionId}/voices/${voice.userId}`).get()).get('state'),
+    'issued',
+  );
+  await assert.rejects(
+    createElevenLabsVoiceSession.run({ data: { ...data, interviewKey: 'b'.repeat(64) } }),
+    /unavailable/,
+  );
+});

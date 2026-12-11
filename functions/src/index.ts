@@ -1,3 +1,7 @@
+export { mastermindReview, runMastermindJob, maintainMastermindReviews } from './mastermind-functions';
+import { mastermindVoiceContext, registerMastermindVoice } from './mastermind-functions';
+export { interviewCard, runInterviewJob, recoverInterviewJobs } from './interview-functions';
+import { interviewVoiceContext, registerInterviewVoice } from './interview-functions';
 export { alterEgoShare } from './alter-ego-sharing';
 export { alterEgoBoardCards, retryAlterEgoPublications, cleanupAlterEgoBoardCards } from './alter-ego-board-cards';
 export { alterEgoDesign } from './alter-ego-design';
@@ -16476,7 +16480,9 @@ export const createElevenLabsVoiceSession = onCall(
 
     const atlasId = normalizeAtlasId(request.data?.atlasId);
     const anonymousVisitorId = normalizeAnonymousVisitorId(request.data?.anonymousVisitorId);
-    const alterEgoInstruction = await alterEgoVoiceContext(request.data, request.auth?.uid ?? null);
+    const reviewInstruction = await mastermindVoiceContext(request.data, request.auth?.uid ?? null);
+    const interviewInstruction = await interviewVoiceContext(request.data, request.auth?.uid ?? null);
+    const alterEgoInstruction = reviewInstruction || interviewInstruction || await alterEgoVoiceContext(request.data, request.auth?.uid ?? null);
     const boardMemoryPromise = alterEgoInstruction ? Promise.resolve(null) : tryBoardMemory(request, atlasId || undefined);
     const uid = request.auth?.uid ?? null;
     if (!uid && !anonymousVisitorId) {
@@ -16608,7 +16614,7 @@ export const createElevenLabsVoiceSession = onCall(
         country: voicePreference.country,
       });
     }
-    let visitorId = uid ?? anonymousVisitorId ?? `visitor_${randomUUID()}`;
+    let visitorId = (reviewInstruction || interviewInstruction) ? `card_${randomUUID()}` : uid ?? anonymousVisitorId ?? `visitor_${randomUUID()}`;
     const requestedConnectionType = managedBoardVoice || request.data?.connectionType === 'websocket' ? 'websocket' : 'webrtc';
     const params = new URLSearchParams({
       agent_id: agentId,
@@ -16659,7 +16665,7 @@ export const createElevenLabsVoiceSession = onCall(
     const memoryWaitStarted = Date.now();
     const boardMemory = await withinMemoryBudget(boardMemoryPromise);
     timings.boardMemoryWaitMs = Date.now() - memoryWaitStarted;
-    const transferContext = await verifiedTransferContext(request);
+    const transferContext = (reviewInstruction || interviewInstruction) ? null : await verifiedTransferContext(request);
     if (boardMemory) boardMemory.view.instruction = memoryContext(boardMemory, '', request.data.memoryHandoff);
     if(transferContext && boardMemory) boardMemory.view.instruction += `\n${transferContext}`;
     if (!alterEgoInstruction && (!eventVoice || recordEvent) && atlasRecord && atlasId && request.data?.boardId && request.data?.cardId) {
@@ -16677,6 +16683,8 @@ export const createElevenLabsVoiceSession = onCall(
       if (picamoSession) visitorId = picamoSession;
     }
 
+    if (reviewInstruction) await registerMastermindVoice(request.data, visitorId, agentId, uid || undefined);
+    if (interviewInstruction) await registerInterviewVoice(request.data, visitorId, agentId);
     timings.totalMs = Date.now() - startedAt;
     logger.info('ElevenLabs voice session prepared.', {
       atlasId,
@@ -16757,7 +16765,10 @@ export const createElevenLabsVoiceSession = onCall(
         atlas_name: atlasName ?? '',
         answer_mode: atlasRecord?.['default_answer_mode'] === 'internet' ? 'internet' : 'wiki',
         visitor_id: visitorId,
-        link_delivery_instruction: alterEgoInstruction
+        review_available: !!reviewInstruction,
+        link_delivery_instruction: reviewInstruction ? 'The private review panel handles synthesis and email recap after the discussion. Do not ask for spoken emails or claim anything was sent.' : interviewInstruction
+          ? 'After the interview, invite the participant to finish and enter their email in the private recap form. Do not ask for spoken email addresses or claim a recap has been sent.'
+          : alterEgoInstruction
           ? 'After the approved interview questions, invite the guest to finish. The private delivery form collects their email and sends their fictional character souvenir. Do not request an email address in the conversation.'
           : eventVoice
           ? 'Use the in-card itinerary preview. Send recap includes any itinerary and an edit link. The visitor enters their email in the form.'

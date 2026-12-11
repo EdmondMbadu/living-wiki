@@ -37,7 +37,7 @@
           }
         </nav>
       }
-      @if (!alterEgoSession() && boardId() && cardId() && conversationStage() === 'conversation') {
+      @if (!guidedSession() && boardId() && cardId() && conversationStage() === 'conversation') {
         <div class="talking-chat__memory">
           <button type="button" class="talking-chat__memory-toggle" [attr.aria-expanded]="memoryOpen()" aria-controls="talking-board-memory" (click)="showMemory()">
             <span class="material-symbols-outlined" aria-hidden="true">neurology</span><span i18n>Memory for this board</span>
@@ -71,9 +71,9 @@
         </div>
       }
       @if(conversationStage() === 'conversation') {
-        <app-talking-card-switcher [peers]="transferPeers()" [proposal]="transferProposal()" [voice]="conversationMode() === 'voice'" [busy]="transferring() || transferChecking() || submitting() || voiceStatus() === 'connecting'" [error]="transferError()"
+        <app-talking-card-switcher [peers]="transferPeers()" [proposal]="transferProposal()" [voice]="conversationMode() === 'voice'" [busy]="transferProgress() || submitting() || voiceStatus() === 'connecting'" [error]="transferError()"
           (selected)="continueWithPeer($event)" (dismissed)="dismissTransfer()" (retry)="loadTransferPeers()">
-          @if(!alterEgoSession() && transferService.earlier(boardId()).length){
+          @if(!guidedSession() && transferService.earlier(boardId()).length){
             <details class="talking-chat__transfer-history"><summary>Earlier in this board conversation</summary>
               @for(segment of transferService.earlier(boardId());track $index){<strong>{{segment.name}}</strong>@for(turn of segment.turns;track $index){<p><b>{{turn.role==='user'?'You':segment.name}}:</b> {{turn.text}}</p>}}
             </details>
@@ -81,8 +81,7 @@
         </app-talking-card-switcher>
       }
     @if(conversationStage() === 'conversation'){
-    @if(transferChecking() && !transferring()){<app-card-progress label="Finding the right guide…" detail="Checking the available guides on this board. Your conversation is kept here." />}
-    @if(transferring()) {<app-card-progress [label]="transferLabel()" detail="Finishing the current connection and preparing the next guide. Your conversation stays on this board." />}
+    @if(transferProgress()) {<app-card-progress [label]="transferProgressLabel()" detail="Your conversation will continue automatically. No button is needed." />}
     @if(transferArrival(); as arrival){<p class="talking-chat__analytics-note" role="status">You’re now with {{avatarName()}} · continued from {{arrival.sourceName}}</p>}
 
     }
@@ -126,7 +125,19 @@
         }
       </div>
     }
-    @if (!alterEgoSession() && !eventGuide() && conversationStage() === 'conversation') {<p class="talking-chat__analytics-note" i18n>Conversations may be reviewed by this avatar’s administrators.</p>}
+    @if (interviewSession(); as interview) {
+      <section class="talking-chat__analytics-note" aria-live="polite">
+        @if (conversationMode() === 'text') {
+          @if (interviewQuestionIndex() < (interviewSettings()?.questions?.length || 0)) {
+            <span>Question {{ interviewQuestionIndex()+1 }} of {{ interviewSettings()?.questions?.length }}</span>
+            @if (!interviewSettings()?.questions?.[interviewQuestionIndex()]?.required) { <button type="button" [disabled]="submitting()" (click)="skipInterviewQuestion()">Skip optional question</button> }
+          } @else { <span>All approved questions asked. Choose Finish to review your recap.</span> }
+        } @else { <span>Guided interview · {{ interviewSettings()?.questions?.length }} approved questions</span> }
+        @if(interviewSaving()){<span role="status">Saving your conversation…</span>}
+        @if(interviewSaveError()){<p role="alert">{{interviewSaveError()}} <button type="button" [disabled]="interviewSaving()" (click)="flushInterviewTurns()">Retry saving</button></p>}
+      </section>
+    }
+    @if (!guidedSession() && !eventGuide() && conversationStage() === 'conversation') {<p class="talking-chat__analytics-note" i18n>Conversations may be reviewed by this avatar’s administrators.</p>}
 
     @if (conversationStage() === 'closing') {
       <div class="talking-chat__sponsor-closing" aria-live="polite">
@@ -320,12 +331,12 @@
             </div>
 
             <div class="talking-chat__voice-details">
-              @if (voiceStatus() === 'connecting') {
+              @if (voiceStatus() === 'connecting' && !transferProgress()) {
                 <app-card-progress label="Connecting to the character…" [detail]="voiceConnectingDetail()" />
-              } @else if (voiceStatus() === 'connected' && voiceAwaitingReply()) {
+              } @else if (voiceStatus() === 'connected' && voiceAwaitingReply() && !transferProgress()) {
                 <app-card-progress label="Preparing a reply…" detail="Your message was received. The character is preparing an answer." />
               }
-              @if (voiceStatus() === 'idle') {
+              @if (voiceStatus() === 'idle' && !transferProgress()) {
                 <h3 class="talking-chat__greeting">{{ greeting() }}</h3>
                 @if (cardSubtitle() || eventGuide()) { <p class="talking-chat__role" [attr.dir]="contentDirection()" [attr.lang]="contentLocale()">{{ cardSubtitle() || templateText.message21 }}</p> }
                 @if (eventGuide()) { <p class="talking-chat__invitation" i18n>Ask me anything. I’m here to help.</p> }
@@ -368,7 +379,7 @@
                 <p class="talking-chat__voice-error" role="alert">{{ errorMessage() }}</p>
               }
 
-              <div class="talking-chat__call-actions">
+              <div class="talking-chat__call-actions" [hidden]="transferProgress()">
                 @if (voiceStatus() === 'connected') {
                   <button type="button" class="talking-chat__round-control" [attr.aria-label]="voiceMuted() ? templateText.message19 : templateText.message20" (click)="toggleMute()">
                     <span class="material-symbols-outlined">{{ voiceMuted() ? 'mic_off' : 'mic' }}</span>

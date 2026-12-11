@@ -683,9 +683,15 @@ export class ChatService {
     memoryHandoff?: unknown;
     transferContext?: unknown;
     analyticsVisitorId?: string;
-    experience?: 'talking-card' | 'event-talking-card' | 'alter-ego';
+    experience?: 'talking-card' | 'event-talking-card' | 'alter-ego' | 'interview' | 'mastermind';
     alterEgoSessionId?: string;
     alterEgoKey?: string;
+    reviewSessionId?: string;
+    reviewKey?: string;
+    reviewVersion?: number;
+    reviewHandoff?: unknown;
+    interviewSessionId?: string;
+    interviewKey?: string;
     eventVoiceHistoryVersion?: number;
     voiceCreditMode?: 'paid';
     boardId?: string | null;
@@ -710,9 +716,15 @@ export class ChatService {
         memoryHandoff?: unknown;
     transferContext?: unknown;
         analyticsVisitorId?: string;
-        experience?: 'talking-card' | 'event-talking-card' | 'alter-ego';
+        experience?: 'talking-card' | 'event-talking-card' | 'alter-ego' | 'interview' | 'mastermind';
     alterEgoSessionId?: string;
     alterEgoKey?: string;
+    reviewSessionId?: string;
+    reviewKey?: string;
+    reviewVersion?: number;
+    reviewHandoff?: unknown;
+    interviewSessionId?: string;
+    interviewKey?: string;
         eventVoiceHistoryVersion?: number;
         voiceCreditMode?: 'paid';
         boardId?: string | null;
@@ -737,6 +749,8 @@ export class ChatService {
       transferContext: options.transferContext,
       analyticsVisitorId: options.analyticsVisitorId,
       experience: options.experience,
+      ...(options.experience === 'mastermind' ? {reviewSessionId:options.reviewSessionId,reviewKey:options.reviewKey,reviewVersion:options.reviewVersion,reviewHandoff:options.reviewHandoff} : {}),
+      ...(options.experience === 'interview' ? {interviewSessionId:options.interviewSessionId,interviewKey:options.interviewKey} : {}),
       ...(options.experience === 'alter-ego' ? {
         alterEgoSessionId: options.alterEgoSessionId,
         alterEgoKey: options.alterEgoKey,

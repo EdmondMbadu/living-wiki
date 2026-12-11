@@ -1,3 +1,4 @@
+import { INTERVIEW_DEFAULTS } from '../../../functions/src/interview-model';
 import { signal } from '@angular/core';
 import { FirebaseError } from 'firebase/app';
 import type { TalkingCardEditorResult } from './talking-card';
@@ -94,6 +95,22 @@ describe('Talking Card board persistence', () => {
       expect(component.closeTalkingCardEditor).toHaveBeenCalled();
     });
   }
+
+  it('preserves interview questions on creation, reload and edit without changing other cards',async()=>{
+    const {component,board}=ordinaryBoardHarness();
+    await component.addTalkingCard({...result,interview:structuredClone(INTERVIEW_DEFAULTS)});
+    const saved=component.persistAndReplaceBoard.calls.mostRecent().args[0];
+    const card=component.cardFromRecord(JSON.parse(JSON.stringify(saved.cards.at(-1))));
+    expect(card.conversation.interview).toEqual(INTERVIEW_DEFAULTS);
+    expect(card.tags).toContain('interview-talking-card');
+    board.cards=saved.cards;
+    const updated={...structuredClone(INTERVIEW_DEFAULTS),title:'Tell us more',questions:[{id:'one',text:'What could improve?',required:true}]};
+    await component.addTalkingCard({...result,cardId:card.id,placement:'keep',interview:updated});
+    const edited=component.persistAndReplaceBoard.calls.mostRecent().args[0];
+    expect(edited.cards.length).toBe(saved.cards.length);
+    expect(edited.cards.at(-1).conversation.interview).toEqual(updated);
+    expect(edited.cards[0]).toEqual(saved.cards[0]);
+  });
 
   it('preserves the published event dataset reference on creation, reload, and edit', async () => {
     const { component, board } = ordinaryBoardHarness();

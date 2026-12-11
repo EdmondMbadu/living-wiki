@@ -1,0 +1,50 @@
+# Private Mastermind Reviews
+
+A board owner can enable **Mastermind Reviews** in Board Settings and choose a host from at least two regular Talking Cards. Event, Alter Ego and Interview cards do not participate. Team workspaces are excluded from this first version. The document entry starts collapsed under the board hero; ordinary card conversations retain their existing paths.
+
+## Visitor experience
+
+The visitor supplies a review goal and a document/image (up to 20 MiB), or pastes an idea. Account names and email addresses prefill the private forms and remain editable. The visitor agrees to the private review notice before processing. Upload progress, reading status, advisor preparation, transcript synchronization, synthesis, and email delivery have explicit states and retry controls.
+
+The host opens first and recommends advisors from the actual board roster. Each advisor's initial assessment uses the same versioned original source and forms independently of other advisor opinions. Text and voice reuse the shared Talking Card component, including interruptions and approved automatic transfers. “Next advisor” and explicit named transfers stay inside the private review; they never stage private messages in the ordinary board transfer cache or board visitor memory.
+
+The report separates individual assessments, written perspectives versus discussed advisors, and synthesis. A synthesis uses the complete saved transcript, not the short transfer context. Voice transcripts must be verified against ElevenLabs agent ID, conversation ID, and the server-issued review/card/version nonce before synthesis. Downloadable transcripts retain speaker attribution and all saved turns, with paginated reads beyond 100 messages.
+
+An original source is immutable after ingestion. Starting a different document or revision creates a fresh review/round, so expert feedback and citations cannot silently mix versions.
+
+## Source handling and limits
+
+- PDF: Gemini multimodal reading of text and diagrams; up to 60 pages. Missing or unreadable pages are reported. The source is not added to a permanent provider knowledge base.
+- PNG/JPG: visual reading and text extraction, distinguishing observations from interpretations.
+- DOCX/PPTX: existing extraction helpers preserve paragraphs/slide numbers. Embedded images, charts, and layout are explicitly not reviewed; PDF/images provide visual feedback.
+- TXT/Markdown/pasted text: original passages with paragraph/line references.
+- Maximum extracted source: 180,000 characters / 450 passages. Maximum complete transcript: 200,000 characters. Oversized or unreadable inputs fail visibly rather than silently truncating an entire project.
+- Office ZIP expansion is bounded. Private Cloud Storage resumable sessions validate expected byte count. Uploads have no Firebase download token or public read rule.
+
+## Privacy and authorization
+
+`mastermind_reviews/{id}` stores the private source brief, goal, owner UID (optional), expiry, source hash/version, and hashed participant capability. Nested `passages`, `feedback`, `turns`, `requests`, and `voices` remain server-only under default-deny Firestore rules. Original files use `mastermind-originals/{id}/source`, also default-denied in Storage. The existing wiki document trigger ignores this prefix.
+
+The public board stores only `{mastermind: {enabled, hostCardId}}`. Its existing owner-only validators type-check this optional configuration. Being a board owner or platform admin does not grant access to somebody else's private review. A signed-in creator may resume their own reviews; guests resume with their secret capability. Email receipts use a separate read-only capability in a URL fragment. Private routes are excluded from analytics and assistant context. Never log document text or capabilities.
+
+Reviews expire after 30 days. The scheduled worker deletes expired originals and the entire nested review tree and removes expired jobs/rate limits. A visitor with the participant capability can delete earlier. Source content remains private to the review; AI and voice processing follows existing provider policies. This feature does not promise provider-side erasure beyond those policies.
+
+## Email and background recovery
+
+`mastermindReview` handles authenticated/capability-bound actions. `runMastermindJob` processes durable email/voice jobs; `maintainMastermindReviews` recovers jobs each minute and cleans expiry. Email statuses are `queued`, `sending`, `accepted` (SendGrid accepted, not a delivered-inbox guarantee), `failed` (definitive 4xx), or `uncertain`. Ambiguous outcomes are not automatically resent. A stale sending lease becomes uncertain. Explicit retry is rate-limited.
+
+Recaps contain the synthesis, named advisor highlights, next steps, private report link and full text transcript attachment. The original document is never attached. Delivery uses the application's existing branded SendGrid identity. No new billing or Platinum entitlements are introduced.
+
+The additive ElevenLabs migration (`scripts/configure-mastermind-voice.mjs`) inspects by default. `--apply` backs up the shared agent, adds `lookup_review_document`, defaults `review_available` to false, and verifies the existing voice/model/tools/privacy settings remain intact. The client fulfills lookups using the current review capability and the server-issued card/version nonce; no arbitrary review identifier comes from the model.
+
+## Verification
+
+UI suite: `npm run test:mastermind`. Backend and board regression suite:
+
+```
+node scripts/run-firestore-rule-tests.mjs tests/firestore/mastermind.integration.test.mjs tests/firestore/board-save.rules.test.mjs tests/firestore/talking-card-transfer.integration.test.mjs tests/firestore/talking-card.integration.test.mjs tests/firestore/event-guide.integration.test.mjs tests/firestore/interview.integration.test.mjs
+```
+
+Tests cover two visitors/reviews on one board, read-only receipts, account resume boundaries, expiry, nonexistent/deleted experts, version and voice nonce binding, independently grounded feedback, idempotent text requests, full long transcripts, email ambiguity, and direct Firestore read denial. Board regression checks preserve old visibility, language settings, and generated media while rejecting malformed/cross-owner configuration writes.
+
+Live QA on 2026-12-11 also verified DOCX/PPTX/PDF/PNG/JPG private uploads, two-advisor text review and synthesis, a real voice document lookup using the app's session factory, SendGrid sandbox validation (no delivered email), anonymous 403 responses for stored originals, and the existing Benjamin Franklin arrival behavior. The legacy PDF parser can reject otherwise valid design PDFs; the visual reader is used in that case and the report explicitly warns when the page count could not be independently verified. The board entry and all new report routes passed the production bundle budgets across every locale.

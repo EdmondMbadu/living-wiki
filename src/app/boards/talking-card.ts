@@ -1,3 +1,4 @@
+import { interviewSettings, type InterviewSettings } from '../../../functions/src/interview-model';
 import { transferSettings, type TalkingCardTransferSettings } from '../../../functions/src/talking-card-transfer-model';
 import { alterEgoSettings, type AlterEgoSettings } from '../../../functions/src/alter-ego-model';
 import { normalizeSponsorshipChoice, type Sponsorship, type SponsorshipChoice } from '../../../functions/src/talking-card-sponsorship';
@@ -24,11 +25,12 @@ export type BoardCardConversation = {
   sponsorship?: SponsorshipChoice;
   event?: EventGuideSettings;
   alterEgo?: AlterEgoSettings;
+  interview?: InterviewSettings;
   transfer?: TalkingCardTransferSettings;
 };
 
 export type TalkingCardEditorPrefill = {
-  experience?: 'real-estate' | 'event' | 'alter-ego';
+  experience?: 'real-estate' | 'event' | 'alter-ego' | 'interview';
   draftKey?: string;
   propertyTitle?: string;
   imageUrl?: string;
@@ -48,6 +50,7 @@ export type TalkingCardEditorResult = {
   boardSponsorship?: Sponsorship | null;
   event?: EventGuideSettings;
   alterEgo?: AlterEgoSettings;
+  interview?: InterviewSettings;
   transfer?: TalkingCardTransferSettings;
   atlasId: string;
   title: string;
@@ -161,6 +164,7 @@ export function normalizeBoardCardConversation(value: unknown): BoardCardConvers
   const actions = normalizeTalkingCardActions(data['actions']);
   const event = eventSettings(data['event']);
   const alterEgo = event ? null : alterEgoSettings(data['alterEgo']);
+  const interview = event || alterEgo ? null : interviewSettings(data['interview']);
   const starters = Array.isArray(data['starters'])
     ? Array.from(new Set(data['starters']
         .map((item) => cleanString(item, STARTER_MAX_LENGTH))
@@ -177,6 +181,7 @@ export function normalizeBoardCardConversation(value: unknown): BoardCardConvers
     ...(actions.length ? { actions } : {}),
     ...(event ? { event } : {}),
     ...(alterEgo ? { alterEgo } : {}),
+    ...(interview ? { interview } : {}),
     ...(starters.length ? { starters } : {}),
     ...(data['transfer'] ? {transfer:transferSettings(data['transfer'])} : {}),
   };

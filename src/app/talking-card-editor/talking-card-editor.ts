@@ -1,3 +1,5 @@
+import { InterviewSetup } from '../interview/interview-setup';
+import { INTERVIEW_DEFAULTS, interviewSettings, type InterviewSettings } from '../../../functions/src/interview-model';
 import { AlterEgoDesignEditor } from '../alter-ego/alter-ego-design-editor';
 import { transferSettings, type TalkingCardTransferSettings } from '../../../functions/src/talking-card-transfer-model';
 import { ALTER_EGO_DEFAULTS, alterEgoSettings, type AlterEgoSettings } from '../../../functions/src/alter-ego-model';
@@ -63,7 +65,7 @@ function completeSponsorMessage(message: string): boolean {
 
 @Component({
   selector: 'app-talking-card-editor',
-  imports: [FormsModule, BackdropDismissDirective, NgTemplateOutlet, EventGuideSetup, StudioVoiceDesigner, AlterEgoDesignEditor],
+  imports: [FormsModule, BackdropDismissDirective, NgTemplateOutlet, EventGuideSetup, StudioVoiceDesigner, AlterEgoDesignEditor, InterviewSetup],
   templateUrl: './talking-card-editor.html',
   styleUrl: './talking-card-editor.css',
 })
@@ -280,6 +282,10 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   readonly draftReady = signal(false);
   readonly draftStatus = signal<'restored' | 'saved' | null>(null);
   private readonly designEditor = viewChild(AlterEgoDesignEditor);
+  readonly interviewStep = signal<'questions' | 'avatar'>('questions');
+  readonly interviewQuestionsValid = computed(() => !!interviewSettings(this.interviewDraft()));
+  readonly interviewDraft = signal<InterviewSettings>(structuredClone(INTERVIEW_DEFAULTS));
+  readonly isInterviewSetup = computed(() => this.prefill()?.experience === 'interview' || !!this.editingCard()?.conversation.interview);
   readonly alterEgoDraft = signal<AlterEgoSettings>(structuredClone(ALTER_EGO_DEFAULTS));
   readonly isAlterEgoSetup = computed(() => this.prefill()?.experience === 'alter-ego' || !!this.editingCard()?.conversation.alterEgo);
   updateAlterEgo(field: 'title'|'world'|'portraitStyle', value: string): void { this.alterEgoDraft.update(d => ({...d,[field]:value})); }
@@ -675,6 +681,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     return null;
   });
   readonly canSave = computed(() => {
+    if (this.isInterviewSetup() && !interviewSettings(this.interviewDraft())) return false;
     if (this.isAlterEgoSetup() && (!alterEgoSettings(this.alterEgoDraft()) || this.designEditor()?.savingBlocked())) return false;
     if (this.voiceChoice() === 'catalog' && (!this.availableCatalogVoiceIds()?.includes(this.catalogVoiceId()) || this.catalogVoicesLoading())) return false;
     if (this.isEventSetup()) {
@@ -705,6 +712,8 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
 
   async ngOnInit(): Promise<void> {
     if (this.editingCard()) {
+      const savedInterview = interviewSettings(this.editingCard()?.conversation.interview);
+      if (savedInterview) this.interviewDraft.set(savedInterview);
       const savedAlterEgo = alterEgoSettings(this.editingCard()?.conversation.alterEgo);
       if (savedAlterEgo) this.alterEgoDraft.set(savedAlterEgo);
       const settings = this.editingCard()?.conversation.event;
@@ -1563,6 +1572,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
         subtitle,
         imageUrl,
         ...(event ? { event } : {}),
+        ...(this.isInterviewSetup() ? {interview:interviewSettings(this.interviewDraft())!} : {}),
         ...(this.isAlterEgoSetup() ? {alterEgo:alterEgoSettings(this.alterEgoDraft())!} : {}),
         ...(this.isEditing() || this.isRealEstateSetup() ? { personaPrompt: this.personaPrompt().trim().slice(0, 40000) } : {}),
         transfer:this.transferDraft(),
@@ -1629,6 +1639,8 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     }
     const record = await this.draftStore.load(key);
     if (record) {
+      const savedInterview = interviewSettings(record.interviewDraft, true);
+      if (this.isInterviewSetup() && savedInterview) this.interviewDraft.set(savedInterview);
       const savedAlterEgo = alterEgoSettings(record.alterEgoDraft, true);
       if (this.isAlterEgoSetup() && savedAlterEgo) this.alterEgoDraft.set(savedAlterEgo);
       this.mode.set(record.mode);
@@ -1737,6 +1749,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
       uploadedImageUrl: this.uploadedImageUrl(),
       documentFiles: this.documentFiles(),
       emailBannerFile: this.eventEmailBannerFile(),
+      ...(this.isInterviewSetup() ? {interviewDraft:this.interviewDraft()} : {}),
       ...(this.isAlterEgoSetup() ? {alterEgoDraft:this.alterEgoDraft()} : {}),
       ...(this.isEventSetup() ? { eventDraft: { settings: this.eventSettingsDraft(), dataset: this.eventDatasetDraft() } } : {}),
       updatedAt: new Date().toISOString(),

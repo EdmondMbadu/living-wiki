@@ -21,6 +21,7 @@ function harness(): any {
     talkingCardEditingCardId: signal(null),
     eventTalkingCardSetup: signal(false),
     alterEgoTalkingCardSetup: signal(false),
+    interviewTalkingCardSetup: signal(false),
     listingTalkingCardSetup: signal(null),
     openGeneralCardEditor: jasmine.createSpy('openGeneralCardEditor'),
     openSpecialCardEditor: jasmine.createSpy('openSpecialCardEditor'),
