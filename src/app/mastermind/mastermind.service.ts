@@ -1,7 +1,27 @@
 import { Injectable } from '@angular/core';
 import { httpsCallable } from 'firebase/functions';
 import { getFirebaseFunctions } from '../firebase.client';
-import type { ReviewCredential, ReviewView } from '../../../functions/src/mastermind-model';
+import type {
+  ReviewCredential,
+  ReviewProgress,
+  ReviewView,
+} from '../../../functions/src/mastermind-model';
+
+type AdvanceResult = { view?: ReviewView };
+
+export async function consumeReviewProgress(
+  response: { stream: AsyncIterable<ReviewProgress>; data: Promise<AdvanceResult> },
+  report: (update: ReviewProgress) => void,
+) {
+  // Firebase can reject both promises on the same network error. Always observe both.
+  const [result] = await Promise.all([
+    response.data,
+    (async () => {
+      for await (const update of response.stream) report(update);
+    })(),
+  ]);
+  return result;
+}
 @Injectable({ providedIn: 'root' })
 export class MastermindService {
   async call<T>(action: string, data: object = {}): Promise<T> {
@@ -25,14 +45,35 @@ export class MastermindService {
     }
     return { ...first, turns, nextCursor: null };
   }
-  async advance(c: ReviewCredential, cardId?: string) {
-    // enter already prepares missing feedback and saves the opening atomically
-    // with respect to duplicate opening IDs. Older deployments return no view.
-    const result = await this.call<{ view?: ReviewView }>(cardId ? 'enter' : 'ingest', {
-      ...c,
-      ...(cardId ? { cardId } : {}),
-      returnView: true,
-    });
+  async advance(c: ReviewCredential, cardId?: string, report?: (update: ReviewProgress) => void) {
+    const action = cardId ? 'enter' : 'ingest';
+    const payload = { ...c, ...(cardId ? { cardId } : {}), returnView: true };
+    let result: AdvanceResult;
+    if (
+      report &&
+      typeof ReadableStream !== 'undefined' &&
+      typeof AbortSignal.timeout === 'function'
+    ) {
+      const functions = getFirebaseFunctions();
+      if (!functions) throw new Error('Reviews are available in your browser.');
+      const callable = httpsCallable<object, AdvanceResult, ReviewProgress>(
+        functions,
+        'mastermindReview',
+      );
+      const signal = AbortSignal.timeout(125000);
+      try {
+        const response = await callable.stream({ ...payload, action }, { signal });
+        result = await consumeReviewProgress(response, report);
+      } catch (error) {
+        if (signal.aborted || error instanceof TypeError)
+          throw Object.assign(new Error('Review status could not be confirmed.'), {
+            code: 'functions/unavailable',
+          });
+        throw error;
+      }
+    } else {
+      result = await this.call<AdvanceResult>(action, payload);
+    }
     return this.read(c, result.view);
   }
   ask(

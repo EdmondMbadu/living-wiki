@@ -16,19 +16,21 @@ import { AuthService } from '../auth.service';
 import { CardProgress } from '../card-progress/card-progress';
 import { TalkingCardConversationComponent } from '../talking-card-conversation/talking-card-conversation';
 import { trapCardDialogFocus } from '../boards/card-dialog-focus';
+import { MastermindProgress } from './mastermind-progress';
 import { MastermindSessions } from './mastermind-sessions';
 import { MastermindService } from './mastermind.service';
 import {
   DEFAULT_REVIEW_GOAL,
   REVIEW_NOTICE,
   type ReviewCredential,
+  type ReviewProgress,
   type ReviewExpert,
   type ReviewView,
 } from '../../../functions/src/mastermind-model';
 import type { BoardTranslationLanguage } from '../boards/board-translation';
 @Component({
   selector: 'app-mastermind-workspace',
-  imports: [FormsModule, CardProgress, TalkingCardConversationComponent],
+  imports: [FormsModule, CardProgress, MastermindProgress, TalkingCardConversationComponent],
   templateUrl: './mastermind-workspace.html',
   styleUrl: './mastermind.css',
 })
@@ -60,6 +62,16 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
   readonly error = signal('');
   readonly status = signal('Opening your private review…');
   readonly percent = signal<number | null>(null);
+  readonly progress = signal<ReviewProgress | null>(null);
+  readonly destination = signal<ReviewExpert | null>(null);
+  readonly departing = signal<ReviewExpert | null>(null);
+  readonly leaving = signal(false);
+  readonly initialChat = signal(false);
+  readonly transitionVoice = signal(false);
+  readonly showingProgress = computed(() => this.leaving() || (this.busy() && this.step() > 0));
+  private readonly report = (item: ReviewProgress) => {
+    if (!this.destroyed) this.progress.set(item);
+  };
   readonly talking = signal(false);
   readonly voiceArrival = signal(false);
   readonly handoff = signal<Array<{ role: 'user' | 'agent'; text: string }>>([]);
@@ -99,7 +111,7 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
       typeof requestAnimationFrame === 'undefined' ||
       !this.embedded() ||
       this.destroyed ||
-      this.talking()
+      (this.talking() && !this.leaving())
     )
       return;
     requestAnimationFrame(() => {
@@ -206,6 +218,11 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
       this.busy.set(false);
       this.percent.set(null);
       this.step.set(0);
+      this.progress.set(null);
+      this.leaving.set(false);
+      this.departing.set(null);
+      this.destination.set(null);
+      this.initialChat.set(false);
       this.poll();
     }
   }
@@ -296,11 +313,12 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
     const c = this.credential()!;
     let v: ReviewView;
     try {
-      v = await this.api.advance(c);
+      v = await this.api.advance(c, undefined, this.report);
     } catch (error) {
       if (!this.uncertainResult(error) || this.destroyed) throw error;
       // The reader can persist the source even if the callable response fails.
       // Check that same review before retrying any work or replacing its file.
+      this.progress.set(null);
       this.status.set('Checking your saved review…');
       v = await this.api.read(c);
     }
@@ -380,10 +398,23 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
       c = this.credential(),
       expert = v?.experts.find((x) => x.cardId === cardId);
     if (!v || !c || !expert || v.readOnly || v.state !== 'ready') return;
+    this.initialChat.set(this.step() === 2);
+    this.progress.set(null);
+    this.transitionVoice.set(voice);
+    this.destination.set(expert);
+    this.leaving.set(false);
     this.step.set(3);
     this.focusPanel();
     this.status.set('Opening your chat with ' + expert.name + '…');
-    const updated = await this.api.advance(c, cardId);
+    let updated: ReviewView;
+    try {
+      updated = await this.api.advance(c, cardId, this.report);
+    } catch (error) {
+      if (!this.uncertainResult(error) || this.destroyed) throw error;
+      // A dropped response can follow a successful, persisted advisor opening.
+      updated = await this.api.read(c);
+      if (!updated.turns.some((t) => t.cardId === cardId && t.role === 'agent')) throw error;
+    }
     if (this.destroyed) return;
     this.applyView(updated);
     if (!updated.feedback.some((f) => f.cardId === cardId) || updated.state !== 'ready')
@@ -399,12 +430,20 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
   async discuss(cardId: string, voice = false, language?: BoardTranslationLanguage) {
     await this.run('Opening your discussion…', () => this.enter(cardId, voice, language));
   }
+  changingAdvisor(cardId: string | null) {
+    const next = this.view()?.experts.find((e) => e.cardId === cardId);
+    this.departing.set(next ? this.advisor() : null);
+    this.destination.set(next || null);
+    this.leaving.set(!!next);
+    if (next) this.focusPanel();
+  }
   async transfer(event: {
     cardId: string;
     voice: boolean;
     language: BoardTranslationLanguage;
     handoff?: Array<{ role: 'user' | 'agent'; text: string }>;
   }) {
+    this.departing.set(this.advisor());
     this.talking.set(false);
     this.handoff.set(event.handoff || []);
     await this.discuss(event.cardId, event.voice, event.language);
@@ -521,13 +560,13 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
       }
   }
   dismiss() {
-    if (!this.busy()) {
+    if (!this.busy() && !this.leaving()) {
       this.talking.set(false);
       this.onDismiss()();
     }
   }
   @HostListener('keydown', ['$event']) keydown(e: KeyboardEvent) {
-    if (this.embedded() && !this.talking()) {
+    if (this.embedded() && (!this.talking() || this.leaving())) {
       if (e.key === 'Escape') this.dismiss();
       if (e.key === 'Tab') trapCardDialogFocus(e, this.element.nativeElement);
     }

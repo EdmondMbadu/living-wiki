@@ -147,7 +147,8 @@ describe('TalkingCardConversationComponent', () => {
     expect(route).not.toHaveBeenCalled();
     expect(ask).toHaveBeenCalledWith(jasmine.objectContaining({sessionId:'review-private',version:1}),'host','Please critique my private design',jasmine.any(String),[]);
     expect(memoryService.load).not.toHaveBeenCalled();expect(chatService.askScoped).not.toHaveBeenCalled();expect(chatService.askPublic).not.toHaveBeenCalled();
-    const next=spyOn(c.reviewPeerRequested,'emit');await c.continueWithPeer('peer');expect(next).toHaveBeenCalledWith(jasmine.objectContaining({cardId:'peer',voice:false,language:'en'}));
+    const switching = spyOn(c.reviewChanging, 'emit');
+    const next=spyOn(c.reviewPeerRequested,'emit');await c.continueWithPeer('peer');expect(switching).toHaveBeenCalledWith('peer');expect(switching).toHaveBeenCalledBefore(next);expect(next).toHaveBeenCalledWith(jasmine.objectContaining({cardId:'peer',voice:false,language:'en'}));
     expect(memoryService.rememberHandoff).not.toHaveBeenCalled();f.destroy();
   });
   it('sends the review identity, file and bound document lookup into the voice session', async () => {
@@ -186,6 +187,167 @@ describe('TalkingCardConversationComponent', () => {
     expect(reply).toContain('$248');
     f.destroy();
   });
+  async function advisorCall() {
+    const f = TestBed.createComponent(TalkingCardConversationComponent);
+    const c = f.componentInstance;
+    f.componentRef.setInput('atlasId', atlas.id);
+    f.componentRef.setInput('boardId', 'board');
+    f.componentRef.setInput('cardId', 'host');
+    f.componentRef.setInput('reviewSession', {sessionId:'review-private', key:'a'.repeat(64), version:1});
+    f.componentRef.setInput('reviewExperts', [
+      ['host','Napoleon Hill'], ['tagore','Rabindranath Tagore'],
+      ['eleanor','Eleanor Roosevelt'], ['theodore','Theodore Roosevelt'],
+    ].map(([cardId,name]) => ({cardId,name,atlasId:cardId,imageUrl:'',specialty:'Projects'})));
+    const client = await import('@elevenlabs/client');
+    const end = jasmine.createSpy('end').and.resolveTo();
+    const volume = jasmine.createSpy('volume');
+    const connect = spyOn(client.Conversation,'startSession').and.resolveTo({
+      endSession:end, setVolume:volume, sendContextualUpdate:()=>{}, getInputVolume:()=>0, getOutputVolume:()=>0,
+    } as never);
+    chatService.createElevenLabsVoiceSession.and.resolveTo({
+      signedUrl:'wss://example.test',userId:'card_review',
+      dynamicVariables:{review_available:true,atlas_persona_instruction:'Review Willow.pdf'},
+    });
+    const route = jasmine.createSpy('route').and.resolveTo({kind:'none',peers:[],reason:''});
+    TestBed.inject(TalkingCardTransferService).route = route;
+    const sync = spyOn(TestBed.inject(MastermindService), 'voice').and.resolveTo({});
+    const next = spyOn(c.reviewPeerRequested, 'emit');
+    const changing = spyOn(c.reviewChanging, 'emit');
+    f.detectChanges();
+    await f.whenStable();
+    c.conversationMode.set('voice');
+    await c.startVoice();
+    const options = connect.calls.mostRecent().args[0];
+    options.onConnect?.({conversationId:'test-voice'});
+    const user = (message:string) => options.onMessage?.({role:'user',source:'user',message});
+    const agent = (message:string) => options.onMessage?.({role:'agent',source:'ai',message});
+    const tool = async () => JSON.parse(await options.clientTools!['request_board_transfer']({}) as string);
+    return {f,c,route,next,changing,volume,end,user,agent,tool,sync};
+  }
+
+  const tagoreOffer = '[thoughtful] I would suggest speaking with Rabindranath Tagore, who explored the human soul through poetry. Would you like me to connect you with him, or would you prefer to continue our conversation?';
+  const spokenRequest = 'All right. C- please connect me with Farbinder Tagore. Transfer me to him.';
+
+  it('connects once on “Please connect me” after a spoken recommendation without a router proposal', async () => {
+    const {f,c,user,agent,tool,next,changing,route,volume,end,sync} = await advisorCall();
+    const topic = 'Who can help me explore spirituality?';
+    user(topic);
+    const discussion = c.recapTranscript();
+    agent(tagoreOffer);
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.transfer-accept').textContent).toContain('Rabindranath Tagore');
+    expect(c.transferProposal()?.peers.map(p=>p.cardId)).toEqual(['tagore']);
+    expect((await tool()).status).toBe('proposal');
+    expect(next).not.toHaveBeenCalled();
+    user('Please connect me.');
+    expect(changing).toHaveBeenCalledOnceWith('tagore');
+    expect(volume).toHaveBeenCalledWith({volume:0});
+    expect((await tool()).status).toBe('connecting');
+    expect((await tool()).status).toBe('connecting');
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(sync).toHaveBeenCalledWith(jasmine.anything(),'card_review','test-voice',true);
+    expect(next).toHaveBeenCalledOnceWith({cardId:'tagore',voice:true,language:'en',handoff:discussion});
+    expect(route).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('accepts a plain yes for one direct offer and mutes the source without a provider tool call', async () => {
+    const {f,user,agent,next,volume} = await advisorCall();
+    agent('Would you like me to connect you with Rabindranath Tagore?');
+    user('Yes, please.');
+    expect(volume).toHaveBeenCalledWith({volume:0});
+    await f.whenStable();
+    expect(next).toHaveBeenCalledOnceWith(jasmine.objectContaining({cardId:'tagore',voice:true}));
+    f.destroy();
+  });
+
+  it('uses a unique destination surname despite a spoken false start and misheard first name', async () => {
+    const {f,user,tool,next,route} = await advisorCall();
+    user(spokenRequest);
+    expect((await tool()).status).toBe('connecting');
+    expect(next).toHaveBeenCalledOnceWith(jasmine.objectContaining({cardId:'tagore',voice:true}));
+    expect(route).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('recovers a repeated transfer command after an earlier refusal in the saved discussion', async () => {
+    const {f,c,user,tool,next,route} = await advisorCall();
+    c.messages.set([
+      {id:'request',role:'user',text:spokenRequest},
+      {id:'reply',role:'agent',text:'I am unable to directly transfer you to him at this moment.'},
+      {id:'repeat',role:'user',text:"Please transfer me. Why can't you?"},
+      {id:'refusal',role:'agent',text:'I am currently unable to initiate a direct transfer to another guide.'},
+    ]);
+    c.recapTranscript.set(c.messages());
+    user('Please transfer me.');
+    expect((await tool()).status).toBe('connecting');
+    expect(next).toHaveBeenCalledOnceWith(jasmine.objectContaining({cardId:'tagore',handoff:[]}));
+    expect(route).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('does not reuse a past request after the visitor decides to stay', async () => {
+    const {f,c,user,tool,changing} = await advisorCall();
+    c.messages.set([
+      {id:'request',role:'user',text:spokenRequest},
+      {id:'reply',role:'agent',text:'I cannot transfer you right now.'},
+      {id:'decline',role:'user',text:'Actually, no. Let’s stay here.'},
+      {id:'stay',role:'agent',text:'I will not transfer you.'},
+    ]);
+    user('Please transfer me.');
+    expect((await tool()).instruction).toContain('which advisor');
+    expect(changing).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('asks which Roosevelt, ignores a generic yes, and accepts a named choice', async () => {
+    const {f,c,user,tool,next,changing,route} = await advisorCall();
+    user('Connect me with Roosevelt.');
+    expect((await tool()).instruction).toContain('which advisor');
+    expect(c.transferProposal()?.peers.map(p=>p.name)).toEqual(['Eleanor Roosevelt','Theodore Roosevelt']);
+    user('Yes.');
+    await tool();
+    expect(changing).not.toHaveBeenCalled();
+    user('Eleanor Roosevelt, please.');
+    expect((await tool()).status).toBe('connecting');
+    expect(next).toHaveBeenCalledOnceWith(jasmine.objectContaining({cardId:'eleanor'}));
+    expect(route).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('does not treat a mention, change of subject or a declined recommendation as consent', async () => {
+    const {f,c,user,agent,tool,changing,route} = await advisorCall();
+    agent('Rabindranath Tagore was a poet. Would you like an example?');
+    user('Yes.');
+    await tool();
+    agent(tagoreOffer);
+    user('What did Tagore write?');
+    await tool();
+    expect(c.transferProposal()).toBeNull();
+    agent('Should we discuss your plan first?');
+    user('Yes.');
+    await tool();
+    agent(tagoreOffer);
+    user("Don't transfer me.");
+    await tool();
+    expect(c.transferProposal()).toBeNull();
+    expect(changing).not.toHaveBeenCalled();
+    expect(route).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('asks for a destination on a bare transfer command and accepts a surname', async () => {
+    const {f,user,tool,changing,next,route} = await advisorCall();
+    user('Please transfer me.');
+    expect((await tool()).instruction).toContain('which advisor');
+    expect(changing).not.toHaveBeenCalled();
+    user('Tagore.');
+    expect((await tool()).status).toBe('connecting');
+    expect(next).toHaveBeenCalledOnceWith(jasmine.objectContaining({cardId:'tagore'}));
+    expect(route).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
   async function interviewFixture() {
     const f=TestBed.createComponent(TalkingCardConversationComponent);
     f.componentRef.setInput('atlasId',atlas.id);f.componentRef.setInput('boardId','board');f.componentRef.setInput('cardId','interview');

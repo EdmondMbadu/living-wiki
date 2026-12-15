@@ -59,26 +59,30 @@ import type {
               <small class="voice-hint"
                 >Say “yes” to connect, or “no” to stay here. You can also choose below.</small
               >
+            } @else if (voice() && p.peers.length > 1) {
+              <small class="voice-hint">Say a name or choose below. Say “no” to stay here.</small>
             }
-            @for (peer of p.peers; track peer.cardId) {
-              <button
-                class="transfer-accept"
-                type="button"
-                [disabled]="busy()"
-                (click)="selected.emit(peer.cardId)"
-              >
-                Speak with {{ peer.name }}
-                @if (p.peers.length > 1) {
-                  <small>{{
-                    peer.kind === 'alter-ego'
-                      ? 'Alter Ego · photo required'
-                      : peer.kind === 'event'
-                        ? 'Event guide · program and itinerary'
-                        : 'Conversation · questions and answers'
-                  }}</small>
-                }
-              </button>
-            }
+            <div class="transfer-options">
+              @for (peer of p.peers; track peer.cardId) {
+                <button
+                  class="transfer-accept"
+                  type="button"
+                  [disabled]="busy()"
+                  (click)="selected.emit(peer.cardId)"
+                >
+                  Speak with {{ peer.name }}
+                  @if (p.peers.length > 1) {
+                    <small>{{
+                      peer.kind === 'alter-ego'
+                        ? 'Alter Ego · photo required'
+                        : peer.kind === 'event'
+                          ? 'Event guide · program and itinerary'
+                          : 'Conversation · questions and answers'
+                    }}</small>
+                  }
+                </button>
+              }
+            </div>
             <button type="button" [disabled]="busy()" (click)="dismissed.emit()">Stay here</button>
           </section>
         }
@@ -157,6 +161,13 @@ import type {
       .transfer-offer p {
         width: 100%;
         margin: 0 0 4px;
+      }
+      .transfer-options {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        max-height: min(25dvh, 200px);
+        overflow-y: auto;
       }
       .switcher[hidden] {
         display: none;

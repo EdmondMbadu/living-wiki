@@ -188,8 +188,7 @@ h1:focus {
   padding: 10px 12px;
   margin-top: 6px;
 }
-.modes,
-.steps {
+.modes {
   display: flex;
   gap: 4px;
   border-radius: 14px;
@@ -275,24 +274,56 @@ h1:focus {
   margin: 6px auto 0;
   color: var(--muted, #52685a);
 }
-.steps {
-  list-style: none;
-  margin-bottom: 22px;
+.transition {
+  display: grid;
+  place-items: safe center;
+  z-index: 1850;
 }
-.steps li {
-  flex: 1;
-  padding: 10px 2px;
-  text-align: center;
-  font-size: 13px;
+.transition .panel {
+  width: 100%;
+  max-width: 510px;
+  padding: 30px;
+  animation: show-panel 0.22s ease-out;
+}
+.transition h1,
+.shared-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: inherit;
+  font-size: 14px;
   font-weight: 600;
-  border-radius: 10px;
+  line-height: 1.5;
+  margin: 12px 0 0;
 }
-.steps li[aria-current] {
-  background: #145d40;
-  color: #fff;
+.transition .eyebrow {
+  margin: 0;
 }
-.steps .done {
-  color: var(--accent, #145d40);
+.shared-file {
+  color: var(--muted, #52685a);
+  font-size: 13px;
+  margin-top: 20px;
+  border-top: 1px solid #8a927d44;
+  padding-top: 14px;
+}
+.shared-file span {
+  font-size: 17px;
+}
+@keyframes show-panel {
+  from {
+    opacity: 0.35;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .transition .panel {
+    animation: none;
+  }
+}
+@media (max-width: 500px) {
+  .transition .panel {
+    padding: 23px;
+  }
 }
 .attachment {
   margin: 18px 0 8px;
@@ -452,10 +483,6 @@ footer {
   display: block;
   margin-top: 8px;
   font-size: 14px;
-}
-progress {
-  width: 100%;
-  accent-color: #185d40;
 }
 button:focus-visible,
 a:focus-visible,

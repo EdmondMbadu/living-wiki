@@ -4,7 +4,7 @@ import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { AuthService } from '../auth.service';
 import { TalkingCardConversationComponent } from '../talking-card-conversation/talking-card-conversation';
 import { MastermindWorkspace } from './mastermind-workspace';
-import { MastermindService } from './mastermind.service';
+import { MastermindService, consumeReviewProgress } from './mastermind.service';
 import { MastermindEntry } from './mastermind-entry';
 import { isPrivateLinkPath } from '../analytics-report-route';
 import {
@@ -135,7 +135,10 @@ describe('Private Mastermind workspace', () => {
         text: c.pasted,
       }),
     );
-    expect(api.advance.calls.allArgs()).toEqual([[credential], [credential, 'hill']]);
+    expect(api.advance.calls.allArgs()).toEqual([
+      [credential, undefined, jasmine.any(Function)],
+      [credential, 'hill', jasmine.any(Function)],
+    ]);
     expect(c.talking()).toBeTrue();
     expect(c.advisor()?.cardId).toBe('hill');
     f.destroy();
@@ -170,7 +173,70 @@ describe('Private Mastermind workspace', () => {
     await start;
     expect(c.credential()).toEqual(credential);
     expect(c.talking()).toBeTrue();
-    expect(api.advance.calls.allArgs()).toEqual([[credential], [credential, 'hill']]);
+    expect(api.advance.calls.allArgs()).toEqual([
+      [credential, undefined, jasmine.any(Function)],
+      [credential, 'hill', jasmine.any(Function)],
+    ]);
+    f.destroy();
+  });
+  it('shows actual page and illustration counts, and indeterminate progress before totals arrive', async () => {
+    const { f, c } = await fixture();
+    c.credential.set(credential);
+    c.file = new File(['test'], 'design.pdf');
+    let release!: () => void;
+    api.advance.and.callFake(async (_c: unknown, cardId?: string) => {
+      if (cardId) return { ...view(), feedback: [{ cardId, perspective: 'Ready.' }] };
+      await new Promise<void>((resolve) => (release = resolve));
+      return view();
+    });
+    const pending = c.retryRead();
+    f.detectChanges();
+    const bar = () => f.nativeElement.querySelector('[role=progressbar]');
+    expect(bar().hasAttribute('aria-valuenow')).toBeFalse();
+    const emit = api.advance.calls.mostRecent().args[2];
+    emit({ stage: 'pages', completed: 3, total: 12 });
+    f.detectChanges();
+    expect(bar().getAttribute('aria-valuenow')).toBe('25');
+    expect(f.nativeElement.textContent).toContain('3 of 12 pages checked');
+    emit({ stage: 'visual', completed: 6, total: 12 });
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('6 of 12 pages checked');
+    expect(bar().getAttribute('aria-valuenow')).toBe('50');
+    emit({ stage: 'retry', completed: 6, total: 12 });
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Retrying a section');
+    release();
+    await pending;
+    expect(c.talking()).toBeTrue();
+    f.destroy();
+  });
+  it('keeps the same handoff visible until the next advisor has an opening', async () => {
+    const { f, c } = await fixture();
+    c.credential.set(credential);
+    c.view.set({ ...view(), filename: 'plan.pdf', bytes: 4000 });
+    c.advisor.set(experts[0]);
+    c.talking.set(true);
+    c.changingAdvisor('edison');
+    f.detectChanges();
+    const node = f.nativeElement.querySelector('app-mastermind-progress');
+    expect(node.textContent).toContain('Wrapping up with Napoleon Hill');
+    let release!: () => void;
+    api.advance.and.callFake(async (_c: unknown, cardId: string, report: Function) => {
+      report({ stage: 'assessment' });
+      await new Promise<void>((resolve) => (release = resolve));
+      return { ...view(), feedback: [{ cardId, perspective: 'Ready.' }] };
+    });
+    const pending = c.transfer({ cardId: 'edison', language: 'en', voice: true });
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('app-mastermind-progress')).toBe(node);
+    expect(node.textContent).toContain('Thomas Edison is reviewing');
+    expect(node.textContent).toContain('Voice will reconnect');
+    expect(f.nativeElement.textContent).toContain('plan.pdf');
+    expect(node.textContent).not.toContain('Upload');
+    release();
+    await pending;
+    expect(c.advisor()?.cardId).toBe('edison');
+    expect(c.showingProgress()).toBeFalse();
     f.destroy();
   });
   it('rejects empty files, multi-file drops, and short pasted ideas before upload', async () => {
@@ -202,7 +268,7 @@ describe('Private Mastermind workspace', () => {
     expect(f.nativeElement.textContent).toContain('separate chat without the document');
     expect(api.advance).not.toHaveBeenCalled();
     await f.componentInstance.discuss('hill');
-    expect(api.advance).toHaveBeenCalledOnceWith(credential, 'hill');
+    expect(api.advance).toHaveBeenCalledOnceWith(credential, 'hill', jasmine.any(Function));
     expect(f.componentInstance.talking()).toBeTrue();
     f.destroy();
   });
@@ -213,7 +279,9 @@ describe('Private Mastermind workspace', () => {
       c.consent = true;
       api.call.and.resolveTo({ ...credential, uploadUrl: 'first' });
       const ready = { ...view(), filename: c.file.name, bytes: c.file.size };
-      api.read.and.resolveTo(initiallyReading ? { ...ready, state: 'reading', reading: true } : ready);
+      api.read.and.resolveTo(
+        initiallyReading ? { ...ready, state: 'reading', reading: true } : ready,
+      );
       api.advance.and.callFake(async (_c: unknown, cardId?: string) => {
         if (!cardId) throw { code: 'functions/internal' };
         return { ...ready, feedback: [{ cardId, perspective: 'The budget is clear.' }] };
@@ -227,7 +295,10 @@ describe('Private Mastermind workspace', () => {
       }
       expect(c.error()).toBe('');
       expect(c.talking()).toBeTrue();
-      expect(api.advance.calls.allArgs()).toEqual([[credential], [credential, 'hill']]);
+      expect(api.advance.calls.allArgs()).toEqual([
+        [credential, undefined, jasmine.any(Function)],
+        [credential, 'hill', jasmine.any(Function)],
+      ]);
       expect(api.upload).toHaveBeenCalledTimes(1);
       f.destroy();
     });
@@ -237,7 +308,12 @@ describe('Private Mastermind workspace', () => {
     c.file = new File(['example'], 'pricing.pdf');
     c.consent = true;
     api.call.and.resolveTo({ ...credential, uploadUrl: 'first' });
-    api.read.and.resolveTo({ ...view(), state: 'uploading', filename: c.file.name, bytes: c.file.size });
+    api.read.and.resolveTo({
+      ...view(),
+      state: 'uploading',
+      filename: c.file.name,
+      bytes: c.file.size,
+    });
     api.advance.and.rejectWith({ code: 'functions/internal' });
     await c.start();
     f.detectChanges();
@@ -246,7 +322,7 @@ describe('Private Mastermind workspace', () => {
     api.advance.and.resolveTo({ ...view(), feedback: [{ cardId: 'hill', perspective: 'Ready.' }] });
     await c.retryRead();
     expect(api.upload).toHaveBeenCalledTimes(1);
-    expect(api.call.calls.allArgs().map(args => args[0])).toEqual(['create']);
+    expect(api.call.calls.allArgs().map((args) => args[0])).toEqual(['create']);
     expect(c.talking()).toBeTrue();
     f.destroy();
   });
@@ -279,7 +355,7 @@ describe('Private Mastermind workspace', () => {
     c.credential.set(credential);
     c.view.set(view());
     await c.transfer({ cardId: 'edison', voice: true, language: 'fr' });
-    expect(api.advance).toHaveBeenCalledWith(credential, 'edison');
+    expect(api.advance).toHaveBeenCalledWith(credential, 'edison', jasmine.any(Function));
     expect(c.voiceArrival()).toBeTrue();
     expect(c.language()).toBe('fr');
     expect(c.credential()).toEqual(credential);
@@ -345,6 +421,34 @@ describe('Private Mastermind workspace', () => {
 });
 
 describe('Mastermind document transport', () => {
+  it('consumes milestones and the saved result, including simultaneous stream errors', async () => {
+    const events: string[] = [];
+    const ok = { view: view() };
+    const result = await consumeReviewProgress(
+      {
+        data: Promise.resolve(ok),
+        stream: (async function* () {
+          yield { stage: 'opening' as const };
+          yield { stage: 'saving' as const };
+        })(),
+      },
+      (p) => events.push(p.stage),
+    );
+    expect(result).toEqual(ok);
+    expect(events).toEqual(['opening', 'saving']);
+    const error = new Error('interrupted');
+    await expectAsync(
+      consumeReviewProgress(
+        {
+          data: Promise.reject(error),
+          stream: (async function* () {
+            throw error;
+          })(),
+        },
+        () => {},
+      ),
+    ).toBeRejectedWith(error);
+  });
   it('uses one request each to read and enter with no redundant feedback or read call', async () => {
     const service = new MastermindService();
     const call = spyOn(service, 'call').and.resolveTo({ view: view() });

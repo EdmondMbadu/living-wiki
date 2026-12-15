@@ -1,5 +1,41 @@
+@if (showingProgress()) {
+  <div class="backdrop transition">
+    <section class="panel compact" role="dialog" aria-modal="true" aria-labelledby="review-title">
+      <p class="eyebrow">
+        <span class="material-symbols-outlined" aria-hidden="true">lock</span>Private Mastermind
+        review
+      </p>
+      <h1 id="review-title" tabindex="-1">
+        @if (departing() && destination()) {
+          {{ departing()!.name }} → {{ destination()!.name }}
+        } @else {
+          {{ file?.name || view()?.filename || 'Your idea' }}
+        }
+      </h1>
+      <app-mastermind-progress
+        [step]="leaving() ? 3 : step()"
+        [file]="!!(file || view()?.bytes)"
+        [uploaded]="percent()"
+        [label]="status()"
+        [update]="progress()"
+        [initial]="initialChat()"
+        [from]="departing()"
+        [target]="destination()"
+        [voice]="transitionVoice()"
+        [leaving]="leaving()"
+      />
+      @if (departing()) {
+        <div class="shared-file">
+          <span class="material-symbols-outlined" aria-hidden="true">description</span
+          >{{ view()?.filename }}
+        </div>
+      }
+    </section>
+  </div>
+}
 @if (talking() && advisor() && credential()) {
   <app-talking-card-conversation
+    [attr.inert]="leaving() ? true : null"
     [atlasId]="advisor()!.atlasId"
     [boardId]="view()!.boardId"
     [boardTitle]="view()!.boardTitle"
@@ -17,14 +53,15 @@
     [reviewHandoff]="handoff()"
     [contentLanguage]="language()"
     [publicVoiceCredits]="true"
+    (reviewChanging)="changingAdvisor($event)"
     (reviewPeerRequested)="transfer($event)"
     (reviewFinished)="finished()"
   />
-} @else {
+} @else if (!showingProgress()) {
   <div [class.backdrop]="embedded()" [class.page]="!embedded()">
     <main
       class="panel"
-      [class.compact]="!view() || choosingChat() || !!step()"
+      [class.compact]="!view() || choosingChat()"
       [attr.role]="embedded() ? 'dialog' : null"
       [attr.aria-modal]="embedded() ? 'true' : null"
       aria-labelledby="review-title"
@@ -50,8 +87,6 @@
       <h1 id="review-title" tabindex="-1">
         @if (library()) {
           My reviews
-        } @else if (step()) {
-          {{ file?.name || view()?.filename || 'Your idea' }}
         } @else if (choosingChat()) {
           {{ selectedAdvisor()?.name || 'Choose a conversation' }}
         } @else if (view(); as v) {
@@ -61,40 +96,12 @@
         }
       </h1>
       @if (busy()) {
-        @if (step()) {
-          <ol class="steps" aria-label="Review progress">
-            @for (
-              label of [file || view()?.bytes ? 'Upload' : 'Save', 'Read', 'Chat'];
-              track $index
-            ) {
-              <li
-                [class.done]="step() > $index + 1"
-                [attr.aria-current]="step() === $index + 1 ? 'step' : null"
-              >
-                {{ step() > $index + 1 ? '✓' : $index + 1 }} {{ label }}
-              </li>
-            }
-          </ol>
-        }
-        <app-card-progress
-          [label]="status()"
-          [detail]="
-            step() === 3
-              ? 'Your source is ready. The advisor is preparing a first response.'
-              : step()
-                ? 'Keep this window open. Your private chat will open automatically.'
-                : ''
-          "
-        />
-        @if (percent() !== null) {
-          <progress aria-label="Uploaded" max="100" [value]="percent()"></progress>
-          <p class="hint">{{ percent() }}% uploaded</p>
-        }
+        <app-mastermind-progress [label]="status()" />
       }
       @if (error()) {
         <p class="error" role="alert">{{ error() }}</p>
       }
-      @if (busy() && (!view() || step())) {
+      @if (busy() && !view()) {
         <!-- Keep the progress indicator in place while the form becomes a chat. -->
       } @else if (choosingChat()) {
         @if (view(); as v) {
@@ -257,9 +264,10 @@
         }
         @if (v.state !== 'ready') {
           @if (v.reading) {
-            <app-card-progress
-              label="Reading your document…"
-              detail="Your content is saved. This review will update automatically."
+            <app-mastermind-progress
+              [step]="2"
+              [file]="!!v.bytes"
+              label="Checking your saved document…"
             />
             @if (error()) {
               <button type="button" (click)="checkStatus()">Refresh</button>
@@ -277,7 +285,9 @@
               }
             } @else if (!error()) {
               <p role="alert">
-                {{ v.error || 'Your content is saved. Retry reading it here without uploading again.' }}
+                {{
+                  v.error || 'Your content is saved. Retry reading it here without uploading again.'
+                }}
               </p>
             }
             <button

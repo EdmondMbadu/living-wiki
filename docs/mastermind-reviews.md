@@ -12,9 +12,17 @@ The report separates individual assessments, written perspectives versus discuss
 
 An original source is immutable after ingestion. Starting a different document or revision creates a fresh review/round, so expert feedback and citations cannot silently mix versions.
 
+### Voice handoffs
+
+When an advisor offers to connect the visitor with another advisor, the app looks for a name on this review’s roster. For example, “I suggest Rabindranath Tagore. Would you like me to connect you with him?” opens a choice. “Yes” or “Please connect me” starts the switch immediately. A decline or a change of subject clears the offer.
+
+In an explicit English request, a unique surname can resolve a misheard given name. Shared surnames prompt a choice. A repeated transfer command can recover a named request across up to three consecutive failed exchanges. An ordinary “yes” cannot revive those past requests.
+
+The app mutes the departing advisor, syncs the voice session, and starts the new advisor with the same review and language. The voice transcript and provider tool share one switch. The short handoff omits transfer instructions while the saved discussion remains available for synthesis.
+
 ## Source handling and limits
 
-- PDF files can have up to 60 pages. Readable text-only pages use native extraction. Scans, illustrations and unrecognized pages use visual reading in up to three concurrent batches of six pages with original page numbers preserved. The whole document goes to the visual reader if the parser cannot split it. Missing or unreadable pages are reported.
+- PDF files can have up to 60 pages. The reader keeps the text layer and checks illustrations separately. Scans and visual details are processed in up to three concurrent batches of up to three pages each, preserving original page numbers. The whole document goes to the visual reader if the parser cannot split it. A transient failure or invalid reader response triggers one retry of the affected batch within the reading deadline. If only native text is available, the review identifies pages with unverified visuals. Unreadable pages are reported.
 - PNG/JPG: visual reading and text extraction, distinguishing observations from interpretations.
 - DOCX/PPTX: existing extraction helpers preserve paragraphs/slide numbers. Embedded images, charts, and layout are explicitly not reviewed; PDF/images provide visual feedback.
 - TXT/Markdown/pasted text: original passages with paragraph/line references.
@@ -30,6 +38,8 @@ The public board stores only `{mastermind: {enabled, hostCardId}}`. Its existing
 Reviews expire after 30 days. The scheduled worker deletes expired originals and the entire nested review tree and removes expired jobs/rate limits. A visitor with the participant capability can delete earlier. Source content remains private to the review; AI and voice processing follows existing provider policies. This feature does not promise provider-side erasure beyond those policies.
 
 ## Recovering a document review
+
+The private ingest and enter calls can stream processing stages and page counts. The reading bar counts completed pages across text and visual checks. It shows activity and elapsed time when a total is unavailable. A transfer shows who is leaving and joining, with the same private file and conversation. Clients without streaming support can still use the normal callable response.
 
 After a successful upload, a server error or timeout during reading can arrive even when the document was saved. The form checks that same private review and opens the host chat when the source is ready. If processing is still active, the form checks progress automatically. If reading stops, **Retry reading document** uses the stored file. A visitor who closed the form can use **Continue review** in the original tab.
 

@@ -1,0 +1,222 @@
+:host {
+  display: block;
+  color: inherit;
+  --green: var(--accent, #176043);
+  --subtle: var(--muted, #52685a);
+  padding: 14px 0 4px;
+}
+.copy {
+  min-height: 100px;
+}
+h2 {
+  margin: 0;
+  font:
+    500 clamp(24px, 4vw, 31px) / 1.15 Georgia,
+    serif;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+p {
+  margin: 9px 0 0;
+  color: var(--subtle);
+  font-size: 14px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.bar {
+  width: 100%;
+  height: 9px;
+  margin: 15px 0 10px;
+  background: color-mix(in srgb, var(--green) 13%, transparent);
+  border-radius: 20px;
+  position: relative;
+  overflow: hidden;
+}
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--green);
+  border-radius: inherit;
+  transition: width 0.45s ease-out;
+}
+.bar.pending span {
+  width: 36%;
+  animation: travel 1.8s infinite ease-in-out alternate;
+}
+.bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 32%, #bfaa6266 50%, transparent 68%);
+  animation: glint 2.1s infinite linear;
+}
+.meta {
+  font-size: 13px;
+  color: var(--subtle);
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+.meta span {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+ol {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 24px 0 0;
+  border-top: 1px solid #8a927d44;
+  padding: 18px 0 0;
+  list-style: none;
+}
+li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--subtle);
+  font-size: 13px;
+  font-weight: 500;
+}
+li[aria-current],
+li.done {
+  color: var(--green);
+  font-weight: 700;
+}
+b {
+  display: grid;
+  place-items: center;
+  border: 1px solid #82998670;
+  border-radius: 50%;
+  width: 23px;
+  height: 23px;
+  font: 600 12px system-ui;
+}
+.done b {
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+  border-color: transparent;
+}
+li[aria-current] b {
+  color: var(--surface, white);
+  background: var(--green);
+  border-color: transparent;
+}
+.portraits,
+.route {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.portraits {
+  margin: 0 0 20px 2px;
+}
+.portrait {
+  width: 54px;
+  height: 54px;
+  position: relative;
+  border-radius: 50%;
+  background: #e1ece2;
+  color: #184a35;
+  font:
+    500 26px Georgia,
+    serif;
+  display: grid;
+  place-items: center;
+}
+.portrait img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  border-radius: inherit;
+}
+.destination {
+  width: 63px;
+  height: 63px;
+  outline: 2px solid #bfa465;
+  outline-offset: 3px;
+  animation: arrive 0.36s ease-out;
+}
+.route {
+  gap: 6px;
+  color: var(--green);
+}
+.route i {
+  border-radius: 50%;
+  background: currentColor;
+  width: 5px;
+  height: 5px;
+  animation: pulse 1.3s ease infinite;
+}
+.route i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.route i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+.route span {
+  font-size: 21px;
+}
+@keyframes travel {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(178%);
+  }
+}
+@keyframes glint {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.24;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (max-width: 400px) {
+  li {
+    font-size: 12px;
+    gap: 4px;
+  }
+  b {
+    width: 20px;
+    height: 20px;
+  }
+  .meta {
+    font-size: 12px;
+  }
+  .meta span {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .bar.pending span {
+    width: 100%;
+    background: repeating-linear-gradient(120deg, transparent 0 6px, var(--green) 6px 10px);
+  }
+}

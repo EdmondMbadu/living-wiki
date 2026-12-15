@@ -1,5 +1,11 @@
 /** Browser-safe contract for private, single-project Mastermind reviews. */
 export type ReviewCredential = { sessionId: string; key: string; version: number };
+/** Private callable updates contain only processing milestones and page counts. */
+export type ReviewProgress = {
+  stage: 'opening' | 'pages' | 'visual' | 'retry' | 'saving' | 'assessment' | 'joining';
+  completed?: number;
+  total?: number;
+};
 export type ReviewExpert = {
   cardId: string;
   atlasId: string;

@@ -445,7 +445,18 @@ test('a saved PDF with embedded fonts can resume after a reader crash in Node', 
     const ref = db.doc('mastermind_reviews/' + c.sessionId);
     await ref.update({ state: 'reading', ingestLease: { token: 'interrupted', until: Date.now() - 1 } });
     const before = prompts.length;
-    const { view } = await call('ingest', { ...c, returnView: true });
+    const progress = [];
+    const { view } = await f.mastermindReview.run(
+      { data: { action: 'ingest', ...c, returnView: true }, acceptsStreaming: true },
+      { sendChunk: async (item) => progress.push(item) },
+    );
+    assert.deepEqual(progress, [
+      { stage: 'opening' },
+      { stage: 'pages', completed: 0, total: 2 },
+      { stage: 'pages', completed: 1, total: 2 },
+      { stage: 'pages', completed: 2, total: 2 },
+      { stage: 'saving' },
+    ]);
     // The previous parser threw in an asynchronous font callback after returning text.
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(view.state, 'ready');
@@ -473,19 +484,73 @@ test('visual reading is limited to pages needing it and preserves original numbe
     page.drawRectangle({x:20, y:80, height:80, width:120});
   }
   pdf.addPage().drawText('Last page, plain text with a project deadline.');
-  const sizes = [];
+  const sizes = [], progress = [];
   const result = await readReviewDocument(Buffer.from(await pdf.save()), 'pdf', async (_, media) => {
     const part = await PDFDocument.load(Buffer.from(media.data, 'base64'));
     const count = part.getPageCount();
     sizes.push(count);
-    return {pages: Array.from({length:count},(_,i)=>({page:i+1, text:i === 1 ? '' : 'A rectangular diagram on this page.'}))};
-  });
-  assert.deepEqual(sizes.sort(), [1,6]);
-  assert.equal(result.passages.length, 8);
-  assert.match(result.warning, /not readable: 3/);
+    return {warning:'None', pages: Array.from({length:count},(_,i)=>({page:i+1, text:i === 1 ? '' : 'A rectangular diagram on this page.'}))};
+  }, update => progress.push(update));
+  assert.deepEqual(sizes.sort(), [1, 3, 3]);
+  assert.equal(result.passages.length, 9);
+  assert.equal(result.warning, '');
+  assert.match(result.passages[2].text, /This illustration needs visual reading too/);
+  assert.match(result.passages[1].text, /rectangular diagram/);
+  const visual = progress.filter(p => p.stage === 'visual');
+  assert.equal(visual.length, 4);
+  assert.equal(visual[0].completed, 2);
+  assert.equal(visual.at(-1).completed, 9);
+  assert.ok(visual.every((p,i) => p.total === 9 && (!i || p.completed > visual[i-1].completed)));
   assert.equal(result.passages.at(-2).location, 'Page 8');
   assert.equal(result.passages.at(-1).id, 'p9_1');
   assert.match(result.passages.at(-1).text, /deadline/);
   while (pdf.getPageCount() < 61) pdf.addPage();
   await assert.rejects(readReviewDocument(Buffer.from(await pdf.save()), 'pdf', async () => assert.fail('oversized file sent to model')), /60 pages/);
+});
+
+test('a 503 retries only the affected group, retaining page numbers and warnings for blank scans', async () => {
+  const { PDFDocument } = require('pdf-lib');
+  const { readReviewDocument } = require('./lib/mastermind-document');
+  const pdf = await PDFDocument.create();
+  for (let i = 0; i < 4; i++) pdf.addPage().drawRectangle({ width: 45, height: 60 });
+  const batches = [], progress = [];
+  const result = await readReviewDocument(Buffer.from(await pdf.save()), 'pdf', async (_,media) => {
+    const count = (await PDFDocument.load(Buffer.from(media.data,'base64'))).getPageCount();
+    batches.push(count);
+    if (count === 1 && batches.filter(n => n === 1).length === 1) throw { status: 503 };
+    return {pages: Array.from({length: count},(_,i) => ({page:i+1, text:i === 1 ? '' : 'Scanned project details from the submitted page.'}))};
+  }, p => progress.push(p));
+  assert.deepEqual(batches.sort(), [1,1,3]);
+  assert.ok(progress.some(p => p.stage === 'retry'));
+  assert.match(result.warning, /not readable: 2/);
+  assert.equal(result.passages.at(-1).location, 'Page 4');
+});
+
+test('visual outages retain available text with a warning and never claim to have read an unavailable scan', async () => {
+  const { PDFDocument } = require('pdf-lib');
+  const { readReviewDocument } = require('./lib/mastermind-document');
+  const pdf = await PDFDocument.create();
+  const page=pdf.addPage();
+  page.drawText('The verified budget is 235 dollars.');
+  page.drawRectangle({width:80,height:50});
+  const unavailable = async () => {throw {code:'unavailable'};};
+  const result=await readReviewDocument(Buffer.from(await pdf.save()),'pdf',unavailable);
+  assert.match(result.passages[0].text,/235 dollars/);
+  assert.match(result.warning,/Only the text/);
+  await assert.rejects(readReviewDocument(Buffer.from('test'),'png',unavailable), /Retry reading/);
+});
+
+test('private advisor transfer streams only processing stages and reuses the opening', async () => {
+  const c = await ready();
+  const updates = [];
+  const enter = () => f.mastermindReview.run(
+    { data: { ...c, action: 'enter', cardId: peer, returnView: true }, acceptsStreaming: true },
+    { sendChunk: async p => updates.push(p) }
+  );
+  await enter();
+  assert.deepEqual(updates, [{stage:'opening'},{stage:'assessment'},{stage:'joining'}]);
+  updates.length=0;
+  const {view} = await enter();
+  assert.deepEqual(updates, [{stage:'opening'},{stage:'joining'}]);
+  assert.equal(view.turns.length,1);
 });

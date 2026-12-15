@@ -81,7 +81,7 @@
         </app-talking-card-switcher>
       }
     @if(conversationStage() === 'conversation'){
-    @if(transferProgress()) {<app-card-progress [label]="transferProgressLabel()" detail="Your conversation will continue automatically. No button is needed." />}
+    @if(transferProgress() && !reviewSession()) {<app-card-progress [label]="transferProgressLabel()" detail="Your conversation will continue automatically. No button is needed." />}
     @if(transferArrival(); as arrival){<p class="talking-chat__analytics-note" role="status">You’re now with {{avatarName()}} · continued from {{arrival.sourceName}}</p>}
 
     }
@@ -307,7 +307,13 @@
       }
 
       @if (loadingAtlas()) {
-      <div class="talking-chat__state"><app-card-progress label="Preparing the conversation…" detail="Loading the character, voice settings and conversation controls." /></div>
+      <div class="talking-chat__state">
+        @if (reviewSession()) {
+          <div class="review-connecting" role="status">Opening your chat with {{ cardTitle() }}…<progress aria-label="Opening private chat"></progress></div>
+        } @else {
+          <app-card-progress label="Preparing the conversation…" detail="Loading the character, voice settings and conversation controls." />
+        }
+      </div>
       } @else if (unavailable()) {
         <div class="talking-chat__state"><span class="material-symbols-outlined">lock</span><h3 i18n>This avatar is unavailable</h3><p i18n>It may be private, unpublished, or no longer exist. The card remains visible, but conversation is disabled.</p>@if (errorMessage()) { <p role="alert">{{ errorMessage() }}</p> }</div>
       } @else if (conversationMode() === 'voice') {
@@ -342,7 +348,11 @@
 
             <div class="talking-chat__voice-details">
               @if (voiceStatus() === 'connecting' && !transferProgress()) {
-                <app-card-progress label="Connecting to the character…" [detail]="voiceConnectingDetail()" />
+                @if (reviewSession()) {
+                  <div class="review-connecting" role="status">Connecting voice with {{ cardTitle() }}…<progress aria-label="Connecting voice"></progress><small>{{ voiceConnectingDetail() }}</small></div>
+                } @else {
+                  <app-card-progress label="Connecting to the character…" [detail]="voiceConnectingDetail()" />
+                }
               } @else if (voiceStatus() === 'connected' && voiceAwaitingReply() && !transferProgress()) {
                 <app-card-progress label="Preparing a reply…" detail="Your message was received. The character is preparing an answer." />
               }
