@@ -17,6 +17,7 @@ const ai = require('@google/genai'),
   oldSend = mail.send,
   oldFetch = globalThis.fetch;
 let prompts = [],
+  thinkingLevels = [],
   mailFailure = 0,
   sent = [],
   seq = 0,
@@ -26,6 +27,7 @@ ai.GoogleGenAI = class {
     generateContent: async (args) => {
       const prompt = args.contents[0].parts[0].text;
       prompts.push(prompt);
+      thinkingLevels.push(args.config.thinkingConfig?.thinkingLevel);
       const value =
         customReply ||
         (prompt.startsWith('Create a faithful')
@@ -353,4 +355,93 @@ test('private Firestore collections reject direct reads for guests, owners, boar
 
 test('the actual displayed opening and visitor transfer request remain in the private transcript',async()=>{
  const c=await ready();await call('feedback',{...c,cardId:host});await call('enter',{...c,cardId:host});await call('enter',{...c,cardId:host});await call('control',{...c,cardId:host,question:'Please connect me to Edison',requestId:'switch-one'});await call('control',{...c,cardId:host,question:'Please connect me to Edison',requestId:'switch-one'});const v=await call('read',c);assert.equal(v.turns.length,2);assert.match(v.turns[0].text,/prototype/);assert.equal(v.turns[1].text,'Please connect me to Edison');assert.equal(v.feedback[0].discussed,false);
+});
+
+test('a real text PDF opens the host in one model call and proves access in text and voice', async () => {
+  const { PDFDocument } = require('pdf-lib');
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText('Willow pilot. Our budget is $248 for 16 gardeners.');
+  pdf.addPage().drawText('A workshop will take place every Wednesday at Pine Hall.');
+  const bytes = Buffer.from(await pdf.save());
+  const originalBucket = storage.bucket;
+  const file = {
+    createResumableUpload: async () => ['https://example.test/private-upload'],
+    getMetadata: async () => [{ size: bytes.length }],
+    download: async () => [bytes],
+  };
+  storage.bucket = () => ({ file: () => file });
+  try {
+    const c = await create({ text: '', filename: 'Willow.pdf', bytes: bytes.length });
+    const before = prompts.length;
+    await assert.rejects(call('ask', { ...c, cardId: host, question: 'Can you see my document?', requestId: 'early' }), /still being prepared/);
+    const { view: v } = await call('ingest', { ...c, returnView: true });
+    assert.equal(v.state, 'ready');
+    assert.equal(v.filename, 'Willow.pdf');
+    assert.equal(prompts.length, before);
+    customReply = {
+      brief: 'Willow workshops for gardeners.',
+      perspective: 'The $248 pilot needs a definite goal.',
+      nextStep: 'Recruit the gardeners.', citations: ['p1_1', 'p2_1'],
+    };
+    const { view: entered } = await call('enter', { ...c, cardId: host, returnView: true });
+    customReply = null;
+    assert.equal(prompts.length, before + 1);
+    assert.match(prompts.at(-1), /Pine Hall/);
+    assert.equal(thinkingLevels.at(-1), ai.ThinkingLevel.MINIMAL);
+    assert.equal(entered.turns[0].text, entered.feedback[0].perspective);
+    assert.match(entered.brief, /Willow workshops/);
+    for (const [i, question] of ['Have you seen the document yet?', 'Can you see the PDF I uploaded?', 'Did you get my file?'].entries()) {
+      const response = await call('ask', { ...c, cardId: host, question, requestId: 'proof_' + i });
+      assert.match(response.answer, /Willow.pdf/);
+      assert.match(response.answer, /Page 1/);
+      assert.doesNotMatch(response.answer, /\.”\./);
+      assert.match(response.answer, /\$248/);
+    }
+    assert.equal(prompts.length, before + 1);
+    const ctx = await f.mastermindVoiceContext({
+      experience: 'mastermind', reviewSessionId: c.sessionId, reviewKey: c.key, reviewVersion: 1,
+      boardId, cardId: host, atlasId: host,
+    }, null);
+    assert.match(ctx, /Willow.pdf/);
+    assert.match(ctx, /\$248/);
+    assert.match(ctx, /lookup_review_document/);
+    assert(!ctx.includes(c.key));
+    await call('ask', { ...c, cardId: host, question: 'Can you read my PDF and tell me where the workshop is?', requestId: 'analysis' });
+    assert.equal(prompts.length, before + 2);
+    assert.equal(thinkingLevels.at(-1), undefined);
+    assert.match(prompts.at(-1), /Willow.pdf/);
+    assert.match(prompts.at(-1), /Pine Hall/);
+    assert.equal((await call('read', c)).turns.length, 9);
+  } finally {
+    customReply = null;
+    storage.bucket = originalBucket;
+  }
+});
+
+test('visual reading is limited to pages needing it and preserves original numbers across batches', async () => {
+  const { PDFDocument } = require('pdf-lib');
+  const { readReviewDocument } = require('./lib/mastermind-document');
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText('This first page contains native text only.');
+  for (let i = 0; i < 7; i++) {
+    const page = pdf.addPage();
+    page.drawText('This illustration needs visual reading too.');
+    page.drawRectangle({x:20, y:80, height:80, width:120});
+  }
+  pdf.addPage().drawText('Last page, plain text with a project deadline.');
+  const sizes = [];
+  const result = await readReviewDocument(Buffer.from(await pdf.save()), 'pdf', async (_, media) => {
+    const part = await PDFDocument.load(Buffer.from(media.data, 'base64'));
+    const count = part.getPageCount();
+    sizes.push(count);
+    return {pages: Array.from({length:count},(_,i)=>({page:i+1, text:i === 1 ? '' : 'A rectangular diagram on this page.'}))};
+  });
+  assert.deepEqual(sizes.sort(), [1,6]);
+  assert.equal(result.passages.length, 8);
+  assert.match(result.warning, /not readable: 3/);
+  assert.equal(result.passages.at(-2).location, 'Page 8');
+  assert.equal(result.passages.at(-1).id, 'p9_1');
+  assert.match(result.passages.at(-1).text, /deadline/);
+  while (pdf.getPageCount() < 61) pdf.addPage();
+  await assert.rejects(readReviewDocument(Buffer.from(await pdf.save()), 'pdf', async () => assert.fail('oversized file sent to model')), /60 pages/);
 });

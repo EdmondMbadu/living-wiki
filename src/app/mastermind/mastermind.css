@@ -1,6 +1,6 @@
 :host {
   display: block;
-  color: var(--text-primary, #163c30);
+  color: var(--text-primary, var(--text, #163c30));
 }
 * {
   box-sizing: border-box;
@@ -12,7 +12,8 @@
   background: #071d17a8;
   backdrop-filter: blur(9px);
   overflow: auto;
-  padding: 30px 18px;
+  overscroll-behavior: contain;
+  padding: 20px 18px;
 }
 .page {
   background: var(--background, #f5f3ec);
@@ -33,39 +34,31 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 30px;
-}
-.brand {
-  text-decoration: none;
-  color: #1a9b51;
-  font-weight: 800;
-  font-size: 25px;
-}
-.brand span {
-  color: var(--text-primary, #152e24);
+  margin-bottom: 10px;
 }
 .close {
   font-size: 28px;
   width: 44px;
   height: 44px;
   padding: 0;
+  flex-shrink: 0;
 }
 .eyebrow {
   font-size: 11px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.12em;
   font-weight: 750;
-  color: #82703f;
+  color: var(--muted, #52685a);
 }
 h1 {
   font:
-    500 clamp(30px, 5vw, 50px)/1.1 Georgia,
+    500 clamp(30px, 5vw, 50px) / 1.1 Georgia,
     serif;
   max-width: 850px;
   margin: 12px 0 22px;
 }
 h2 {
   font:
-    500 clamp(24px, 3vw, 31px)/1.2 Georgia,
+    500 clamp(24px, 3vw, 31px) / 1.2 Georgia,
     serif;
 }
 h3 {
@@ -80,9 +73,11 @@ p,
 li {
   line-height: 1.7;
 }
-button,
-.file-button {
-  font: 600 14px/1.4 inherit;
+button {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
   border: 1px solid #617c6c50;
   border-radius: 24px;
   padding: 11px 18px;
@@ -130,41 +125,180 @@ textarea {
   border-radius: 12px;
   background: var(--surface, #fff);
   color: inherit;
-  font: 400 16px/1.5 inherit;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.4;
   margin-top: 8px;
 }
 textarea {
   resize: vertical;
 }
-.drop {
+.compact {
+  max-width: 610px;
+  padding: 20px clamp(20px, 4vw, 34px) 26px;
+}
+.panel {
+  overflow-wrap: anywhere;
+}
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-transform: uppercase;
+}
+.eyebrow span {
+  font-size: 16px;
+}
+.compact h1 {
+  font-size: clamp(26px, 4vw, 35px);
+  margin: 4px 0 8px;
+}
+h1:focus {
+  outline: none;
+}
+.intro,
+.attachment span {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--muted, #52685a);
+  margin: 6px 0 18px;
+}
+.intake label {
+  margin: 14px 0;
+  font-size: 14px;
+}
+.intake input::placeholder,
+.intake textarea::placeholder {
+  color: var(--muted, #52685a);
+}
+.intake label small {
+  font-weight: 400;
+  color: var(--muted, #52685a);
+  font-size: 13px;
+}
+.intake .check {
+  margin-bottom: 0;
+}
+.check small {
+  display: block;
+}
+.intake input:not([type='checkbox']),
+.intake textarea {
+  padding: 10px 12px;
+  margin-top: 6px;
+}
+.modes,
+.steps {
+  display: flex;
+  gap: 4px;
+  border-radius: 14px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  padding: 4px;
+  margin: 16px 0 10px;
+}
+.modes button {
+  flex: 1;
+  padding: 9px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  min-height: 42px;
+}
+.modes button[aria-pressed='true'] {
+  background: var(--surface, #fff);
+  box-shadow: 0 1px 5px #10291e22;
+  color: var(--accent, #145d40);
+}
+.drop,
+.attachment {
   text-align: center;
-  padding: 30px 20px;
   border: 1px dashed #7f917d;
-  border-radius: 18px;
-  background: color-mix(in srgb, #c0ac74 8%, transparent);
-  display: grid;
-  gap: 12px;
-  justify-items: center;
-}
-.drop > span {
-  font-size: 36px;
-  color: #1a6444;
-}
-.drop small {
-  font-size: 12px;
-  color: var(--text-secondary, #677268);
-}
-.file-button {
-  display: inline-block;
+  border-radius: 15px;
+  background: color-mix(in srgb, #718b74 7%, transparent);
   position: relative;
-  overflow: hidden;
+}
+.intake .file-button,
+.attachment {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
   margin: 0;
+  padding: 16px 14px;
+  line-height: 1.4;
+  cursor: pointer;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
 }
 .file-button input {
   position: absolute;
   inset: 0;
   opacity: 0;
   cursor: pointer;
+  margin: 0 !important;
+  height: 100%;
+}
+.file-button .material-symbols-outlined {
+  font-size: 26px;
+  color: var(--accent, #145d40);
+}
+.remove {
+  font-size: 13px;
+  padding: 6px 12px;
+  margin-bottom: 12px;
+}
+.name-option {
+  margin: 6px 0;
+  padding: 0;
+  border: 0;
+  font-size: 14px;
+}
+.privacy {
+  margin: 4px 0 12px 29px;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+  color: var(--muted, #52685a);
+}
+.wide {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 13px;
+  margin-top: 8px;
+}
+.wide:disabled {
+  cursor: not-allowed;
+}
+.help {
+  text-align: center;
+  font-size: 13px;
+  margin: 6px auto 0;
+  color: var(--muted, #52685a);
+}
+.steps {
+  list-style: none;
+  margin-bottom: 22px;
+}
+.steps li {
+  flex: 1;
+  padding: 10px 2px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+.steps li[aria-current] {
+  background: #145d40;
+  color: #fff;
+}
+.steps .done {
+  color: var(--accent, #145d40);
+}
+.attachment {
+  margin: 18px 0 8px;
+  cursor: auto;
+}
+.attachment span {
   margin: 0;
 }
 .notice {
@@ -343,6 +477,9 @@ textarea:focus-visible,
   .panel {
     border-radius: 20px;
     padding: 23px;
+  }
+  .compact {
+    padding: 12px 16px 20px;
   }
   .synthesis {
     padding: 20px;

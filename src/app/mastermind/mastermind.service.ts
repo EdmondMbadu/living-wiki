@@ -1,11 +1,7 @@
 import { Injectable } from '@angular/core';
 import { httpsCallable } from 'firebase/functions';
 import { getFirebaseFunctions } from '../firebase.client';
-import type {
-  ReviewCredential,
-  ReviewView,
-  ExpertFeedback,
-} from '../../../functions/src/mastermind-model';
+import type { ReviewCredential, ReviewView } from '../../../functions/src/mastermind-model';
 @Injectable({ providedIn: 'root' })
 export class MastermindService {
   async call<T>(action: string, data: object = {}): Promise<T> {
@@ -18,8 +14,8 @@ export class MastermindService {
       })
     ).data;
   }
-  async read(c: ReviewCredential) {
-    const first = await this.call<ReviewView>('read', c);
+  async read(c: ReviewCredential, initial?: ReviewView) {
+    const first = initial || (await this.call<ReviewView>('read', c));
     let cursor = first.nextCursor;
     const turns = [...first.turns];
     while (cursor !== null) {
@@ -29,8 +25,15 @@ export class MastermindService {
     }
     return { ...first, turns, nextCursor: null };
   }
-  feedback(c: ReviewCredential, cardId: string) {
-    return this.call<{ feedback: ExpertFeedback }>('feedback', { ...c, cardId });
+  async advance(c: ReviewCredential, cardId?: string) {
+    // enter already prepares missing feedback and saves the opening atomically
+    // with respect to duplicate opening IDs. Older deployments return no view.
+    const result = await this.call<{ view?: ReviewView }>(cardId ? 'enter' : 'ingest', {
+      ...c,
+      ...(cardId ? { cardId } : {}),
+      returnView: true,
+    });
+    return this.read(c, result.view);
   }
   ask(
     c: ReviewCredential,
@@ -68,7 +71,8 @@ export class MastermindService {
         const done = () => signal.removeEventListener('abort', abort);
         xhr.onload = () => {
           done();
-          if (xhr.status === 308 || (xhr.status >= 200 && xhr.status < 300)) resolve();
+          const complete = xhr.status >= 200 && xhr.status < 300;
+          if (end === file.size ? complete : xhr.status === 308) resolve();
           else reject(new Error('Upload interrupted. Please retry your upload.'));
         };
         xhr.onerror = xhr.ontimeout = () => {

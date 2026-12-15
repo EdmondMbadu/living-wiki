@@ -1,12 +1,12 @@
 # Private Mastermind Reviews
 
-A board owner can enable **Mastermind Reviews** in Board Settings and choose a host from at least two regular Talking Cards. Event, Alter Ego and Interview cards do not participate. Team workspaces are excluded from this first version. The document entry starts collapsed under the board hero; ordinary card conversations retain their existing paths.
+A board owner can enable **Mastermind Reviews** in Board Settings and choose a host from at least two regular Talking Cards. Event, Alter Ego and Interview cards do not participate. Team workspaces are excluded from this first version. The document button below the board hero opens the form in one click and names the host. When a visitor returns to a regular advisor in the same tab with a private review on that board, they can explicitly continue with the document or start a separate chat. Ordinary board conversations never inherit the private source.
 
 ## Visitor experience
 
-The visitor supplies a review goal and a document/image (up to 20 MiB), or pastes an idea. Account names and email addresses prefill the private forms and remain editable. The visitor agrees to the private review notice before processing. Upload progress, reading status, advisor preparation, transcript synchronization, synthesis, and email delivery have explicit states and retry controls.
+The visitor chooses a document or image (up to 20 MiB), or pastes an idea of at least 20 characters. Name and focus are optional. Blank fields default to Guest and a request for key points, the biggest risk and one next step. Account names and email addresses prefill the private forms and remain editable. The visitor agrees to the private review notice before processing. Upload progress, reading status, advisor preparation, transcript synchronization, synthesis, and email delivery have explicit states and retry controls.
 
-The host opens first and recommends advisors from the actual board roster. Each advisor's initial assessment uses the same versioned original source and forms independently of other advisor opinions. Text and voice reuse the shared Talking Card component, including interruptions and approved automatic transfers. “Next advisor” and explicit named transfers stay inside the private review; they never stage private messages in the ordinary board transfer cache or board visitor memory.
+After upload, the server saves the original passages before preparing feedback. The host opens automatically with a grounded assessment and recommends advisors from the board roster. The first assessment also produces the shared brief. If assessment fails, the saved source can be reused. Both ingest and enter support returning the first page of the updated review, with the same pagination as read. A filename and reading notes remain visible in the private chat. Simple English document availability questions return the verified source name and an excerpt directly. Voice receives a source sample and a bound lookup tool. Each advisor's initial assessment uses the same versioned original source and forms independently of other advisor opinions. Text and voice reuse the shared Talking Card component, including interruptions and approved automatic transfers. “Next advisor” and explicit named transfers stay inside the private review; they never stage private messages in the ordinary board transfer cache or board visitor memory.
 
 The report separates individual assessments, written perspectives versus discussed advisors, and synthesis. A synthesis uses the complete saved transcript, not the short transfer context. Voice transcripts must be verified against ElevenLabs agent ID, conversation ID, and the server-issued review/card/version nonce before synthesis. Downloadable transcripts retain speaker attribution and all saved turns, with paginated reads beyond 100 messages.
 
@@ -14,7 +14,7 @@ An original source is immutable after ingestion. Starting a different document o
 
 ## Source handling and limits
 
-- PDF: Gemini multimodal reading of text and diagrams; up to 60 pages. Missing or unreadable pages are reported. The source is not added to a permanent provider knowledge base.
+- PDF files can have up to 60 pages. Readable text-only pages use native extraction. Scans, illustrations and unrecognized pages use visual reading in up to three concurrent batches of six pages with original page numbers preserved. The whole document goes to the visual reader if the parser cannot split it. Missing or unreadable pages are reported.
 - PNG/JPG: visual reading and text extraction, distinguishing observations from interpretations.
 - DOCX/PPTX: existing extraction helpers preserve paragraphs/slide numbers. Embedded images, charts, and layout are explicitly not reviewed; PDF/images provide visual feedback.
 - TXT/Markdown/pasted text: original passages with paragraph/line references.

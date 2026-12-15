@@ -8,6 +8,7 @@ import { MastermindService } from './mastermind.service';
 import { MastermindEntry } from './mastermind-entry';
 import { isPrivateLinkPath } from '../analytics-report-route';
 import {
+  DEFAULT_REVIEW_GOAL,
   reviewConfig,
   retrieveReviewPassages,
   type ReviewView,
@@ -59,7 +60,7 @@ describe('Private Mastermind workspace', () => {
   const api = {
     call: jasmine.createSpy('call'),
     read: jasmine.createSpy('read'),
-    feedback: jasmine.createSpy('feedback'),
+    advance: jasmine.createSpy('advance'),
     upload: jasmine.createSpy('upload'),
   };
   beforeEach(async () => {
@@ -67,7 +68,11 @@ describe('Private Mastermind workspace', () => {
     Object.values(api).forEach((s) => s.calls.reset());
     api.read.and.resolveTo(view());
     api.call.and.resolveTo({ ...credential, uploadUrl: '' });
-    api.feedback.and.resolveTo({ feedback: { perspective: 'An independent assessment' } });
+    api.advance.and.callFake(async (_c: unknown, cardId: string) => ({
+      ...view(),
+      feedback: cardId ? [{ cardId, perspective: 'An independent assessment' }] : [],
+    }));
+    api.upload.and.resolveTo();
     await TestBed.configureTestingModule({
       imports: [MastermindWorkspace, MastermindEntry],
       providers: [
@@ -96,38 +101,133 @@ describe('Private Mastermind workspace', () => {
     const f = TestBed.createComponent(MastermindWorkspace);
     f.componentRef.setInput('boardId', 'board');
     f.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     await f.whenStable();
+    f.detectChanges();
     return { f, c: f.componentInstance };
   }
-  it('starts collapsed and clearly separates private reviews from ordinary board conversations', async () => {
+  it('opens the document form in one click and names the host', async () => {
     const f = TestBed.createComponent(MastermindEntry);
     f.componentRef.setInput('boardId', 'board');
+    f.componentRef.setInput('hostName', 'Napoleon Hill');
     f.detectChanges();
-    expect(f.nativeElement.querySelector('[aria-expanded]').getAttribute('aria-expanded')).toBe(
-      'false',
-    );
-    expect(f.nativeElement.querySelector('.inside')).toBeNull();
-    f.componentInstance.toggle();
-    f.detectChanges();
-    expect(f.nativeElement.textContent).toContain('Email recap');
+    expect(f.nativeElement.textContent).toContain('Review a document with Napoleon Hill');
+    f.nativeElement.querySelector('button').click();
+    expect(f.componentInstance.opened()).toBeTrue();
     f.destroy();
   });
-  it('requires name, goal, source and consent, then opens the host using the shared conversation engine', async () => {
+  it('accepts only the chosen source and opens the host with no extra questionnaire', async () => {
     const { f, c } = await fixture();
     expect(f.nativeElement.querySelector('button[type=submit]').disabled).toBeTrue();
-    c.name = 'Maya';
-    c.goal = 'Find design risks';
+    c.sourceMode.set('text');
     c.pasted = 'A solar-powered workshop project';
+    await c.start();
+    expect(api.call).not.toHaveBeenCalled();
     c.consent = true;
     await c.start();
     expect(api.call).toHaveBeenCalledWith(
       'create',
-      jasmine.objectContaining({ consent: true, name: 'Maya', boardId: 'board' }),
+      jasmine.objectContaining({
+        consent: true,
+        name: 'Guest',
+        goal: DEFAULT_REVIEW_GOAL,
+        boardId: 'board',
+        text: c.pasted,
+      }),
     );
-    expect(api.call).toHaveBeenCalledWith('ingest', credential);
-    expect(api.feedback).toHaveBeenCalledWith(credential, 'hill');
+    expect(api.advance.calls.allArgs()).toEqual([[credential], [credential, 'hill']]);
     expect(c.talking()).toBeTrue();
     expect(c.advisor()?.cardId).toBe('hill');
+    f.destroy();
+  });
+  it('submits an actual PDF selection, waits for upload, and keeps the user in the private chat', async () => {
+    const { f, c } = await fixture();
+    api.call.and.resolveTo({ ...credential, uploadUrl: 'private-upload' });
+    const file = new File(['%PDF-example'], 'pricing.pdf');
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    const input = f.nativeElement.querySelector('input[type=file]');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change'));
+    f.nativeElement.querySelector('[name=review-consent]').click();
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('pricing.pdf');
+    expect(f.nativeElement.querySelector('button[type=submit]').disabled).toBeFalse();
+    let complete!: () => void;
+    api.upload.and.returnValue(new Promise<void>((resolve) => (complete = resolve)));
+    const start = c.start();
+    await Promise.resolve();
+    expect(api.upload).toHaveBeenCalledWith(
+      file,
+      'private-upload',
+      jasmine.any(Function),
+      jasmine.any(AbortSignal),
+    );
+    expect(api.advance).not.toHaveBeenCalled();
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Uploading pricing.pdf');
+    complete();
+    await start;
+    expect(c.credential()).toEqual(credential);
+    expect(c.talking()).toBeTrue();
+    expect(api.advance.calls.allArgs()).toEqual([[credential], [credential, 'hill']]);
+    f.destroy();
+  });
+  it('rejects empty files, multi-file drops, and short pasted ideas before upload', async () => {
+    const { f, c } = await fixture();
+    const files = new DataTransfer();
+    files.items.add(new File([], 'empty.pdf'));
+    c.drop(new DragEvent('drop', { dataTransfer: files }));
+    expect(c.error()).toContain('empty');
+    files.items.add(new File(['1'], 'two.pdf'));
+    c.drop(new DragEvent('drop', { dataTransfer: files }));
+    expect(c.error()).toContain('one file');
+    c.consent = true;
+    c.sourceMode.set('text');
+    c.pasted = 'tiny';
+    await c.start();
+    expect(api.call).not.toHaveBeenCalled();
+    f.destroy();
+  });
+  it('offers to reopen the selected advisor with the original document, without starting an ordinary call', async () => {
+    sessionStorage.setItem('livingwiki:mastermind:board:guest', JSON.stringify(credential));
+    const f = TestBed.createComponent(MastermindWorkspace);
+    f.componentRef.setInput('boardId', 'board');
+    f.componentRef.setInput('requestedAdvisor', 'hill');
+    f.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await f.whenStable();
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Continue with this document');
+    expect(f.nativeElement.textContent).toContain('separate chat without the document');
+    expect(api.advance).not.toHaveBeenCalled();
+    await f.componentInstance.discuss('hill');
+    expect(api.advance).toHaveBeenCalledOnceWith(credential, 'hill');
+    expect(f.componentInstance.talking()).toBeTrue();
+    f.destroy();
+  });
+  it('recovers a failed upload with the original file and does not recreate the review', async () => {
+    const { f, c } = await fixture();
+    const file = new File(['example'], 'pricing.pdf');
+    c.file = file;
+    c.consent = true;
+    api.call.and.resolveTo({ ...credential, uploadUrl: 'first' });
+    api.read.and.resolveTo({
+      ...view(),
+      filename: file.name,
+      bytes: file.size,
+      state: 'uploading',
+    });
+    api.upload.and.rejectWith(new Error('Upload interrupted'));
+    await c.start();
+    expect(c.error()).toContain('interrupted');
+    expect(c.talking()).toBeFalse();
+    expect(api.advance).not.toHaveBeenCalled();
+    api.upload.and.resolveTo();
+    api.call.and.resolveTo({ uploadUrl: 'retry' });
+    await c.retryRead();
+    expect(api.call.calls.allArgs().map((args) => args[0])).toEqual(['create', 'retryUpload']);
+    expect(c.talking()).toBeTrue();
     f.destroy();
   });
   it('preserves review credentials, version and voice mode during a peer handoff', async () => {
@@ -135,7 +235,7 @@ describe('Private Mastermind workspace', () => {
     c.credential.set(credential);
     c.view.set(view());
     await c.transfer({ cardId: 'edison', voice: true, language: 'fr' });
-    expect(api.feedback).toHaveBeenCalledWith(credential, 'edison');
+    expect(api.advance).toHaveBeenCalledWith(credential, 'edison');
     expect(c.voiceArrival()).toBeTrue();
     expect(c.language()).toBe('fr');
     expect(c.credential()).toEqual(credential);
@@ -145,7 +245,7 @@ describe('Private Mastermind workspace', () => {
     const { f, c } = await fixture();
     c.credential.set(credential);
     c.view.set(view());
-    api.feedback.and.rejectWith(Error('Advisor temporarily unavailable'));
+    api.advance.and.rejectWith(Error('Advisor temporarily unavailable'));
     await c.transfer({ cardId: 'edison', voice: true, language: 'en' });
     expect(c.talking()).toBeFalse();
     expect(c.error()).toContain('temporarily unavailable');
@@ -197,5 +297,46 @@ describe('Private Mastermind workspace', () => {
         1,
       )[0].id,
     ).toBe('p2');
+  });
+});
+
+describe('Mastermind document transport', () => {
+  it('uses one request each to read and enter with no redundant feedback or read call', async () => {
+    const service = new MastermindService();
+    const call = spyOn(service, 'call').and.resolveTo({ view: view() });
+    await service.advance(credential);
+    await service.advance(credential, 'hill');
+    expect(call.calls.allArgs()).toEqual([
+      ['ingest', { ...credential, returnView: true }],
+      ['enter', { ...credential, cardId: 'hill', returnView: true }],
+    ]);
+  });
+  it('does not count an incomplete final chunk as uploaded', async () => {
+    const service = new MastermindService();
+    const progress = jasmine.createSpy('progress');
+    spyOn(XMLHttpRequest.prototype, 'send').and.callFake(function (this: XMLHttpRequest) {
+      Object.defineProperty(this, 'status', { value: 308 });
+      this.dispatchEvent(new ProgressEvent('load'));
+    });
+    await expectAsync(
+      service.upload(
+        new File(['unfinished'], 'plan.txt'),
+        '/upload',
+        progress,
+        new AbortController().signal,
+      ),
+    ).toBeRejectedWithError(/interrupted/);
+    expect(progress).not.toHaveBeenCalledWith(100);
+  });
+  it('targets page references past the default first twelve passages', () => {
+    const pages = Array.from({ length: 25 }, (_, i) => ({
+      id: 'p' + (i + 1),
+      location: 'Page ' + (i + 1),
+      text: i === 23 ? 'Rare deadline' : 'What does the document say?',
+    }));
+    expect(retrieveReviewPassages(pages, 'What does page 24 say?')[0].location).toBe('Page 24');
+    expect(
+      retrieveReviewPassages(pages, 'What does the document say about the deadline?')[0].id,
+    ).toBe('p24');
   });
 });

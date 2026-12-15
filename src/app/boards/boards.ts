@@ -1,3 +1,5 @@
+import { MastermindSessions } from '../mastermind/mastermind-sessions';
+import { MastermindWorkspace } from '../mastermind/mastermind-workspace';
 import { MastermindEntry } from '../mastermind/mastermind-entry';
 import { reviewConfig } from '../../../functions/src/mastermind-model';
 import { InterviewGuest } from '../interview/interview-guest';
@@ -1751,7 +1753,7 @@ type BoardLoadContext = {
 
 @Component({
   selector: 'app-boards',
-  imports: [MastermindEntry, AlterEgoBoardCollection, StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, InterviewGuest, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
+  imports: [MastermindEntry, MastermindWorkspace, AlterEgoBoardCollection, StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, InterviewGuest, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
   templateUrl: './boards.html',
   styleUrls: ['../teams/team-board-context.css', './boards.css', './boards-mobile-create.css', './tour-experience.css', './board-wizard-drafts.css', './board-wizard-media-mode.css', './board-narration-style.css', './board-wizard-redesign.css', './real-estate-wizard-modal.css', './card-image-tools.css', './wizard-card-editor.css', './youtube-video.css', './board-live-entry.css', './board-learning.css', './tour-order.css', './tour-stop-editor.css', './stack-audio.css', './stack-voice.css', './stack-script.css', './stack-listing-groups.css', './listing-contact-card.css', './listing-talking-card.css', './card-type-chooser.css', './stack-cover-final.css', './stack-doc-export.css', './stack-studio-redesign.css', './board-city-tag.css', './board-custom-link.css', './nearby-gems-gallery.css', './talking-card.css', './board-settings.css', './live-language.css', './talk-drop/board-talk-drop.css'],
 })
@@ -2575,6 +2577,12 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       personaPrompt: buildListingAgentPersonaPrompt(agentName, contact?.agency || ''),
     };
   });
+  private readonly reviewSessions = inject(MastermindSessions);
+  readonly offerPrivateReview = signal(false);
+  readonly dismissPrivateReview = () => this.closeTalkingCardConversation();
+  mastermindHostName(board: Board) {
+    return board.cards.find(card => card.id === board.mastermind?.hostCardId)?.title || 'your host';
+  }
   readonly talkingConversationCard = computed(() => {
     const cardId = this.talkingConversationCardId();
     if (!cardId) return null;
@@ -8661,6 +8669,12 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     this.stopStackVoicePreview();
     this.spotify.closeEmbeddedPlayer();
     if (this.spotify.playing()) void this.spotify.togglePlayback();
+    const board = this.selectedBoard();
+    // A direct click on an advisor must not silently start an unrelated voice call
+    // when this visitor has a private document open on the same board.
+    this.offerPrivateReview.set(!!event && !!board?.mastermind?.enabled &&
+      !card.conversation.event && !card.conversation.alterEgo && !card.conversation.interview &&
+      !!this.reviewSessions.get(board.id));
     this.talkingConversationSurface.set(surface);
     this.talkingConversationCardId.set(card.id);
     this.boardAnalytics.trackTalkingCard('talking_card_open', card.id);
@@ -8678,6 +8692,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   }
 
   closeTalkingCardConversation(): void {
+    this.offerPrivateReview.set(false);
     this.talkingConversationCardId.set(null);
     // Deliberately remain paused in Live view. The visitor explicitly resumes the flow.
   }

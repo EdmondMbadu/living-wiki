@@ -46,6 +46,8 @@ export type ReviewView = {
   goal: string;
   filename: string;
   state: string;
+  reading?: boolean;
+  bytes?: number;
   error: string;
   brief: string;
   warning: string;
@@ -60,6 +62,8 @@ export type ReviewView = {
   nextCursor: number | null;
   readOnly: boolean;
 };
+export const DEFAULT_REVIEW_GOAL =
+  'Summarize the key points, flag the biggest risk, and suggest one practical next step.';
 export const REVIEW_NOTICE =
   'Your document and discussion stay in this private review, available to you and its AI advisors for 30 days. They are not added to the public board or the advisors’ permanent knowledge. AI and voice providers process your content under their service policies. Keep your private review link safe.';
 export const reviewText = (v: unknown, n = 2000): string =>
@@ -88,13 +92,28 @@ export function retrieveReviewPassages(
   query: string,
   maximum = 12,
 ): ReviewPassage[] {
-  const words = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])];
-  const ranked = passages
-    .map((p, i) => ({
-      p,
-      i,
-      score: words.reduce((n, w) => n + (p.text.toLowerCase().includes(w) ? 1 : 0), 0),
-    }))
-    .sort((a, b) => b.score - a.score || a.i - b.i);
+  const lower = query.toLowerCase();
+  const locations = new Set(
+    Array.from(
+      lower.matchAll(/\b(page|slide|paragraph|image)\s*#?\s*(\d+)\b/g),
+      (m) => m[1] + ' ' + Number(m[2]),
+    ),
+  );
+  const words = [...new Set(lower.match(/[\p{L}\p{N}]{3,}|\d+/gu) || [])].slice(0, 100);
+  // Prefer explicitly named pages first, then distinctive terms over boilerplate.
+  const frequency = new Map<string, number>();
+  const ranked = passages.map((p, i) => {
+    const value = p.text.toLowerCase();
+    const matches = words.filter((word) => value.includes(word));
+    for (const word of matches) frequency.set(word, (frequency.get(word) || 0) + 1);
+    return { p, i, matches, requested: Number(locations.has(p.location.toLowerCase())), score: 0 };
+  });
+  for (const entry of ranked) {
+    entry.score = entry.matches.reduce(
+      (sum, word) => sum + Math.log((passages.length + 1) / frequency.get(word)!),
+      0,
+    );
+  }
+  ranked.sort((a, b) => b.requested - a.requested || b.score - a.score || a.i - b.i);
   return ranked.slice(0, maximum).map((x) => x.p);
 }

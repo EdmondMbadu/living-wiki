@@ -2085,7 +2085,7 @@
           </div>
           }
 
-          @if (board.mastermind?.enabled && !board.teamDraft) { @defer (on idle) {<app-mastermind-entry [boardId]="board.id" />} }
+          @if (board.mastermind?.enabled && !board.teamDraft) { @defer (on idle) {<app-mastermind-entry [boardId]="board.id" [hostName]="mastermindHostName(board)" />} }
           @if (!isTourBoard(board) || tourBoardView() === 'cards') {
           <div class="board-editorial-utility">
             <label class="board-editorial-search">
@@ -11791,6 +11791,10 @@
       <app-interview-guest [contentLanguage]="talkingConversationLanguage()" [atlasId]="conversation.atlasId" [boardId]="talkingConversationBoard()?.id || ''" [cardId]="talkingCard.id" [hostName]="talkingCard.title" [hostImage]="talkingCard.imageUrl" [settings]="settings" [publicVoiceCredits]="isLinkReadableVisibility(talkingConversationBoard()?.visibility)" (closed)="closeAlterEgoConversation()" />
     } @else if (conversation.alterEgo; as settings) {
       <app-alter-ego-guest [atlasId]="conversation.atlasId" [boardId]="talkingConversationBoard()?.id || ''" [cardId]="talkingCard.id" [hostName]="talkingCard.title" [hostImage]="talkingCard.imageUrl" [openingMessage]="conversation.openingMessage" [settings]="settings" [publicVoiceCredits]="isLinkReadableVisibility(talkingConversationBoard()?.visibility)" (peerRequested)="continueTalkingCardWithPeer($event)" (closed)="closeAlterEgoConversation()"/>
+    } @else if (offerPrivateReview() && talkingConversationBoard(); as reviewBoard) {
+      <app-mastermind-workspace [boardId]="reviewBoard.id" [embedded]="true"
+        [hostName]="mastermindHostName(reviewBoard)" [requestedAdvisor]="talkingCard.id"
+        [onDismiss]="dismissPrivateReview" (separateChat)="offerPrivateReview.set(false)" />
     } @else {
     <app-talking-card-conversation
       [atlasId]="conversation.atlasId"

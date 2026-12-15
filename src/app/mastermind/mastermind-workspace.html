@@ -8,6 +8,9 @@
     [imageUrl]="advisor()!.imageUrl"
     [openingMessage]="opening"
     [reviewSession]="credential()"
+    [reviewFilename]="view()!.filename"
+    [reviewWarning]="view()!.warning"
+    [starterQuestions]="['What stood out to you?', 'What should I do first?']"
     [reviewExperts]="view()!.experts"
     [initialReviewTurns]="advisorTurns"
     [reviewAutoVoice]="voiceArrival()"
@@ -21,13 +24,17 @@
   <div [class.backdrop]="embedded()" [class.page]="!embedded()">
     <main
       class="panel"
+      [class.compact]="!view() || choosingChat() || !!step()"
       [attr.role]="embedded() ? 'dialog' : null"
       [attr.aria-modal]="embedded() ? 'true' : null"
       aria-labelledby="review-title"
       [attr.aria-busy]="busy()"
     >
       <header>
-        <a href="/" class="brand">Living<span>Wiki</span></a>
+        <p class="eyebrow">
+          <span class="material-symbols-outlined" aria-hidden="true">lock</span> Private Mastermind
+          review
+        </p>
         @if (embedded()) {
           <button
             class="close"
@@ -40,30 +47,85 @@
           </button>
         }
       </header>
-      <p class="eyebrow">PRIVATE MASTERMIND REVIEW</p>
-      <h1 id="review-title">
-        {{
-          library()
-            ? 'My reviews'
-            : view()
-              ? view()!.boardTitle
-              : 'Bring the team your next big idea'
-        }}
+      <h1 id="review-title" tabindex="-1">
+        @if (library()) {
+          My reviews
+        } @else if (step()) {
+          {{ file?.name || view()?.filename || 'Your idea' }}
+        } @else if (choosingChat()) {
+          {{ selectedAdvisor()?.name || 'Choose a conversation' }}
+        } @else if (view(); as v) {
+          {{ v.boardTitle }}
+        } @else {
+          Review with {{ hostName() }}
+        }
       </h1>
       @if (busy()) {
+        @if (step()) {
+          <ol class="steps" aria-label="Review progress">
+            @for (
+              label of [file || view()?.bytes ? 'Upload' : 'Save', 'Read', 'Chat'];
+              track $index
+            ) {
+              <li
+                [class.done]="step() > $index + 1"
+                [attr.aria-current]="step() === $index + 1 ? 'step' : null"
+              >
+                {{ step() > $index + 1 ? '✓' : $index + 1 }} {{ label }}
+              </li>
+            }
+          </ol>
+        }
         <app-card-progress
           [label]="status()"
-          detail="Your review stays private. This panel will update when the next step is ready."
+          [detail]="
+            step() === 3
+              ? 'Your source is ready. The advisor is preparing a first response.'
+              : step()
+                ? 'Keep this window open. Your private chat will open automatically.'
+                : ''
+          "
         />
         @if (percent() !== null) {
-          <progress max="100" [value]="percent()"></progress>
+          <progress aria-label="Uploaded" max="100" [value]="percent()"></progress>
           <p class="hint">{{ percent() }}% uploaded</p>
         }
       }
       @if (error()) {
         <p class="error" role="alert">{{ error() }}</p>
       }
-      @if (library()) {
+      @if (busy() && (!view() || step())) {
+        <!-- Keep the progress indicator in place while the form becomes a chat. -->
+      } @else if (choosingChat()) {
+        @if (view(); as v) {
+          <div class="attachment">
+            <strong>{{ v.filename }}</strong>
+            <span>{{
+              v.state === 'ready'
+                ? 'Available in your private review'
+                : 'Your upload needs attention'
+            }}</span>
+          </div>
+          @if (
+            v.state === 'ready' &&
+            selectedAdvisor() &&
+            (v.feedback.length || requestedAdvisor() === v.hostCardId)
+          ) {
+            <button type="button" class="primary wide" (click)="discuss(requestedAdvisor())">
+              Continue with this document →
+            </button>
+          } @else {
+            <button type="button" class="primary wide" (click)="choosingChat.set(false)">
+              Open my private review
+            </button>
+          }
+        } @else if (credential()) {
+          <button type="button" (click)="checkStatus()">Retry loading my review</button>
+        }
+        <button type="button" class="wide" (click)="separateChat.emit()">
+          Start a separate chat without the document
+        </button>
+      } @else if (library()) {
         <p>Your saved projects stay private to you. Reviews expire after 30 days.</p>
         @for (item of saved(); track item.sessionId) {
           <a class="saved" [href]="'/mastermind-review/' + item.sessionId"
@@ -75,84 +137,117 @@
           <p>No saved reviews yet. Start one on a board with Mastermind Reviews enabled.</p>
         }
       } @else if (!credential() && boardId()) {
-        <p class="lead">
-          Share a document, design, or idea. Meet your advisors, explore their perspectives, and
-          leave with a useful plan.
+        <p class="intro">
+          Add a file or paste your idea. Your chat opens as soon as the first review is ready.
         </p>
-        <form (submit)="$event.preventDefault(); start()">
-          <label
-            >Your name<input
-              name="review-name"
-              autocomplete="given-name"
-              maxlength="80"
-              [(ngModel)]="name"
-              required
-              [disabled]="busy()"
-          /></label>
-          <div class="drop" (dragover)="$event.preventDefault()" (drop)="drop($event)">
-            <span aria-hidden="true">↥</span
-            ><strong>{{ file ? file.name : 'Drop your document or image here' }}</strong
-            ><label class="file-button"
-              >{{ file ? 'Choose a different file' : 'Choose a file'
-              }}<input
-                type="file"
-                accept=".pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg"
-                (change)="choose($event)"
-                [disabled]="busy()" /></label
-            ><small>PDF, DOCX, PPTX, TXT, Markdown, PNG, JPG · up to 20 MB</small
-            ><small
-              >PDFs and images include visual analysis. Office documents use extracted text.</small
+        <form class="intake" (ngSubmit)="start()">
+          <div class="modes" role="group" aria-label="Choose what to review">
+            <button
+              type="button"
+              [attr.aria-pressed]="sourceMode() === 'file'"
+              (click)="sourceMode.set('file'); error.set('')"
             >
-            @if (file) {
-              <button type="button" (click)="file = null" [disabled]="busy()">Remove file</button>
-            }
+              Upload a file
+            </button>
+            <button
+              type="button"
+              [attr.aria-pressed]="sourceMode() === 'text'"
+              (click)="sourceMode.set('text'); error.set('')"
+            >
+              Paste text
+            </button>
           </div>
-          <details>
-            <summary>Or paste an idea or project text</summary>
-            <label
-              >Project text<textarea
+          @if (sourceMode() === 'file') {
+            <div class="drop" (dragover)="$event.preventDefault()" (drop)="drop($event)">
+              <label class="file-button">
+                <input
+                  type="file"
+                  accept=".pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg"
+                  (change)="choose($event)"
+                  [attr.aria-label]="file ? 'Change file' : 'Choose file'"
+                />
+                <span class="material-symbols-outlined" aria-hidden="true">{{
+                  file ? 'description' : 'upload_file'
+                }}</span>
+                @if (file) {
+                  <strong>{{ file.name }}</strong>
+                  <small>{{ fileSize }} · <u>Change file</u></small>
+                } @else {
+                  <strong><u>Choose a file</u> or drop it here</strong>
+                  <small>PDF (up to 60 pages), DOCX, PPTX, TXT, MD, PNG or JPG · 20 MB max</small>
+                }
+              </label>
+              @if (file) {
+                <button type="button" class="remove" (click)="file = null">Remove</button>
+              }
+            </div>
+          } @else {
+            <label class="paste"
+              >Your idea or document
+              <textarea
                 name="review-text"
-                rows="7"
+                rows="4"
                 maxlength="180000"
                 [(ngModel)]="pasted"
-                [disabled]="busy() || !!file"
-                placeholder="Describe your idea, or paste the section you want reviewed."
+                placeholder="Paste or type at least 20 characters."
               ></textarea>
+              @if (pasted && !hasSource) {
+                <small>Add {{ 20 - pasted.trim().length }} more characters.</small>
+              }
             </label>
-          </details>
+          }
           <label
-            >What would you like feedback on?<textarea
+            >What should we focus on? <small>Optional</small>
+            <textarea
               name="review-goal"
-              rows="3"
+              rows="2"
               maxlength="4000"
               [(ngModel)]="goal"
-              required
-              [disabled]="busy()"
-              placeholder="For example: challenge the design, spot risks, and suggest the next experiment."
+              placeholder="Leave blank for key points, risks and a next step."
             ></textarea>
           </label>
-          <p class="notice">{{ notice }}</p>
-          <label class="check"
-            ><input
-              name="review-consent"
-              type="checkbox"
-              [(ngModel)]="consent"
-              [disabled]="busy()"
-            />I understand and want the AI advisors to review this content.</label
-          >
-          <button
-            type="submit"
-            class="primary"
-            [disabled]="
-              busy() || !consent || !name.trim() || !goal.trim() || (!file && !pasted.trim())
-            "
-          >
-            Start with the board’s host <span aria-hidden="true">→</span>
+          <details class="name-option">
+            <summary>{{ name.trim() ? 'Review as ' + name : 'Add your name (optional)' }}</summary>
+            <label
+              >Your name
+              <input
+                name="review-name"
+                autocomplete="given-name"
+                maxlength="80"
+                [(ngModel)]="name"
+                placeholder="Guest"
+              />
+            </label>
+          </details>
+          <label class="check">
+            <input name="review-consent" type="checkbox" [(ngModel)]="consent" />
+            <span
+              >I agree to let the AI advisors review this content privately.
+              <small>Saved for 30 days. Your file stays out of regular board chats.</small>
+            </span>
+          </label>
+          <details class="privacy">
+            <summary>How my content is used</summary>
+            <p>{{ notice }}</p>
+          </details>
+          <button type="submit" class="primary wide" [disabled]="!consent || !hasSource">
+            {{ sourceMode() === 'file' ? 'Upload and chat with ' : 'Chat with ' }}{{ hostName() }} →
           </button>
+          @if (!hasSource || !consent) {
+            <p class="help" role="status">
+              {{
+                !hasSource
+                  ? sourceMode() === 'file'
+                    ? 'Choose a file or switch to Paste text.'
+                    : 'Enter at least 20 characters.'
+                  : 'Check the consent box to continue.'
+              }}
+            </p>
+          }
         </form>
       } @else if (view(); as v) {
         <div class="source-line">
-          <span class="tag">SOURCE · VERSION {{ v.version }}</span
+          <span class="tag">{{ v.state === 'ready' ? '✓ READY' : 'PRIVATE SOURCE' }}</span
           ><strong>{{ v.filename }}</strong
           ><span>{{ v.experts.length }} available advisors</span>
         </div>
@@ -161,30 +256,50 @@
           <p class="notice">{{ v.warning }}</p>
         }
         @if (v.state !== 'ready') {
-          <p>
-            {{
-              v.state === 'uploading'
-                ? 'Your upload is waiting to finish.'
-                : v.state === 'reading'
-                  ? 'Your document is being prepared.'
-                  : v.error
-            }}
-          </p>
-          @if (!v.readOnly) {
-            @if (v.state === 'uploading') {
-              <label
-                >Choose the original file to retry<input
-                  type="file"
-                  accept=".pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg"
-                  (change)="choose($event)"
-                  [disabled]="busy()"
-              /></label>
+          @if (v.reading) {
+            <app-card-progress
+              label="Reading your document…"
+              detail="This review will update automatically."
+            />
+            @if (error()) {
+              <button type="button" (click)="checkStatus()">Refresh</button>
             }
-            <button type="button" class="primary" (click)="retryRead()" [disabled]="busy()">
+          } @else if (!v.readOnly) {
+            @if (v.state === 'uploading') {
+              @if (!file) {
+                <label
+                  >Choose the original file to retry<input
+                    type="file"
+                    accept=".pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg"
+                    (change)="choose($event)"
+                    [disabled]="busy()"
+                /></label>
+              }
+            } @else if (!error()) {
+              <p role="alert">
+                {{ v.error || 'Reading was interrupted. You can try again without re-uploading.' }}
+              </p>
+            }
+            <button
+              type="button"
+              class="primary"
+              (click)="retryRead()"
+              [disabled]="busy() || (v.state === 'uploading' && !file)"
+            >
               {{ v.state === 'uploading' ? 'Retry upload' : 'Retry reading document' }}
             </button>
           }
         } @else {
+          @if (!v.readOnly && host(); as advisor) {
+            <button
+              type="button"
+              class="primary"
+              [disabled]="busy()"
+              (click)="discuss(advisor.cardId)"
+            >
+              {{ v.feedback.length ? 'Continue with ' : 'Chat with ' }}{{ advisor.name }} →
+            </button>
+          }
           <nav class="actions" aria-label="Review actions">
             <button type="button" [disabled]="busy()" (click)="checkStatus()">Refresh</button
             ><button type="button" [disabled]="!v.turns.length" (click)="transcript()">
@@ -212,7 +327,10 @@
           <section aria-labelledby="advisors-title">
             <div class="section-heading">
               <h2 id="advisors-title">Your advisors</h2>
-              <span>{{ v.feedback.length }} {{v.feedback.length===1?'perspective':'perspectives'}} prepared</span>
+              <span
+                >{{ v.feedback.length }}
+                {{ v.feedback.length === 1 ? 'perspective' : 'perspectives' }} prepared</span
+              >
             </div>
             <p class="hint">
               Each initial assessment is formed independently. These are AI personas, not
@@ -465,6 +583,11 @@
             }
           }
         </footer>
+      } @else if (credential() && !busy()) {
+        <button type="button" (click)="checkStatus()">Retry loading my review</button>
+        @if (boardId()) {
+          <button type="button" (click)="newReview()">Start a new review</button>
+        }
       } @else if (!busy() && !library()) {
         <p>
           This private review is unavailable. Use the complete link in your recap email or sign in

@@ -326,6 +326,8 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly eventGuide = input<EventGuideSettings | null>(null);
   readonly alterEgoSession = input<AlterEgoCredential | null>(null);
   readonly reviewSession = input<ReviewCredential | null>(null);
+  readonly reviewFilename = input('');
+  readonly reviewWarning = input('');
   readonly reviewExperts = input<ReviewExpert[]>([]);
   readonly initialReviewTurns = input<ReviewTurn[]>([]);
   readonly reviewAutoVoice = input(false);
@@ -482,6 +484,9 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       await this.continueWithPeer(direct.peers[0].cardId);return true;
     }
     if(direct){this.captureTransferContext(question,true);this.discardPrivateTransferTurn(question);this.transferProposal.set(direct);return true;}
+    // Document questions belong only to the private review. Named and next
+    // advisor switches above still work without asking the board to route them.
+    if (this.reviewSession() && !isTransferRequest(question)) return false;
     // A repeated provider tool call must not cause another model lookup or duplicate switch.
     if(question===this.lastTransferQuestion)return false;
     this.lastTransferQuestion=question;
@@ -728,7 +733,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.loadingAtlas.set(false);
     if (!atlas || this.destroyed || typeof window === 'undefined') { this.transferArriving.set(false); return; }
     const url = new URL(location.href);
-    if (!arrival && url.searchParams.get('voiceCard') === this.cardId()) {
+    if (!this.reviewSession() && !arrival && url.searchParams.get('voiceCard') === this.cardId()) {
       this.conversationMode.set('voice');
       this.restoreVoiceCreditConversation();
       return;
@@ -1067,8 +1072,12 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
         this.recapTranscript().length ? `Latest untrusted interview transcript (resume without repeating answered questions): ${JSON.stringify(this.recapTranscript())}` : '',
       ].filter(Boolean).join('\n');
       if(this.reviewSession()) {
-        this.reviewNonce=session.userId;
-        voiceContext.instruction=String(session.dynamicVariables?.['atlas_persona_instruction']||'');
+        const instruction = session.dynamicVariables?.['atlas_persona_instruction'];
+        if (!session.dynamicVariables?.['review_available'] || !instruction || !session.userId) {
+          throw new Error('Voice could not connect to this document. Continue in text or retry voice.');
+        }
+        this.reviewNonce = session.userId;
+        voiceContext.instruction = String(instruction);
       }
       const eventSettings = this.eventGuide();
       if (eventSettings) voiceContext.instruction = [

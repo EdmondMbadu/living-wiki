@@ -7,6 +7,7 @@ import {
   computed,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -15,8 +16,10 @@ import { AuthService } from '../auth.service';
 import { CardProgress } from '../card-progress/card-progress';
 import { TalkingCardConversationComponent } from '../talking-card-conversation/talking-card-conversation';
 import { trapCardDialogFocus } from '../boards/card-dialog-focus';
+import { MastermindSessions } from './mastermind-sessions';
 import { MastermindService } from './mastermind.service';
 import {
+  DEFAULT_REVIEW_GOAL,
   REVIEW_NOTICE,
   type ReviewCredential,
   type ReviewExpert,
@@ -32,6 +35,19 @@ import type { BoardTranslationLanguage } from '../boards/board-translation';
 export class MastermindWorkspace implements OnInit, OnDestroy {
   readonly boardId = input('');
   readonly embedded = input(false);
+  readonly hostName = input('your host');
+  readonly requestedAdvisor = input('');
+  readonly separateChat = output<void>();
+  readonly choosingChat = signal(false);
+  readonly selectedAdvisor = computed(() =>
+    this.view()?.experts.find((a) => a.cardId === this.requestedAdvisor()),
+  );
+  readonly host = computed(() =>
+    this.view()?.experts.find((a) => a.cardId === this.view()?.hostCardId),
+  );
+  readonly step = signal(0);
+  readonly sourceMode = signal<'file' | 'text'>('file');
+  private readonly sessions = inject(MastermindSessions);
   readonly onDismiss = input<() => void>(() => {});
   private readonly api = inject(MastermindService);
   private readonly auth = inject(AuthService);
@@ -76,16 +92,28 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
   private timer?: ReturnType<typeof setTimeout>;
   private uploadUrl = '';
   private previousFocus: HTMLElement | null = null;
-  private key() {
-    return `livingwiki:mastermind:${this.boardId()}:${this.auth.uid() || 'guest'}`;
+  private focusPanel() {
+    if (
+      typeof requestAnimationFrame === 'undefined' ||
+      !this.embedded() ||
+      this.destroyed ||
+      this.talking()
+    )
+      return;
+    requestAnimationFrame(() => {
+      if (this.destroyed) return;
+      const panel = this.element.nativeElement.querySelector<HTMLElement>('.backdrop');
+      if (panel) panel.scrollTop = 0;
+      this.element.nativeElement
+        .querySelector<HTMLElement>('#review-title')
+        ?.focus({ preventScroll: true });
+    });
   }
   async ngOnInit() {
     this.busy.set(true);
+    this.choosingChat.set(!!this.requestedAdvisor());
     if (typeof document !== 'undefined') {
       this.previousFocus = document.activeElement as HTMLElement;
-      queueMicrotask(() =>
-        this.element.nativeElement.querySelector<HTMLElement>('button,input')?.focus(),
-      );
     }
     try {
       await this.auth.waitForReady();
@@ -113,97 +141,134 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
         }>('list');
         this.saved.set(result.reviews);
       } else {
-        try {
-          const stored = sessionStorage.getItem(this.key());
-          if (stored) {
-            this.credential.set(JSON.parse(stored));
+        const stored = this.sessions.get(this.boardId());
+        if (stored) {
+          this.credential.set(stored);
+          try {
             await this.refresh();
+          } catch (err) {
+            if ((err as { code?: string })?.code !== 'functions/not-found') throw err;
+            this.newReview();
+            this.error.set('That private review has expired or is no longer available.');
           }
-        } catch {
-          this.credential.set(null);
-          sessionStorage.removeItem(this.key());
         }
       }
     } catch (err) {
       this.error.set(this.message(err));
     } finally {
       this.busy.set(false);
+      this.poll();
+      this.focusPanel();
     }
   }
   private message(e: unknown) {
-    return e instanceof Error
-      ? e.message
-      : 'This step could not finish. Your review remains saved; please retry.';
+    const code = (e as { code?: string })?.code;
+    if (
+      code === 'functions/deadline-exceeded' ||
+      code === 'functions/unavailable' ||
+      code === 'functions/internal'
+    ) {
+      if (this.step() === 3)
+        return 'Your document is saved. The advisor could not connect. Try opening the chat again.';
+      if (this.credential())
+        return 'The connection was interrupted. Check your review below before retrying.';
+      return 'Could not reach the review service. Check your connection and try again.';
+    }
+    return e instanceof Error ? e.message : 'This step could not finish. Please try again.';
   }
   private async run(label: string, work: () => Promise<void>) {
-    if (this.busy()) return;
+    if (this.busy() || this.destroyed) return;
+    clearTimeout(this.timer);
     this.busy.set(true);
+    if (!this.view() || this.view()?.state !== 'ready') this.focusPanel();
     this.status.set(label);
     this.error.set('');
     try {
       await work();
     } catch (e) {
       this.error.set(this.message(e));
+      this.focusPanel();
     } finally {
-      if (this.credential() && !this.view()) {
+      if (!this.destroyed && this.credential() && !this.view()) {
         try {
           await this.refresh();
         } catch {}
       }
       this.busy.set(false);
       this.percent.set(null);
+      this.step.set(0);
+      this.poll();
     }
   }
   choose(event: Event) {
-    this.setFile((event.target as HTMLInputElement).files?.[0] || null);
+    const input = event.target as HTMLInputElement;
+    if (input.files?.length) this.setFile(input.files);
+    input.value = '';
   }
   drop(event: DragEvent) {
     event.preventDefault();
-    this.setFile(event.dataTransfer?.files[0] || null);
+    if (event.dataTransfer?.files.length) this.setFile(event.dataTransfer.files);
   }
-  private setFile(file: File | null) {
+  private setFile(files: FileList) {
     if (this.busy()) return;
+    this.file = null;
     this.error.set('');
-    if (
-      file &&
-      (file.size > 20 * 1024 * 1024 || !/\.(pdf|docx|pptx|txt|md|png|jpe?g)$/i.test(file.name))
+    const file = files[0];
+    if (files.length !== 1) {
+      this.error.set('Choose one file per review.');
+    } else if (!file.size) {
+      this.error.set('This file is empty. Choose another file or paste the text.');
+    } else if (
+      file.size > 20 * 1024 * 1024 ||
+      !/\.(pdf|docx|pptx|txt|md|png|jpe?g)$/i.test(file.name)
     ) {
       this.error.set('Choose PDF, DOCX, PPTX, TXT, Markdown, PNG, or JPG up to 20 MB.');
-      return;
+    } else if (file.name.length > 180) {
+      this.error.set('Shorten the filename to 180 characters or fewer.');
+    } else if (
+      this.view() &&
+      (file.name !== this.view()!.filename ||
+        (this.view()!.bytes && file.size !== this.view()!.bytes))
+    ) {
+      this.error.set('Choose the same file, or start a new review for a different document.');
+    } else {
+      this.file = file;
     }
-    this.file = file;
+  }
+  get fileSize() {
+    const bytes = this.file?.size || 0;
+    return bytes >= 1048576
+      ? (bytes / 1048576).toFixed(1) + ' MB'
+      : Math.ceil(bytes / 1024) + ' KB';
+  }
+  get hasSource() {
+    return this.sourceMode() === 'file' ? !!this.file : this.pasted.trim().length >= 20;
   }
   async start() {
-    if (
-      !this.name.trim() ||
-      !this.goal.trim() ||
-      !this.consent ||
-      (!this.file && !this.pasted.trim())
-    )
-      return;
-    await this.run('Preparing your private review…', async () => {
+    if (this.busy() || this.credential() || !this.consent || !this.hasSource) return;
+    if (this.sourceMode() === 'text') this.file = null;
+    this.step.set(1);
+    await this.run('Starting your private review…', async () => {
       const c = await this.api.call<ReviewCredential & { uploadUrl: string }>('create', {
         boardId: this.boardId(),
-        name: this.name,
-        goal: this.goal,
+        name: this.name.trim() || 'Guest',
+        goal: this.goal.trim() || DEFAULT_REVIEW_GOAL,
         consent: true,
         text: this.file ? '' : this.pasted,
         filename: this.file?.name || 'Project idea',
         bytes: this.file?.size || 0,
       });
-      this.credential.set({ sessionId: c.sessionId, key: c.key, version: c.version });
+      if (this.destroyed) return;
+      const credential = { sessionId: c.sessionId, key: c.key, version: c.version };
+      this.credential.set(credential);
+      this.sessions.set(this.boardId(), credential);
       this.uploadUrl = c.uploadUrl;
-      try {
-        sessionStorage.setItem(this.key(), JSON.stringify(this.credential()));
-      } catch {}
       await this.uploadAndRead();
     });
-    if (this.view()?.state === 'ready' && !this.error())
-      await this.discuss(this.view()!.hostCardId);
   }
   private async uploadAndRead() {
     if (this.file && this.uploadUrl) {
-      this.status.set('Uploading your document privately…');
+      this.status.set('Uploading ' + this.file.name + '…');
       this.percent.set(0);
       await this.api.upload(
         this.file,
@@ -214,73 +279,107 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
       this.uploadUrl = '';
     }
     this.percent.set(null);
-    this.status.set('Reading your source and preparing the shared project brief…');
-    await this.api.call('ingest', this.credential()!);
-    await this.refresh();
+    this.step.set(2);
+    this.status.set(
+      this.file || this.view()?.bytes ? 'Reading your document…' : 'Reading your idea…',
+    );
+    const v = await this.api.advance(this.credential()!);
+    if (this.destroyed) return;
+    this.applyView(v);
+    if (v.state === 'ready') await this.enter(v.hostCardId);
   }
   async retryRead() {
     await this.run('Preparing your document…', async () => {
       if (this.view()?.state === 'uploading') {
         if (!this.file) throw new Error('Choose your original file again to retry the upload.');
+        this.step.set(1);
         const ticket = await this.api.call<{ uploadUrl: string }>(
           'retryUpload',
           this.credential()!,
         );
         this.uploadUrl = ticket.uploadUrl;
       }
-      await this.uploadAndRead();
+      try {
+        await this.uploadAndRead();
+      } catch (err) {
+        await this.refresh().catch(() => {});
+        throw err;
+      }
     });
-    if (this.view()?.state === 'ready' && !this.error() && !this.view()?.feedback.length)
-      await this.discuss(this.view()!.hostCardId);
   }
   async refresh() {
-    if (!this.credential()) return;
-    const v = await this.api.read(this.credential()!);
-    if (this.destroyed) return;
+    const c = this.credential();
+    if (!c) return;
+    const v = await this.api.read(c);
+    if (!this.destroyed && this.credential() === c) this.applyView(v);
+  }
+  private applyView(v: ReviewView) {
+    if (
+      v.sessionId !== this.credential()?.sessionId ||
+      v.version !== this.credential()?.version ||
+      (this.boardId() && this.boardId() !== v.boardId)
+    ) {
+      throw new Error('Reopen this document from its original board.');
+    }
+    if (v.state === 'ready' && this.view()?.reading) this.error.set('');
     this.view.set(v);
-    if (!this.goal) this.goal = v.goal;
+    if (!this.goal.trim()) this.goal = v.goal;
     this.name = v.name;
     if (v.email) this.email = v.email;
     this.poll();
   }
   private poll() {
     clearTimeout(this.timer);
-    if (this.destroyed) return;
     const v = this.view();
-    if (
-      v &&
-      (['queued', 'sending'].includes(v.emailStatus) ||
-        (v as ReviewView & { pendingVoices?: number }).pendingVoices)
-    ) {
-      this.timer = setTimeout(() => {
-        void this.refresh().catch(() =>
-          this.error.set('Connection interrupted. Use Refresh to check the saved review.'),
-        );
-      }, 4000);
+    if (this.destroyed || this.talking() || this.busy() || !v) return;
+    if (v.reading || ['queued', 'sending'].includes(v.emailStatus) || v.pendingVoices) {
+      this.timer = setTimeout(
+        () => {
+          void this.refresh().catch(() =>
+            this.error.set('Connection interrupted. Use Refresh to check the saved review.'),
+          );
+        },
+        v.reading ? 2000 : 4000,
+      );
     }
   }
-  async discuss(cardId: string, voice = false, language?: BoardTranslationLanguage) {
+  private async enter(cardId: string, voice = false, language?: BoardTranslationLanguage) {
     const v = this.view(),
       c = this.credential(),
       expert = v?.experts.find((x) => x.cardId === cardId);
-    if (!v || !c || !expert || v.readOnly) return;
-    await this.run(`Preparing ${expert.name}’s independent perspective…`, async () => {
-      await this.api.feedback(c, cardId);
-      await this.api.call('enter', { ...c, cardId });
-      await this.refresh();
-      this.advisor.set(expert);
-      this.voiceArrival.set(voice);
-      if (language) this.language.set(language);
-      this.talking.set(true);
-    });
+    if (!v || !c || !expert || v.readOnly || v.state !== 'ready') return;
+    this.step.set(3);
+    this.focusPanel();
+    this.status.set('Opening your chat with ' + expert.name + '…');
+    const updated = await this.api.advance(c, cardId);
+    if (this.destroyed) return;
+    this.applyView(updated);
+    if (!updated.feedback.some((f) => f.cardId === cardId) || updated.state !== 'ready')
+      throw new Error(
+        'The advisor is not ready yet. Your document is saved. Try opening the chat again.',
+      );
+    this.advisor.set(expert);
+    this.choosingChat.set(false);
+    this.voiceArrival.set(voice);
+    if (language) this.language.set(language);
+    this.talking.set(true);
   }
-  async transfer(event: { cardId: string; voice: boolean; language: BoardTranslationLanguage;handoff?:Array<{role:'user'|'agent';text:string}> }) {
+  async discuss(cardId: string, voice = false, language?: BoardTranslationLanguage) {
+    await this.run('Opening your discussion…', () => this.enter(cardId, voice, language));
+  }
+  async transfer(event: {
+    cardId: string;
+    voice: boolean;
+    language: BoardTranslationLanguage;
+    handoff?: Array<{ role: 'user' | 'agent'; text: string }>;
+  }) {
     this.talking.set(false);
     this.handoff.set(event.handoff || []);
     await this.discuss(event.cardId, event.voice, event.language);
   }
   async finished() {
     this.talking.set(false);
+    this.focusPanel();
     await this.run('Saving your review discussion…', () => this.refresh());
     if (this.view()?.feedback.length && !this.view()?.pendingVoices && !this.error())
       await this.synthesis();
@@ -311,19 +410,18 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
     await this.run('Opening the source references…', async () => {
       const result = await this.api.call<{
         passages: Array<{ id: string; location: string; text: string }>;
-      }>('lookup', { ...this.credential()!, cardId, question: this.goal });
+      }>('lookup', {
+        ...this.credential()!,
+        cardId,
+        passageIds: this.view()?.feedback.find((f) => f.cardId === cardId)?.citations,
+      });
       this.sources.set(result.passages);
     });
   }
   async remove() {
     await this.run('Deleting this private review and its document…', async () => {
       await this.api.call('delete', this.credential()!);
-      try {
-        sessionStorage.removeItem(this.key());
-      } catch {}
-      this.credential.set(null);
-      this.view.set(null);
-      this.confirmDelete.set(false);
+      this.newReview();
       if (!this.embedded()) this.error.set('This private review has been deleted.');
     });
   }
@@ -335,9 +433,16 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
     this.uploadUrl = '';
     this.pasted = '';
     this.consent = false;
-    try {
-      sessionStorage.removeItem(this.key());
-    } catch {}
+    this.goal = '';
+    this.error.set('');
+    this.advisor.set(null);
+    this.handoff.set([]);
+    this.sourceMode.set('file');
+    this.confirmDelete.set(false);
+    this.emailConsent = false;
+    clearTimeout(this.timer);
+    if (this.boardId()) this.sessions.set(this.boardId(), null);
+    this.focusPanel();
   }
   transcript() {
     const v = this.view();

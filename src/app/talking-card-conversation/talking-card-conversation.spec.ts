@@ -140,12 +140,51 @@ describe('TalkingCardConversationComponent', () => {
     f.componentRef.setInput('reviewSession',{sessionId:'review-private',key:'a'.repeat(64),version:1});
     f.componentRef.setInput('reviewExperts',[{cardId:'host',atlasId:atlas.id,name:'Host',imageUrl:'',specialty:'Planning'},{cardId:'peer',atlasId:'peer-wiki',name:'Peer',imageUrl:'',specialty:'Testing'}]);
     spyOn(c,'startVoice').and.resolveTo();
+    const route = jasmine.createSpy('route');
+    TestBed.inject(TalkingCardTransferService).route = route;
     const api=TestBed.inject(MastermindService),ask=spyOn(api,'ask').and.resolveTo({answer:'A private project answer'});
     f.detectChanges();await f.whenStable();expect(c.conversationMode()).toBe('text');c.draft.set('Please critique my private design');await c.send();
+    expect(route).not.toHaveBeenCalled();
     expect(ask).toHaveBeenCalledWith(jasmine.objectContaining({sessionId:'review-private',version:1}),'host','Please critique my private design',jasmine.any(String),[]);
     expect(memoryService.load).not.toHaveBeenCalled();expect(chatService.askScoped).not.toHaveBeenCalled();expect(chatService.askPublic).not.toHaveBeenCalled();
     const next=spyOn(c.reviewPeerRequested,'emit');await c.continueWithPeer('peer');expect(next).toHaveBeenCalledWith(jasmine.objectContaining({cardId:'peer',voice:false,language:'en'}));
     expect(memoryService.rememberHandoff).not.toHaveBeenCalled();f.destroy();
+  });
+  it('sends the review identity, file and bound document lookup into the voice session', async () => {
+    const f = TestBed.createComponent(TalkingCardConversationComponent);
+    const c = f.componentInstance;
+    const credential = { sessionId:'review-private', key:'a'.repeat(64), version:1 };
+    f.componentRef.setInput('atlasId', atlas.id);
+    f.componentRef.setInput('boardId', 'board');
+    f.componentRef.setInput('cardId', 'host');
+    f.componentRef.setInput('reviewSession', credential);
+    f.componentRef.setInput('reviewFilename', 'Willow.pdf');
+    const lookup = spyOn(TestBed.inject(MastermindService), 'lookup').and.resolveTo({
+      filename:'Willow.pdf', passages:[{ location:'Page 2', text:'The budget is $248.' }],
+    });
+    const client = await import('@elevenlabs/client');
+    const connect = spyOn(client.Conversation, 'startSession').and.resolveTo({
+      endSession:async () => {}, getInputVolume:()=>0, getOutputVolume:()=>0,
+      sendContextualUpdate:()=>{},
+    } as never);
+    chatService.createElevenLabsVoiceSession.and.resolveTo({
+      signedUrl:'wss://example.test', userId:'card_review',
+      dynamicVariables:{ review_available:true, atlas_persona_instruction:'Review Willow.pdf' },
+    });
+    f.detectChanges();
+    await f.whenStable();
+    expect(f.nativeElement.querySelector('.review-source').textContent).toContain('Willow.pdf');
+    c.conversationMode.set('voice');
+    await c.startVoice();
+    expect(chatService.createElevenLabsVoiceSession).toHaveBeenCalledWith(jasmine.objectContaining({
+      experience:'mastermind', reviewKey:credential.key, reviewSessionId:credential.sessionId, reviewVersion:1,
+    }));
+    const options = connect.calls.mostRecent().args[0];
+    expect(options.dynamicVariables?.['wiki_context_instruction']).toContain('Review Willow.pdf');
+    const reply = await options.clientTools!['lookup_review_document']({question:'budget'});
+    expect(lookup).toHaveBeenCalledWith(credential,'host','budget','card_review');
+    expect(reply).toContain('$248');
+    f.destroy();
   });
   async function interviewFixture() {
     const f=TestBed.createComponent(TalkingCardConversationComponent);

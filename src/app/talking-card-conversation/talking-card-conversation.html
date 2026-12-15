@@ -125,6 +125,18 @@
         }
       </div>
     }
+    @if (reviewSession() && conversationStage() === 'conversation') {
+      <div class="review-source" role="status">
+        <span class="material-symbols-outlined" aria-hidden="true">lock</span>
+        <span><strong>Private review · {{ reviewWarning() ? 'See reading notes' : 'Ready' }}</strong>
+          <span class="review-file" [title]="reviewFilename()">{{ reviewFilename() }}</span>
+          @if (reviewWarning()) {
+            <details><summary>Reading notes</summary>{{ reviewWarning() }}</details>
+          }
+        </span>
+        <button type="button" [disabled]="submitting() || transferring() || finishingConversation()" (click)="finishConversation('ended')">Finish review</button>
+      </div>
+    }
     @if (interviewSession(); as interview) {
       <section class="talking-chat__analytics-note" aria-live="polite">
         @if (conversationMode() === 'text') {
@@ -282,16 +294,14 @@
           role="tab"
           [attr.aria-selected]="conversationMode() === 'voice'"
           [class.is-active]="conversationMode() === 'voice'"
-          [disabled]="loadingAtlas() || unavailable()"
-          [disabled]="transferChecking() || transferring()" (click)="setConversationMode('voice')"
+          [disabled]="loadingAtlas() || unavailable() || transferChecking() || transferring()" (click)="setConversationMode('voice')"
          i18n><span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span>Voice</button>
         <button
           type="button"
           role="tab"
           [attr.aria-selected]="conversationMode() === 'text'"
           [class.is-active]="conversationMode() === 'text'"
-          [disabled]="loadingAtlas() || unavailable()"
-          [disabled]="transferChecking() || transferring()" (click)="setConversationMode('text')"
+          [disabled]="loadingAtlas() || unavailable() || transferChecking() || transferring()" (click)="setConversationMode('text')"
          i18n><span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>Text</button>
       </div>
       }
