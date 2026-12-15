@@ -89,3 +89,9 @@
   .conversation-recap .conversation-recap__form :is(input[type=email], button) { min-height: 44px; }
 }
 @media (max-height: 420px) { .conversation-recap__status { display: none; } }
+
+.board-quote-list {max-height:32dvh;overflow:auto;text-align:start;font-size:14px;}
+.board-quote-list summary {cursor:pointer;padding:12px 0;font-weight:600;}
+.board-quote-list label {display:flex;gap:10px;align-items:flex-start;cursor:pointer;padding:10px;background:color-mix(in srgb,#b99852 9%,transparent);border-radius:10px;margin-bottom:8px;line-height:1.5;overflow-wrap:anywhere;}
+.board-quote-list strong {display:block;margin-bottom:4px;}
+.board-quote-list input {width:18px;height:18px;flex:none;accent-color:#19583e;}

@@ -109,6 +109,7 @@ export type ElevenLabsVoiceSessionResponse = {
 };
 
 export type VoiceSummaryTranscriptItem = {
+  excerpts?: { location: string; text: string }[];
   role: 'user' | 'agent';
   text: string;
 };

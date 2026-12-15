@@ -1,3 +1,4 @@
+import { linkedRecapText, recapResources } from './recap-resources';
 type RecapEmailCopy = (source: string) => string;
 
 export type RecapTranscriptTurn = { role: 'user' | 'assistant'; text: string };
@@ -16,16 +17,17 @@ export function parseRecapTranscript(text: string): RecapTranscriptTurn[] {
 }
 
 /** Preserve the actual words spoken; localization applies only to interface labels. */
-export function recapEmailTranscript(turns: readonly RecapTranscriptTurn[], copy: RecapEmailCopy, guideName = 'Living Wiki') {
+export function recapEmailTranscript(turns: readonly RecapTranscriptTurn[], copy: RecapEmailCopy, guideName = 'Living Wiki', resources: string[] = []) {
   const meaningful = turns.filter(turn => turn.text.trim());
   if (!meaningful.length) return { html: '', text: '', transcript: '', complete: true };
   const you = copy('You');
   const transcript = meaningful.map(turn => `${turn.role === 'user' ? you : guideName}: ${turn.text}`).join('\n\n');
+  const links = recapResources(meaningful.map(t=>t.text).join('\n'), resources, copy);
   const fragments: string[] = [];
   let bytes = 0;
   for (const turn of meaningful) {
     const label = turn.role === 'user' ? you : guideName;
-    const fragment = `<div style="margin:0 0 14px;padding:14px 16px;border-left:3px solid ${turn.role === 'user' ? '#b99a48' : '#d9e5d7'};background:${turn.role === 'user' ? '#faf8f1' : '#f5f8f3'};border-radius:0 8px 8px 0;overflow-wrap:anywhere;word-break:break-word;"><p style="margin:0 0 5px;font-size:12px;line-height:1.5;font-weight:bold;color:#36533e;">${escape(label)}</p><p dir="auto" style="margin:0;font-size:14px;line-height:1.7;color:#34443b;white-space:pre-wrap;">${escape(turn.text)}</p></div>`;
+    const fragment = `<div style="margin:0 0 14px;padding:14px 16px;border-left:3px solid ${turn.role === 'user' ? '#b99a48' : '#d9e5d7'};background:${turn.role === 'user' ? '#faf8f1' : '#f5f8f3'};border-radius:0 8px 8px 0;overflow-wrap:anywhere;word-break:break-word;"><p style="margin:0 0 5px;font-size:12px;line-height:1.5;font-weight:bold;color:#36533e;">${escape(label)}</p><p dir="auto" style="margin:0;font-size:14px;line-height:1.7;color:#34443b;white-space:pre-wrap;">${linkedRecapText(turn.text)}</p></div>`;
     const size = new TextEncoder().encode(fragment).byteLength;
     // Keep the HTML below common mail-app clipping limits. The attachment and
     // plain-text alternative always contain every supplied turn.
@@ -39,7 +41,7 @@ export function recapEmailTranscript(turns: readonly RecapTranscriptTurn[], copy
   const previewNote = copy('Showing the beginning of your conversation. The complete transcript is attached to this email.');
   const note = complete ? completeNote : previewNote;
   return {
-    html: `<section style="margin:28px 0 0;padding-top:24px;border-top:1px solid #dfe7dc;"><h2 style="margin:0 0 8px;font-size:20px;line-height:1.35;color:#183d29;">${escape(copy('Conversation transcript'))}</h2><p style="margin:0 0 18px;color:#647168;font-size:13px;line-height:1.6;">${escape(note)}</p>${fragments.join('')}</section>`,
-    text: `\n${copy('Conversation transcript')}\n${transcript}\n`, transcript, complete,
+    html: links.html + `<section style="margin:28px 0 0;padding-top:24px;border-top:1px solid #dfe7dc;"><h2 style="margin:0 0 8px;font-size:20px;line-height:1.35;color:#183d29;">${escape(copy('Conversation transcript'))}</h2><p style="margin:0 0 18px;color:#647168;font-size:13px;line-height:1.6;">${escape(note)}</p>${fragments.join('')}</section>`,
+    text: links.text + `\n${copy('Conversation transcript')}\n${transcript}\n`, transcript, complete,
   };
 }

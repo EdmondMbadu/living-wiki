@@ -50,6 +50,8 @@ export function buildVoiceConversationSummaryEmail(params: {
   subjectName?: string | null;
   source?: VoiceConversationSummarySource;
   summary: VoiceConversationSummary;
+  resources?: string[];
+  excerpts?: {location:string;text:string}[];
   answerCardUrl: string | null;
   placeLinks: VoiceConversationPlaceLink[];
   continueChatUrl: string;
@@ -180,7 +182,11 @@ export function buildVoiceConversationSummaryEmail(params: {
     : '';
   const keyQuestionsHtml = params.summary.keyQuestions.map(text => `<li style="margin:0 0 10px;padding-inline-start:4px;">${htmlCopy(text)}</li>`).join('');
   const takeawaysHtml = params.summary.takeaways.map((text, index) => `<tr><td width="42" valign="top" style="width:42px;padding:0 12px 16px 0;"><span style="display:inline-block;border-radius:9px;padding:8px;background:#f0f5ed;color:#917334;font-size:14px;font-weight:bold;">${String(index + 1).padStart(2, '0')}</span></td><td valign="top" style="padding:5px 0 16px;font-size:15px;line-height:1.65;color:#34463a;overflow-wrap:anywhere;">${htmlCopy(text)}</td></tr>`).join('');
-  const transcript = recapEmailTranscript(params.transcriptTurns ?? parseRecapTranscript(params.summary.transcriptText), copy);
+  const excerpts=params.excerpts?.slice(0,6) || [];
+  const heading=excerpts.length?copy('Passages you saved'):'';
+  const quotesHtml=excerpts.length?`<section style="margin:24px 0"><h2 style="color:#173f34;font:normal 24px Georgia,serif">${escapeHtml(heading)}</h2>${excerpts.map(p=>`<div style="padding:16px 18px;background:#faf7ed;border-left:3px solid #b68b42;margin-bottom:10px"><strong style="font: bold 13px Arial,sans-serif;color:#73531d">${escapeHtml(p.location)}</strong><p dir="auto" style="margin:8px 0 0;font:17px/1.55 Georgia,serif;color:#284236;white-space:pre-wrap">${escapeHtml(p.text)}</p></div>`).join('')}</section>`:'';
+  const quotesText=excerpts.length?heading+'\n'+excerpts.map(p=>p.location+'\n'+p.text).join('\n\n')+'\n\n':'';
+  const transcript = recapEmailTranscript(params.transcriptTurns ?? parseRecapTranscript(params.summary.transcriptText), copy, 'Living Wiki', params.resources);
   const propertyText = realEstate ? [
     `${copy('Property')}:\n${realEstate.propertyTitle}`,
     realEstate.propertyFacts.length ? realEstate.propertyFacts.map(copy).join(' · ') : copy(realEstate.propertySubtitle),
@@ -219,7 +225,7 @@ ${params.summary.keyQuestions.map(item => `- ${copy(item)}`).join('\n') || `- ${
 ${copy('Useful takeaways')}:
 ${params.summary.takeaways.map(item => `- ${copy(item)}`).join('\n') || `- ${copy(isTalkingCard ? 'Return to the board to continue the conversation.' : 'Continue in the wiki chat.')}`}
 
-${scheduleText}${additionalActionsText}${placesText}${params.answerCardUrl ? `${copy('Open the full recap card')}:\n${params.answerCardUrl}\n\n` : ''}${copy(isTalkingCard ? 'Return to the board' : 'Continue the chat')}:
+${quotesText}${scheduleText}${additionalActionsText}${placesText}${params.answerCardUrl ? `${copy('Open the full recap card')}:\n${params.answerCardUrl}\n\n` : ''}${copy(isTalkingCard ? 'Return to the board' : 'Continue the chat')}:
 ${params.continueChatUrl}
 
 ${contact ? `${copy('Questions or want to arrange a showing?')}\n${contactText}` : ''}
@@ -242,10 +248,11 @@ ${copy('The Living Wiki Team')}${banner.text || sponsor.text}`;
       <p style="margin:0 0 22px;color:#60715f;font-size:11px;font-weight:bold;letter-spacing:1.8px;text-transform:uppercase;">${htmlCopy(realEstate ? 'Property conversation recap' : isTalkingCard ? 'Conversation recap' : 'Voice recap')}</p>
       <p style="margin:0 0 18px;font-size:15px;line-height:1.65;color:#34443b;">${escapeHtml(greeting).replace('{name}', () => `<strong>${escapeHtml(greetingName)}</strong>`)}</p>
       ${propertyHeroHtml}${agentContactHtml}
-      <h1 class="recap-email-title" style="margin:0 0 14px;color:#163c29;font-size:29px;line-height:1.25;letter-spacing:-0.5px;">${safeTitle}</h1>
-      <p style="margin:0 0 24px;font-size:16px;line-height:1.75;color:#48574c;">${safeSummary}</p>
+      <h1 class="recap-email-title" style="margin:0 0 14px;color:#163c29;font-family:Georgia,serif;font-weight:normal;font-size:34px;line-height:1.25;letter-spacing:-0.5px;">${safeTitle}</h1>
+      <p style="margin:0 0 24px;padding:18px 20px;border-left:3px solid #b29147;background:#f8f7ef;border-radius:0 10px 10px 0;font-size:16px;line-height:1.75;color:#344d42;">${safeSummary}</p>
       ${takeawaysHtml ? `<section style="border-top:1px solid #dfe7dc;padding-top:22px;margin-top:22px;"><h2 style="margin:0 0 18px;font-size:21px;line-height:1.35;color:#183d29;">${htmlCopy('Key takeaways')}</h2><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;">${takeawaysHtml}</table></section>` : ''}
       ${keyQuestionsHtml ? `<section style="border-top:1px solid #dfe7dc;padding-top:22px;margin-top:6px;"><h2 style="margin:0 0 16px;font-size:21px;line-height:1.35;color:#183d29;">${htmlCopy('Questions you explored')}</h2><ul style="margin:0 0 24px;padding-inline-start:20px;font-size:15px;line-height:1.65;color:#48574c;">${keyQuestionsHtml}</ul></section>` : ''}
+      ${quotesHtml}
       ${scheduleActionHtml}${additionalActionsHtml}
       ${placeLinksHtml ? `<section style="margin:24px 0;"><h2 style="margin:0 0 16px;color:#183d29;font-size:20px;">${htmlCopy('Places from your conversation')}</h2>${placeLinksHtml}</section>` : ''}
       ${propertyGalleryHtml}

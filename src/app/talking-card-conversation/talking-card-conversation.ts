@@ -1,3 +1,6 @@
+import { reviewExcerpt } from '../../../functions/src/mastermind-model';
+import { ReviewCitations } from '../mastermind/review-citations';
+import type { ReviewExcerpt, ReviewPassage } from '../../../functions/src/mastermind-model';
 import { MastermindService } from '../mastermind/mastermind.service';
 import { isTransferResponse, namedAdvisor, requestsConnection, retryAdvisor, reviewOffer, reviewRequest, reviewSelection } from '../mastermind/mastermind-transfer';
 import type { ReviewCredential, ReviewExpert, ReviewTurn } from '../../../functions/src/mastermind-model';
@@ -37,7 +40,7 @@ import { EVENT_VOICE_HISTORY_VERSION, eventRecord, eventText, type EventGuideSet
 import { eventGuideReply, isEventItineraryQuestion } from '../../../functions/src/event-guide-replies';
 import type { TalkingCardAction } from '../boards/talking-card';
 
-type ConversationMessage = { id: string; role: 'user' | 'agent'; text: string };
+type ConversationMessage = { id: string; citations?:string[]; role: 'user' | 'agent'; text: string };
 type VoiceConversation = Awaited<ReturnType<typeof import('@elevenlabs/client').Conversation.startSession>>;
 type ConversationMode = 'voice' | 'text';
 type VoiceMode = 'speaking' | 'listening' | null;
@@ -154,7 +157,7 @@ export function talkingCardScopedQuestion(
 
 @Component({
   selector: 'app-talking-card-conversation',
-  imports: [TalkingCardSwitcher,FormsModule, VoiceFluidVisualComponent, BackdropDismissDirective, EventGuideGuest, CardProgress],
+  imports: [ReviewCitations, TalkingCardSwitcher,FormsModule, VoiceFluidVisualComponent, BackdropDismissDirective, EventGuideGuest, CardProgress],
   templateUrl: './talking-card-conversation.html',
   styleUrls: ['./talking-card-conversation.css', './conversation-recap.css'],
 })
@@ -328,6 +331,9 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly alterEgoSession = input<AlterEgoCredential | null>(null);
   readonly reviewSession = input<ReviewCredential | null>(null);
   readonly reviewFilename = input('');
+  readonly reviewPassages = input<ReviewPassage[]>([]);
+  readonly reviewSaved = input<ReviewExcerpt[]>([]);
+  readonly reviewToggle = output<ReviewExcerpt>();
   readonly reviewWarning = input('');
   readonly reviewExperts = input<ReviewExpert[]>([]);
   readonly initialReviewTurns = input<ReviewTurn[]>([]);
@@ -652,6 +658,16 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly unavailable = signal(false);
   readonly messages = signal<ConversationMessage[]>([]);
   readonly recapTranscript = signal<VoiceSummaryTranscriptItem[]>([]);
+  readonly includedQuotes = signal<string[]>([]);
+  readonly boardQuotes = computed(() => {
+    if (this.guidedSession() || this.eventGuide() || this.conversationStage()!=='recap') return [];
+    const history: VoiceSummaryTranscriptItem[] = this.transferService.recap(this.boardId(), this.cardId(), this.avatarName(), this.recapTranscript());
+    const quotes = history.flatMap(t=>t.excerpts || []);
+    return quotes.filter((q,i)=>quotes.findIndex(other=>other.text===q.text)===i).slice(-6);
+  });
+  includeBoardQuote(text:string){
+    this.includedQuotes.update(current=>current.includes(text) ? current.filter(t=>t!==text):[...current,text]);
+  }
   readonly draft = signal('');
   readonly submitting = signal(false);
   readonly errorMessage = signal<string | null>(null);
@@ -871,7 +887,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     try {
       if(this.reviewSession()) {
         if(this.reviewRequest?.question!==question)this.reviewRequest={question,id:crypto.randomUUID()};
-        try {const result=await this.reviews.ask(this.reviewSession()!,this.cardId(),question,this.reviewRequest.id,this.reviewHandoff());this.reviewRequest=null;if(!this.destroyed)this.appendMessage('agent',result.answer,true,false);}
+        try {const result=await this.reviews.ask(this.reviewSession()!,this.cardId(),question,this.reviewRequest.id,this.reviewHandoff());this.reviewRequest=null;if(!this.destroyed)this.appendMessage('agent',result.answer,true,false,false,result.citations);}
         catch(error){if(!this.destroyed)this.draft.set(question);throw error;}return;
       }
       if (this.interviewSession()) {
@@ -941,7 +957,14 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
         this.recapTextSessions.update(sessions => [...sessions.slice(-7), this.analyticsSessionId]);
       }
       this.threadId = response.threadId ?? this.threadId;
-      this.appendMessage('agent', response.answer, true, false);
+      const appended=this.appendMessage('agent', response.answer, true, false);
+      if (appended && response.citedPassages?.length) {
+        const excerpts=response.citedPassages.filter(p=>p.text?.trim()).slice(0,6).map(p=>{
+          const location=[p.filename, p.page>0 ? 'Page '+p.page : '', p.line_start>0 ? 'Lines '+p.line_start+'–'+p.line_end : ''].filter(Boolean).join(' · ');
+          return {location,text:reviewExcerpt({id:p.entry_id,location,text:p.text},response.answer).text};
+        });
+        this.recapTranscript.update(turns=>[...turns.slice(0,-1),{...turns.at(-1)!,excerpts}]);
+      }
       this.consumeTransferContext();
       this.activity.emit('message');
     } catch (error) {
@@ -1414,6 +1437,11 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       return;
     }
 
+    const excerpts=this.boardQuotes().filter(q=>this.includedQuotes().includes(q.text));
+    if (excerpts.length) {
+      const last = [...transcript].reverse().find(t=>t.role==='agent');
+      if (last) last.excerpts=excerpts;
+    }
     this.stopSponsorAudio();
     this.recapSending.set(true);
     this.recapError.set(null);
@@ -1468,6 +1496,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     preserveFormatting = false,
     capVisible = true,
     interviewVoice = false,
+    citations?: string[],
   ): boolean {
     const normalized = text.replace(/\s+/g, ' ').trim();
     if (!normalized) return false;
@@ -1478,7 +1507,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       if (last?.role === role && last.text.replace(/\s+/g, ' ').trim() === normalized) return messages;
       appended = true;
       const retained = capVisible && !this.interviewSession() && !this.reviewSession() ? messages.slice(-19) : messages;
-      return [...retained, { id: this.id(), role, text: displayText }];
+      return [...retained, { id: this.id(), role, text: displayText, ...(citations?.length ? {citations} : {}) }];
     });
     if (appended) {
       if (role === 'agent' && this.reviewSession() && !this.transferring() && !this.outgoingTransfer) {

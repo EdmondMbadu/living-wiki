@@ -53,7 +53,7 @@ test('the footer uses an email-safe official logo and the entire logo links to L
  const visit=node=>{if(node.nodeName==='img')imgs.push(node);for(const child of node.childNodes||[])visit(child);};visit(doc);
  const logo=imgs.at(-1);const attr=(node,key)=>node.attrs.find(a=>a.name===key)?.value;
  assert.match(attr(logo,'src'),/livingwiki-email-logo\.png$/);
- assert.equal(attr(logo,'alt'),'LivingWiki');assert.equal(logo.parentNode.nodeName,'a');assert.equal(attr(logo.parentNode,'href'),'https://livingwiki.com');
+ assert.equal(attr(logo,'alt'),'LivingWiki');assert.equal(logo.parentNode.nodeName,'a');assert.equal(attr(logo.parentNode,'href'),'https://www.livingwiki.com');
  const png=readFileSync(require.resolve('../../public/assets/image/livingwiki-email-logo.png'));
  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
 });

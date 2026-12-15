@@ -452,12 +452,87 @@ summary .tag {
   padding: 28px;
 }
 .email {
-  border-top: 1px solid #7c8e7138;
-  padding-top: 20px;
-  margin-top: 24px;
+  margin: 24px 0;
+  border: 1px solid #798c7866;
+  border-radius: 22px;
+  overflow: hidden;
 }
-.email form {
-  max-width: 600px;
+.recap-header {
+  padding: clamp(20px, 4vw, 32px);
+  color: #fff;
+  background: linear-gradient(118deg, #0e392f, #195742);
+  border-bottom: 3px solid #ccad72;
+}
+.recap-header .eyebrow {
+  color: #f2d998;
+}
+.recap-header h2 {
+  font:
+    normal clamp(26px, 4vw, 36px) / 1.2 Georgia,
+    serif;
+  margin: 8px 0;
+  color: inherit;
+}
+.recap-header p {
+  margin: 0;
+  color: #e0eee6;
+  max-width: 64ch;
+}
+.recap-grid {
+  padding: clamp(17px, 3vw, 30px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 28px;
+}
+.recap-grid label:first-child {
+  margin-top: 0;
+}
+.recap-grid .primary {
+  width: 100%;
+  border-radius: 12px;
+  padding: 14px;
+}
+.recap-grid small {
+  line-height: 1.55;
+}
+.receipt article {
+  border-left: 3px solid #b69a55;
+  background: color-mix(in srgb, #b69a55 8%, transparent);
+  padding: 18px;
+  margin-bottom: 12px;
+  border-radius: 0 14px 14px 0;
+}
+.receipt blockquote {
+  font:
+    19px/1.55 Georgia,
+    serif;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 8px 0 0;
+}
+.receipt .targeted {
+  outline: 2px solid #3e9569;
+  outline-offset: 3px;
+}
+.recap-grid .quote-count {
+  display: none;
+}
+@media (max-width: 740px) {
+  .recap-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .recap-grid > div:last-child {
+    grid-row: 1;
+  }
+  .recap-grid .quote-count {
+    display: block;
+    background: none;
+    border: 0;
+    padding: 0;
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }
 .email-state {
   font-size: 14px;

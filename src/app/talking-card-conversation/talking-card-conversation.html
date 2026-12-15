@@ -134,7 +134,7 @@
             <details><summary>Reading notes</summary>{{ reviewWarning() }}</details>
           }
         </span>
-        <button type="button" [disabled]="submitting() || transferring() || finishingConversation()" (click)="finishConversation('ended')">Finish review</button>
+        <button type="button" [disabled]="submitting() || transferring() || finishingConversation()" (click)="finishConversation('ended')">Finish &amp; recap</button>
       </div>
     }
     @if (interviewSession(); as interview) {
@@ -186,6 +186,16 @@
 
           @if (recapSending()) {
             <app-card-progress label="Preparing and sending your recap…" detail="Collecting the conversation, useful links and attachments. Please wait for confirmation." />
+          }
+          @if(boardQuotes().length){
+            <details class="board-quote-list">
+              <summary>Include document excerpts · {{includedQuotes().length}} selected</summary>
+              @for (quote of boardQuotes(); track quote.text) {
+                <label><input type="checkbox" [checked]="includedQuotes().includes(quote.text)" [disabled]="recapSending()" (change)="includeBoardQuote(quote.text)"/>
+                  <span><strong>{{quote.location}}</strong>{{quote.text}}</span>
+                </label>
+              }
+            </details>
           }
           <form class="talking-chat__recap-form conversation-recap__form" (submit)="sendRecap($event)" [attr.aria-busy]="recapSending()">
             <label for="talking-card-recap-email">{{ templateText.message7 }}</label>
@@ -433,6 +443,9 @@
               @for (message of messages(); track message.id) {
                 <article class="talking-chat__transcript-line" [class.is-user]="message.role === 'user'">
                   <span>{{ message.role === 'user' ? templateText.message14 : avatarName() }}</span><p dir="auto">{{ message.text }}</p>
+              @if (reviewSession() && message.role==='agent' && reviewPassages().length) {
+                <app-review-citations [passages]="reviewPassages()" [ids]="message.citations" [answer]="message.text" [saved]="reviewSaved()" (toggle)="reviewToggle.emit($event)"/>
+              }
                 </article>
               } @empty {
                 <p class="talking-chat__transcript-empty" i18n>Your spoken conversation will appear here.</p>
@@ -459,6 +472,9 @@
           @for (message of messages(); track message.id) {
             <div class="talking-chat__message" [class.is-user]="message.role === 'user'">
               <span>{{ message.role === 'user' ? templateText.message14 : avatarName() }}</span><p dir="auto">{{ message.text }}</p>
+              @if (reviewSession() && message.role==='agent' && reviewPassages().length) {
+                <app-review-citations [passages]="reviewPassages()" [ids]="message.citations" [answer]="message.text" [saved]="reviewSaved()" (toggle)="reviewToggle.emit($event)"/>
+              }
             </div>
           }
           @if (submitting()) { <app-card-progress label="Preparing a reply…" detail="Your message was received. The character is preparing an answer." /> }

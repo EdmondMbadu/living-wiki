@@ -19219,8 +19219,23 @@ export const sendVoiceConversationSummary = onCall(
     const sponsorDeliveryKey = typeof request.data?.requestId === 'string' && /^[A-Za-z0-9_-]{12,100}$/.test(request.data.requestId)
       ? `voice:${JSON.stringify([requesterUid || anonymousVisitorId, talkingCardContext?.boardId, talkingCardContext?.cardId, recipientEmail, request.data.requestId])}` : undefined;
     const sponsorTracking = talkingCardContext ? await reserveSponsorEmail(talkingCardContext.sponsorship, talkingCardContext.boardId, talkingCardContext.cardId, sponsorDeliveryKey) : null;
+    // These opt-in excerpts belong to the recipient's email only. Never add
+    // them to a published answer card or a generated model prompt.
+    const excerpts: {location:string;text:string}[]=[];
+    if (source==='talking_card' && Array.isArray(request.data?.transcript)) {
+      for (const turn of request.data.transcript.slice(-40)) {
+        if (turn?.role!=='agent' || !Array.isArray(turn.excerpts)) continue;
+        for (const part of turn.excerpts.slice(0,6)) {
+          if (excerpts.length>=6) break;
+          if (typeof part?.text==='string' && part.text.trim() && typeof part.location==='string')
+            excerpts.push({location:part.location.slice(0,180), text:part.text.slice(0,480)});
+        }
+      }
+    }
     const emailDetails = {
+      excerpts,
       recipientEmail, recipientName, atlasName, cityName, subjectName, source, summary,
+      resources: recap.resources,
       placeLinks: resolvedPlaces.links, continueChatUrl,
       talkingCardActions: talkingCardContext?.actions ?? [],
       realEstate, talkingCardAvatar, sponsorship: sponsorTracking?.sponsor ?? talkingCardContext?.sponsorship ?? null,

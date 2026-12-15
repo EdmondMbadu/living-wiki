@@ -554,3 +554,45 @@ test('private advisor transfer streams only processing stages and reuses the ope
   assert.deepEqual(updates, [{stage:'opening'},{stage:'joining'}]);
   assert.equal(view.turns.length,1);
 });
+
+test('recap excerpts are sliced on the server, limited to the chosen receipt and never grant access to the file', async () => {
+  const c=await ready({text:'First private paragraph for testing.\n\nA budget of 300 dollars. Other unrelated content.'});
+  const ref=db.doc('mastermind_reviews/'+c.sessionId);
+  await call('enter',{...c,cardId:host});
+  const q={...c,cardId:host,question:'Where is the budget? Look at https://example.org/books.',requestId:'source_question'};
+  const a=await call('ask',q);
+  assert.deepEqual(a.citations,['p1_1']);
+  assert.deepEqual((await call('ask',q)).citations,a.citations);
+  await call('synthesize',c);
+  const send={...c,name:'Maya',email:'maya@example.com',emailConsent:true};
+  const excerpt={id:'p2_1',start:12,length:11,text:'untrusted replacement'};
+  for(const bad of [{...excerpt,start:-1},{...excerpt,id:'bad'}, {...excerpt,length:500}])
+    await assert.rejects(call('email',{...send,excerpts:[bad]}),/excerpt/);
+  await call('email',{...send,excerpts:[excerpt]});
+  await f.deliverReviewEmail(ref);
+  const msg=sent.at(-1);
+  assert.match(msg.html,/300 dollars/);
+  assert.doesNotMatch(msg.html,/untrusted replacement|Other unrelated content/);
+  assert.match(msg.html,/href="https:\/\/example.org\/books"/);
+  assert.equal(msg.trackingSettings.clickTracking.enable,false);
+  const link=new URL(msg.text.split('\n').find(line=>line.includes('&passage=')));
+  const {k,receipt,passage}=Object.fromEntries(new URLSearchParams(link.hash.slice(1)));
+  assert.equal(passage,'p2_1');
+  assert.notEqual(k,c.key);
+  assert.deepEqual((await call('sources',c)).passages.map(p=>p.id),['p1_1','p2_1']);
+  const guest={...c,key:k,receipt};
+  const view=await call('read',guest);
+  assert.equal(view.readOnly,true);
+  assert.equal(view.excerpts.length,1);
+  assert.equal(view.excerpts[0].text,'300 dollars');
+  assert.equal(view.passages,undefined);
+  assert.equal(view.email,'');
+  await assert.rejects(call('sources',guest));
+  await assert.rejects(call('lookup',{...guest,cardId:host}));
+  const wrong=await call('read',{...guest,receipt:'0'.repeat(64)});
+  assert.deepEqual(wrong.excerpts,[]);
+  await call('email',{...send,retry:true,excerpts:[]});
+  await f.deliverReviewEmail(ref);
+  assert.doesNotMatch(sent.at(-1).text,/&receipt=|300 dollars/);
+  assert.equal((await call('read',guest)).excerpts[0].text,'300 dollars');
+});

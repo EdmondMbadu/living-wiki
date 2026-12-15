@@ -62,6 +62,7 @@ describe('Private Mastermind workspace', () => {
     read: jasmine.createSpy('read'),
     advance: jasmine.createSpy('advance'),
     upload: jasmine.createSpy('upload'),
+    sources: jasmine.createSpy('sources'),
   };
   beforeEach(async () => {
     sessionStorage.clear();
@@ -73,6 +74,7 @@ describe('Private Mastermind workspace', () => {
       feedback: cardId ? [{ cardId, perspective: 'An independent assessment' }] : [],
     }));
     api.upload.and.resolveTo();
+    api.sources.and.resolveTo({ passages: [] });
     await TestBed.configureTestingModule({
       imports: [MastermindWorkspace, MastermindEntry],
       providers: [
@@ -373,6 +375,96 @@ describe('Private Mastermind workspace', () => {
     expect(c.busy()).toBeFalse();
     f.destroy();
   });
+  it('resumes the recap when a voice sync ends and lets the visitor send an exact selection', async () => {
+    const { f, c } = await fixture();
+    c.credential.set(credential);
+    const item = {
+      cardId: 'hill',
+      name: 'Hill',
+      perspective: 'Build the trial.',
+      nextStep: 'Start now',
+      citations: ['p1_1'],
+      strengths: [],
+      concerns: [],
+      improvements: [],
+      assumptions: [],
+      discussed: true,
+    };
+    const source = {
+      id: 'p1_1',
+      location: 'Page 1',
+      text: 'Plan: Start on Tuesday. There are 16 places.',
+    };
+    const saved = { ...view(), feedback: [item] };
+    const ready = {
+      ...saved,
+      synthesis: {
+        text: 'The plan',
+        agreements: [],
+        disagreements: [],
+        nextSteps: ['Start now'],
+        expertIds: ['hill'],
+        turnCount: 0,
+      },
+    };
+    api.sources.and.resolveTo({ passages: [source] });
+    api.read.and.returnValues(
+      Promise.resolve({ ...saved, pendingVoices: 1 }),
+      Promise.resolve(saved),
+      Promise.resolve(ready),
+      Promise.resolve(ready),
+    );
+    await c.finished();
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('[name=recap-email]')).not.toBeNull();
+    expect(api.call).not.toHaveBeenCalled();
+    await c.refresh();
+    f.detectChanges();
+    expect(api.call).toHaveBeenCalledWith('synthesize', credential);
+    expect(c.savedQuotes()[0].text).toBe(source.text);
+    expect(f.nativeElement.textContent.indexOf('Email my recap')).toBeLessThan(
+      f.nativeElement.textContent.indexOf('Your advisors'),
+    );
+    const picker = f.nativeElement.querySelector('app-recap-excerpts');
+    picker.querySelector('article button:last-child:not([aria-label])').click();
+    f.detectChanges();
+    const area = picker.querySelector('textarea');
+    area.setSelectionRange(6, 23);
+    area.dispatchEvent(new Event('select'));
+    f.detectChanges();
+    picker.querySelector('button.apply').click();
+    f.detectChanges();
+    expect(c.savedQuotes()[0].text).toBe('Start on Tuesday.');
+    c.email = 'maya@example.test';
+    await c.sendEmail();
+    expect(api.call).toHaveBeenCalledTimes(1);
+    c.emailConsent = true;
+    await c.sendEmail();
+    expect(api.call).toHaveBeenCalledWith(
+      'email',
+      jasmine.objectContaining({ excerpts: [{ id: 'p1_1', start: 6, length: 17 }] }),
+    );
+    expect(c.emailConsent).toBeFalse();
+    f.destroy();
+  });
+
+  it('shows only the read-only receipt excerpt and provides a focus target', async () => {
+    const { f, c } = await fixture();
+    c.credential.set(credential);
+    c.view.set({
+      ...view(),
+      readOnly: true,
+      excerpts: [{ id: 'p2_1', location: 'Page 2', text: 'The exact selection.', start: 17 }],
+    });
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('#excerpt-p2_1').textContent).toContain(
+      'The exact selection.',
+    );
+    expect(f.nativeElement.querySelector('app-recap-excerpts')).toBeNull();
+    expect(api.sources).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
   it('renders read-only receipts without email, delete or discussion controls', async () => {
     const { f, c } = await fixture();
     c.credential.set(credential);

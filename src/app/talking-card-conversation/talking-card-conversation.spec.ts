@@ -1667,6 +1667,23 @@ describe('TalkingCardConversationComponent', () => {
     expect(fixture.componentInstance.conversationStage()).toBe('conversation');
   });
 
+  it('allows selecting only the cited document excerpts wanted in an ordinary recap', async()=>{
+    const {f,c}=await transferFixture();
+    const passages=[{text:'One excerpt',location:'Guide.pdf · Page 3'},{text:'A second passage',location:'Guide.pdf · Page 4'}];
+    c.recapTranscript.set([{role:'user',text:'What are the options?'},{role:'agent',text:'You can choose two options.',excerpts:passages}]);
+    chatService.sendVoiceConversationSummary.and.resolveTo({sent:true,recipientEmail:'visitor@example.org'});
+    await c.finishConversation('ended');
+    c.recapEmail.set('visitor@example.org');
+    f.detectChanges();
+    const choices=f.nativeElement.querySelectorAll('.board-quote-list input');
+    expect(choices.length).toBe(2);
+    expect(choices[0].checked).toBeFalse();
+    choices[1].click();
+    await c.sendRecap(new Event('submit'));
+    expect(chatService.sendVoiceConversationSummary.calls.mostRecent().args[0].transcript[1].excerpts).toEqual([passages[1]]);
+    f.destroy();
+  });
+
   it('prefills a signed-in email but still waits for explicit consent', async () => {
     signedIn.set(true);
     userEmail.set('member@example.com');

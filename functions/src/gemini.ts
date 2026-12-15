@@ -171,6 +171,7 @@ const voiceConversationRecapSchema = {
       type: 'array',
       items: { type: 'string' },
     },
+    resources: { type: 'array', items: {type:'string'} },
     suggested_places: {
       type: 'array',
       items: {
@@ -473,6 +474,7 @@ export type GeneratedVoiceConversationRecap = {
   contextual_answer: string;
   key_questions: string[];
   useful_takeaways: string[];
+  resources?: string[];
   suggested_places: GeneratedVoiceConversationRecapPlace[];
 };
 
@@ -2993,6 +2995,7 @@ function normalizeVoiceConversationRecap(
     contextual_answer: contextualAnswer,
     key_questions: normalizeRecapLines(data.key_questions, 5, 180),
     useful_takeaways: normalizeRecapLines(data.useful_takeaways, 6, 220),
+    resources: normalizeRecapLines(data.resources, 4, 85),
     suggested_places: suggestedPlaces,
   };
 }
@@ -3036,6 +3039,7 @@ export async function generateVoiceConversationRecap(params: {
     `Turn this ${isTalkingCard ? 'Talking Card' : 'voice'} transcript into a polished, useful email recap and answer-card source.`,
     'Be contextual: preserve the subject/wiki context, the user intent, and the most useful recommendations.',
     'Do not invent places, claims, addresses, prices, rankings, or facts not supported by the transcript.',
+    'For resources, copy verbatim up to four named public books, articles, tools, or organizations specifically recommended in the transcript without a URL. No personal names, private details, guesses or new recommendations. Use [] if none.',
     'For suggested_places, include only real physical locations that were explicitly mentioned, recommended, compared, or clearly requested in the conversation.',
     'For each suggested place, write a Google Maps-friendly search_query with the city/region when helpful. If no specific locations were mentioned, return [].',
     'Return JSON only.',

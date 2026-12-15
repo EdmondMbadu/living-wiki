@@ -16,10 +16,16 @@ import { AuthService } from '../auth.service';
 import { CardProgress } from '../card-progress/card-progress';
 import { TalkingCardConversationComponent } from '../talking-card-conversation/talking-card-conversation';
 import { trapCardDialogFocus } from '../boards/card-dialog-focus';
+import { ReviewCitations } from './review-citations';
+import { RecapExcerpts } from './recap-excerpts';
 import { MastermindProgress } from './mastermind-progress';
 import { MastermindSessions } from './mastermind-sessions';
 import { MastermindService } from './mastermind.service';
 import {
+  MAX_REVIEW_QUOTES,
+  reviewHighlights,
+  type ReviewExcerpt,
+  type ReviewPassage,
   DEFAULT_REVIEW_GOAL,
   REVIEW_NOTICE,
   type ReviewCredential,
@@ -30,7 +36,14 @@ import {
 import type { BoardTranslationLanguage } from '../boards/board-translation';
 @Component({
   selector: 'app-mastermind-workspace',
-  imports: [FormsModule, CardProgress, MastermindProgress, TalkingCardConversationComponent],
+  imports: [
+    FormsModule,
+    ReviewCitations,
+    RecapExcerpts,
+    CardProgress,
+    MastermindProgress,
+    TalkingCardConversationComponent,
+  ],
   templateUrl: './mastermind-workspace.html',
   styleUrl: './mastermind.css',
 })
@@ -88,7 +101,54 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
   readonly library = signal(false);
   readonly confirmDelete = signal(false);
   readonly notice = REVIEW_NOTICE;
-  readonly sources = signal<Array<{ id: string; location: string; text: string }>>([]);
+  readonly sources = signal<ReviewPassage[]>([]);
+  readonly sourceError = signal(false);
+  readonly sourceLoading = signal(false);
+  readonly chosen = signal<ReviewExcerpt[] | null>(null);
+  readonly savedQuotes = computed(() => {
+    if (this.chosen()) return this.chosen()!;
+    const v = this.view();
+    if (!v || v.readOnly || !this.sources().length) return [];
+    return reviewHighlights(this.sources(), v.feedback, v.turns).slice(0, 3);
+  });
+  private awaitingRecap = false;
+  readonly preparingRecap = signal(false);
+  readonly targetPassage = signal('');
+  toggleQuote(p: ReviewExcerpt) {
+    if (this.savedQuotes().some((q) => q.id === p.id))
+      this.chosen.set(this.savedQuotes().filter((q) => q.id !== p.id));
+    else this.saveQuote(p);
+  }
+  saveQuote(p: ReviewExcerpt) {
+    const others = this.savedQuotes().filter((q) => q.id !== p.id);
+    if (others.length < MAX_REVIEW_QUOTES) this.chosen.set([...others, p]);
+  }
+  async loadSources() {
+    const c = this.credential();
+    if (!c || this.view()?.readOnly || this.sourceLoading() || this.sources().length) return;
+    this.sourceError.set(false);
+    this.sourceLoading.set(true);
+    try {
+      const { passages } = await this.api.sources(c);
+      if (this.credential() === c && !this.destroyed) this.sources.set(passages);
+    } catch {
+      if (this.credential() === c) this.sourceError.set(true);
+    } finally {
+      if (this.credential() === c) this.sourceLoading.set(false);
+    }
+  }
+  @HostListener('window:hashchange')
+  focusExcerpt() {
+    if (this.embedded() || !this.view()?.readOnly || typeof location === 'undefined') return;
+    const id = new URLSearchParams(location.hash.slice(1)).get('passage') || '';
+    this.targetPassage.set(id);
+    if (!this.view()?.excerpts?.some((q) => q.id === id)) return;
+    requestAnimationFrame(() => {
+      const el = document.getElementById('excerpt-' + id);
+      el?.focus({ preventScroll: true });
+      el?.scrollIntoView({ block: 'center' });
+    });
+  }
   readonly summaryStale = computed(
     () => !!this.view()?.synthesis && this.view()!.synthesis!.turnCount < this.view()!.turns.length,
   );
@@ -135,8 +195,10 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
       this.email = this.auth.email();
       const id = this.route.snapshot.paramMap.get('sessionId');
       if (id && !this.embedded()) {
-        const key = new URLSearchParams(location.hash.slice(1)).get('k') || '';
-        this.credential.set({ sessionId: id, key, version: 1 });
+        const hash = new URLSearchParams(location.hash.slice(1));
+        const key = hash.get('k') || '',
+          receipt = hash.get('receipt');
+        this.credential.set({ sessionId: id, key, version: 1, ...(receipt ? { receipt } : {}) });
         await this.refresh();
       } else if (!this.boardId()) {
         this.library.set(true);
@@ -173,6 +235,7 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
       this.busy.set(false);
       this.poll();
       this.focusPanel();
+      this.focusExcerpt();
     }
   }
   private uncertainResult(e: unknown) {
@@ -352,6 +415,8 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
     const v = await this.api.read(c);
     if (this.destroyed || this.credential() !== c) return;
     this.applyView(v);
+    if (!this.busy() && this.awaitingRecap && !v.pendingVoices && !this.talking())
+      await this.synthesis();
     if (this.waitingForHost && !v.reading) {
       this.waitingForHost = false;
       if (v.state === 'ready') {
@@ -372,10 +437,12 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
       throw new Error('Reopen this document from its original board.');
     }
     if (v.state === 'ready' && this.view()?.reading) this.error.set('');
+    const first = !this.view() || this.view()?.sessionId !== v.sessionId;
     this.view.set(v);
+    if (!v.readOnly && v.feedback.length && !this.sourceError()) void this.loadSources();
     if (!this.goal.trim()) this.goal = v.goal;
-    this.name = v.name;
-    if (v.email) this.email = v.email;
+    if (first || !this.name) this.name = v.name;
+    if (first && v.email) this.email = v.email;
     this.poll();
   }
   private poll() {
@@ -421,6 +488,7 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
       throw new Error(
         'The advisor is not ready yet. Your document is saved. Try opening the chat again.',
       );
+    this.awaitingRecap = false;
     this.advisor.set(expert);
     this.choosingChat.set(false);
     this.voiceArrival.set(voice);
@@ -452,41 +520,51 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
     this.talking.set(false);
     this.focusPanel();
     await this.run('Saving your review discussion…', () => this.refresh());
-    if (this.view()?.feedback.length && !this.view()?.pendingVoices && !this.error())
-      await this.synthesis();
+    if (!this.view()?.feedback.length || this.error()) return;
+    this.awaitingRecap = !!this.view()?.pendingVoices;
+    if (!this.awaitingRecap) await this.synthesis();
   }
   async synthesis() {
-    await this.run(
-      'Bringing the team’s perspectives and your full discussion together…',
-      async () => {
+    this.awaitingRecap = false;
+    this.preparingRecap.set(true);
+    try {
+      await this.run('Preparing your recap and next steps…', async () => {
         await this.api.call('synthesize', this.credential()!);
         await this.refresh();
-      },
-    );
+      });
+    } finally {
+      this.preparingRecap.set(false);
+    }
   }
   async sendEmail(retry = false) {
-    if (!this.emailConsent) return;
+    if (
+      this.busy() ||
+      !this.email.trim() ||
+      !this.emailConsent ||
+      this.view()?.pendingVoices ||
+      this.view()?.readOnly ||
+      this.sourceLoading()
+    )
+      return;
     await this.run('Queueing your personal recap email…', async () => {
+      if (!this.view()?.synthesis || this.summaryStale()) {
+        await this.api.call('synthesize', this.credential()!);
+        await this.refresh();
+      }
       await this.api.call('email', {
         ...this.credential()!,
         name: this.name,
         email: this.email,
         emailConsent: true,
+        excerpts: this.savedQuotes().map((q) => ({
+          id: q.id,
+          start: q.start,
+          length: q.text.length,
+        })),
         retry,
       });
+      this.emailConsent = false;
       await this.refresh();
-    });
-  }
-  async inspect(cardId: string) {
-    await this.run('Opening the source references…', async () => {
-      const result = await this.api.call<{
-        passages: Array<{ id: string; location: string; text: string }>;
-      }>('lookup', {
-        ...this.credential()!,
-        cardId,
-        passageIds: this.view()?.feedback.find((f) => f.cardId === cardId)?.citations,
-      });
-      this.sources.set(result.passages);
     });
   }
   async remove() {
@@ -500,6 +578,10 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
     this.credential.set(null);
     this.view.set(null);
     this.sources.set([]);
+    this.chosen.set(null);
+    this.awaitingRecap = false;
+    this.sourceLoading.set(false);
+    this.sourceError.set(false);
     this.file = null;
     this.uploadUrl = '';
     this.uploadCompleted = false;
@@ -542,7 +624,15 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
     return f?.perspective || 'Welcome back. Let’s continue reviewing your project.';
   }
   get advisorTurns() {
-    return this.view()?.turns.filter((t) => t.cardId === this.advisor()?.cardId) || [];
+    const id = this.advisor()?.cardId;
+    const feedback = this.view()?.feedback.find((f) => f.cardId === id);
+    return (
+      this.view()
+        ?.turns.filter((t) => t.cardId === id)
+        .map((t) =>
+          t.id === 'opening_' + id && !t.citations ? { ...t, citations: feedback?.citations } : t,
+        ) || []
+    );
   }
   async checkStatus() {
     await this.run('Checking the saved review…', () => this.refresh());

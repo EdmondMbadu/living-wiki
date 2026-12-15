@@ -3,6 +3,7 @@ import { httpsCallable } from 'firebase/functions';
 import { getFirebaseFunctions } from '../firebase.client';
 import type {
   ReviewCredential,
+  ReviewPassage,
   ReviewProgress,
   ReviewView,
 } from '../../../functions/src/mastermind-model';
@@ -76,6 +77,9 @@ export class MastermindService {
     }
     return this.read(c, result.view);
   }
+  sources(c: ReviewCredential) {
+    return this.call<{ passages: ReviewPassage[] }>('sources', c);
+  }
   ask(
     c: ReviewCredential,
     cardId: string,
@@ -83,7 +87,13 @@ export class MastermindService {
     requestId: string,
     handoff: unknown = [],
   ) {
-    return this.call<{ answer: string }>('ask', { ...c, cardId, question, requestId, handoff });
+    return this.call<{ answer: string; citations?: string[] }>('ask', {
+      ...c,
+      cardId,
+      question,
+      requestId,
+      handoff,
+    });
   }
   lookup(c: ReviewCredential, cardId: string, question: string, nonce: string) {
     return this.call('lookup', { ...c, cardId, question, nonce });

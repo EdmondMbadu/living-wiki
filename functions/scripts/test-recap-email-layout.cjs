@@ -56,3 +56,19 @@ test('only transcript interface labels are translated; utterances remain verbati
  assert.deepEqual(parseRecapTranscript('You: Question\ncontinued\nLiving Wiki: Answer'),[{role:'user',text:'Question\ncontinued'},{role:'assistant',text:'Answer'}]);
  assert.deepEqual(recapTranscriptAttachments(''),[]);
 });
+
+test('source excerpts and actually mentioned links are readable, escaped and separated from searches',()=>{
+ const turns=[{role:'user',text:'Read Gitanjali. Visit https://poetryfoundation.org/poems?utm_source=demo or example dot org.'},
+   {role:'assistant',text:'See [poetry](https://poetryfoundation.org/poems). No links for name@hidden.org or https://secret.net/?token=abc or http://127.0.0.1 or https://www.livingwiki.com/mastermind-review/a#k=private.'}];
+ const email=buildVoiceConversationSummaryEmail({...base,transcriptTurns:turns,resources:['Gitanjali','Never mentioned'],excerpts:[{location:'Test.pdf · Page 3', text:'A <b>literal</b> quote & one detail.'}]});
+ const doc=new JSDOM(email.html).window.document;
+ const hrefs=Array.from(doc.querySelectorAll('a'),a=>a.href);
+ assert.ok(hrefs.includes('https://poetryfoundation.org/poems'));
+ assert.ok(hrefs.includes('https://example.org/'));
+ assert.ok(hrefs.includes('https://www.google.com/search?q=Gitanjali'));
+ assert.doesNotMatch(hrefs.join(' '),/utm_source|127\.0\.0\.1|hidden|secret|private|Never/);
+ assert.match(doc.body.textContent,/A <b>literal<\/b> quote/);
+ assert.ok(email.text.includes('Test.pdf · Page 3'));
+ assert.ok(!email.transcript.includes('Test.pdf'));
+ assert.ok(email.transcript.includes(turns[0].text));
+});

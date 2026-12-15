@@ -1,5 +1,10 @@
 /** Browser-safe contract for private, single-project Mastermind reviews. */
-export type ReviewCredential = { sessionId: string; key: string; version: number };
+export type ReviewCredential = {
+  sessionId: string;
+  key: string;
+  version: number;
+  receipt?: string;
+};
 /** Private callable updates contain only processing milestones and page counts. */
 export type ReviewProgress = {
   stage: 'opening' | 'pages' | 'visual' | 'retry' | 'saving' | 'assessment' | 'joining';
@@ -13,7 +18,10 @@ export type ReviewExpert = {
   imageUrl: string;
   specialty: string;
 };
-export type ReviewPassage = { id: string; location: string; text: string };
+export type ReviewPassage = { id: string; location: string; text: string; visual?: boolean };
+export type ReviewExcerpt = ReviewPassage & { start: number };
+export const MAX_REVIEW_QUOTES = 6;
+export const MAX_QUOTE_LENGTH = 480;
 export type ReviewTurn = {
   id: string;
   role: 'user' | 'agent';
@@ -21,6 +29,7 @@ export type ReviewTurn = {
   cardId: string;
   expert: string;
   seq: number;
+  citations?: string[];
 };
 export type ExpertFeedback = {
   cardId: string;
@@ -41,6 +50,7 @@ export type ReviewSynthesis = {
   nextSteps: string[];
   expertIds: string[];
   turnCount: number;
+  resources?: string[];
 };
 export type ReviewView = {
   sessionId: string;
@@ -65,6 +75,7 @@ export type ReviewView = {
   pendingVoices: number;
   expiresAt: string;
   turns: ReviewTurn[];
+  excerpts?: ReviewExcerpt[];
   nextCursor: number | null;
   readOnly: boolean;
 };
@@ -122,4 +133,95 @@ export function retrieveReviewPassages(
   }
   ranked.sort((a, b) => b.requested - a.requested || b.score - a.score || a.i - b.i);
   return ranked.slice(0, maximum).map((x) => x.p);
+}
+
+/** Use only actual location mentions or validated citation IDs. A retrieval hit alone is not a citation. */
+export function citedPassages(answer: string, passages: ReviewPassage[], ids: unknown = []) {
+  const explicit = new Set(reviewCitations(ids, passages));
+  const locations = new Set(
+    Array.from(
+      answer.matchAll(/\b(page|slide|paragraph|image|lines?)\s*#?\s*(\d+(?:[–-]\d+)?)\b/gi),
+      (m) => (m[1] + ' ' + m[2]).toLowerCase().replace('-', '–'),
+    ),
+  );
+  const cited = passages.filter((p) => explicit.has(p.id));
+  const seen = new Set(cited.map((p) => p.location.toLowerCase()));
+  for (const p of passages) {
+    const location = p.location.toLowerCase();
+    if (!seen.has(location) && locations.has(location)) {
+      cited.push(p);
+      seen.add(location);
+    }
+  }
+  return cited.slice(0, 16);
+}
+
+/** Pick a contiguous section from the stored extraction. Never quote generated prose. */
+export function reviewExcerpt(p: ReviewPassage, context: string): ReviewExcerpt {
+  const words = new Set(context.toLowerCase().match(/[\p{L}]{4,}|\d+/gu) || []);
+  const sentences = Array.from(p.text.matchAll(/[^.!?\n]+[.!?]*/gu));
+  let start = 0,
+    best = 0;
+  for (const m of sentences) {
+    const score = Array.from(new Set(m[0].toLowerCase().match(/[\p{L}]{4,}|\d+/gu) || [])).reduce(
+      (n, w) => n + (words.has(w) ? (/\d/.test(w) ? 4 : 1) : 0),
+      0,
+    );
+    if (score > best) {
+      best = score;
+      start = m.index!;
+    }
+  }
+  if (p.text.length <= 320) start = 0;
+  else {
+    // Long extracted lines often have no sentence boundaries. Keep the
+    // matched phrase in view even when it appears late in a paragraph.
+    const hits = Array.from(
+      p.text
+        .slice(start)
+        .toLowerCase()
+        .matchAll(/[\p{L}]{4,}|\d+/gu),
+    ).filter((m) => words.has(m[0]));
+    const anchor = hits.find((m) => /\d/.test(m[0])) || hits[0];
+    if (anchor && anchor.index! > 220) {
+      start += anchor.index! - 110;
+      const gap = p.text.indexOf(' ', start);
+      if (gap >= start && gap < start + 60) start = gap + 1;
+    }
+  }
+  const part = p.text.slice(start, start + 320);
+  const boundary = Math.max(part.lastIndexOf('. '), part.lastIndexOf('\n'), part.lastIndexOf('? '));
+  const end =
+    start + part.length === p.text.length
+      ? part.length
+      : boundary >= 70
+        ? boundary + 1
+        : part.lastIndexOf(' ') > 160
+          ? part.lastIndexOf(' ')
+          : part.length;
+  const text = part.slice(0, end).trim() || p.text.slice(0, 320).trim();
+  return {
+    ...p,
+    start: p.text.indexOf(text, start) < 0 ? p.text.indexOf(text) : p.text.indexOf(text, start),
+    text,
+  };
+}
+
+export function reviewHighlights(
+  passages: ReviewPassage[],
+  feedback: ExpertFeedback[],
+  turns: ReviewTurn[],
+) {
+  const matches = new Map<string, ReviewExcerpt>();
+  const add = (p: ReviewPassage, context: string) => {
+    if (!matches.has(p.id) && p.text.trim()) matches.set(p.id, reviewExcerpt(p, context));
+  };
+  for (const turn of [...turns].reverse()) {
+    if (turn.role !== 'agent') continue;
+    for (const p of citedPassages(turn.text, passages, turn.citations)) add(p, turn.text);
+    if (matches.size >= 24) break;
+  }
+  for (const f of feedback)
+    for (const p of citedPassages(f.perspective, passages, f.citations)) add(p, f.perspective);
+  return [...matches.values()];
 }

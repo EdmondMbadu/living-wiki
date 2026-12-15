@@ -255,6 +255,8 @@ export async function readReviewDocument(
         id: 'p' + page + '_' + (i / 3000 + 1),
         location: (isPdf ? 'Page ' : 'Image ') + page,
         text: value.slice(i, i + 3000),
+        visual:
+          !native.has(page) || (i + 3000 > native.get(page)!.length && value !== native.get(page)),
       });
     }
   }
