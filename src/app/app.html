@@ -7,12 +7,14 @@
     </div>
   </div>
 }
-<router-outlet (activate)="routeActive = true"></router-outlet>
+<router-outlet #outlet="outlet" (activate)="routeActive = true"></router-outlet>
 @if (!privateLink()) {
 <app-workspace-navigation-overlay />
 <app-spotify-player />
 <app-invitation-alert />
-<app-kiwi />
+@if (!outlet.activatedRouteData['hideAssistant']) {
+  <app-kiwi />
+}
 <app-talkthru-plan-dialog />
 
 }

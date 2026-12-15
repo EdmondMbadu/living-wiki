@@ -44,6 +44,12 @@ export const routes: Routes = [
   { path: '', component: PublicWikisComponent, title: $localize`Public Wikis | LivingWiki` },
   { path: 'all-cities', component: PublicWikisComponent, title: $localize`All Cities | LivingWiki`, data: { directoryPage: true } },
   {
+    path: 'mastermind/pricing',
+    loadComponent: () => import('./mastermind/pricing/mastermind-pricing').then(m => m.MastermindPricing),
+    title: 'Mastermind plans & pricing | LivingWiki',
+    data: { hideAssistant: true },
+  },
+  {
     path: 'pricing',
     loadComponent: () => import('./pricing/pricing').then((m) => m.PricingComponent),
     title: $localize`Pricing | LivingWiki`,

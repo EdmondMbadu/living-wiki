@@ -1,0 +1,252 @@
+<header #top>
+  <div class="wrap top">
+    <div class="brand">
+      <a routerLink="/" aria-label="LivingWiki home"
+        ><img src="/assets/image/livingwiki-brand.svg" width="150" height="29" alt="LivingWiki"
+      /></a>
+      <span>Mastermind</span>
+    </div>
+    <nav aria-label="Pricing page">
+      <button (click)="plans.scrollIntoView()">Plans</button>
+      <button (click)="weekly.scrollIntoView()">Weekly Five</button>
+      <button (click)="faq.scrollIntoView()">FAQ</button>
+      <a class="contact" [href]="inquiry('Mastermind')"
+        >Contact us <span aria-hidden="true">↗</span></a
+      >
+    </nav>
+  </div>
+</header>
+<main>
+  <div class="wrap">
+    <div class="introduction">
+      <div class="panorama" aria-hidden="true"></div>
+      <div class="kicker ornament">Pricing preview</div>
+      <h1>Choose your <em>Mastermind</em></h1>
+      <p>
+        Get a free review from AI advisors inspired by history’s great thinkers. Choose a pass for
+        five new steps each week.
+      </p>
+    </div>
+    <section class="plans" aria-label="Mastermind plans" #plans>
+      @for (pass of passes; track pass.id) {
+        <article [class.featured]="pass.id === 'annual'">
+          <div class="symbol">
+            <svg
+              viewBox="0 0 52 52"
+              width="48"
+              height="48"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.55"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              @switch (pass.id) {
+                @case ('review') {
+                  <path
+                    d="M6 47 35 16M11 40C12 22 27 8 46 5c-1 7-3 13-7 18l-8 3 5 1-3 4c-6 6-12 8-22 9Z"
+                  />
+                  <path d="m18 34 2-13M24 28l11-2m-6-4 1-9M8 48h23" />
+                  <path class="gilt" d="M10 5v10m-5-5h10m27 22v8m-4-4h8" />
+                }
+                @case ('ninety') {
+                  <path d="m2 41 13-20 6 8m-7 12 17-29 19 29H2Z" />
+                  <path d="m23 26 6-4 4 4 4-5M10 30l5-2 3 2M21 40l4-7m1 7 2-3" />
+                  <g class="gilt">
+                    <path d="M5 26a10 10 0 0 1 16-11M13 5v3M3 10l3 3M1 20h2M23 6l-2 3" />
+                  </g>
+                }
+                @case ('annual') {
+                  <circle cx="26" cy="26" r="20" />
+                  <circle cx="26" cy="26" r="17" stroke-width=".7" />
+                  <path d="m13 13 13 9 13-9-9 13 9 13-13-9-13 9 9-13Z" stroke-width="1" />
+                  <path d="m26 2 4 20 20 4-20 4-4 20-4-20-20-4 20-4Z" fill="#164638" />
+                  <path
+                    d="m26 3 0 23-4-4Zm23 23H26l4-4ZM26 49V26l4 4ZM3 26h23l-4 4Z"
+                    fill="currentColor"
+                    stroke="none"
+                  />
+                }
+                @case ('venture') {
+                  <path d="m7 35 38-2-5 8H14Zm18-5V6L7 31Zm4-18v17l15-1c-7-4-11-9-15-16Z" />
+                  <path d="m13 30 12-19M3 45q4-3 8 0t8 0 8 0 8 0 8 0 7 0" />
+                  <path class="gilt" d="M25 4h12l-4 3 4 3H25Z" />
+                }
+              }
+            </svg>
+            @if (pass.id === 'annual') {
+              <span class="recommend">Recommended</span>
+            }
+          </div>
+          <h2>{{ pass.name }}</h2>
+          <p class="description">{{ pass.description }}</p>
+          <div class="price">
+            <strong><span>$</span>{{ pass.price }}</strong
+            ><span>/ {{ pass.term }}</span>
+          </div>
+          <ul>
+            @for (item of pass.features; track item) {
+              <li>{{ item }}</li>
+            }
+          </ul>
+          <button class="action" (click)="show(pass, details)" aria-haspopup="dialog">
+            {{ pass.button }}<span aria-hidden="true">→</span>
+          </button>
+        </article>
+      }
+    </section>
+    <p class="terms">
+      Prices in USD <span>·</span> One payment <span>·</span> No automatic renewal
+    </p>
+    <section class="studio" aria-labelledby="studio-title">
+      <svg
+        viewBox="0 0 74 74"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.7"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m33 37 3 6M17 67l18-24 17 24m-17-24v25M24 57h21" />
+        <path
+          d="m8 37 15-7 3 6-15 7ZM22 28l17-8 5 11-17 8ZM38 17l21-10 8 17-21 10ZM55 9l8 17M13 35l3 6"
+        />
+        <circle cx="35" cy="43" r="3" fill="#f8f5ec" />
+        <path class="gilt" d="M10 13h12m-6-6v12m42 23v10m-5-5h10M27 3v5m-3-2h6" />
+      </svg>
+      <div>
+        <h2 id="studio-title">Venture Studio <small>Limited pilot</small></h2>
+        <p>
+          Everything in Venture, plus a 45-minute session with a LivingWiki team member to set up
+          your workspace, select your advisors and map out your first steps.
+        </p>
+      </div>
+      <div class="price">
+        <strong><span>$</span>399</strong><span>/ year</span>
+      </div>
+      <a class="action" [href]="inquiry('Venture Studio')"
+        >Ask about Studio <span aria-hidden="true">↗</span></a
+      >
+    </section>
+    <section class="weekly" #weekly aria-labelledby="weekly-title">
+      <div>
+        <div class="kicker">Inside a paid pass</div>
+        <h2 id="weekly-title">The <em>Weekly Five</em></h2>
+        <p>
+          Each week, your advisors email you five things to try based on your project. Pick the ones
+          that matter, then bring back what you learned.
+        </p>
+        <p class="example-label">Choose an example</p>
+        <div class="switch" role="group" aria-label="Example project">
+          @for (sample of examples; track sample.label) {
+            <button [attr.aria-pressed]="sample === week()" (click)="week.set(sample)">
+              {{ sample.label }}
+            </button>
+          }
+        </div>
+      </div>
+      <div class="paper" aria-live="polite" aria-atomic="true">
+        <div class="kicker">Sample briefing <span>Week 01</span></div>
+        <h3>{{ week().title }}</h3>
+        <ol>
+          @for (item of week().actions; track item[0]) {
+            <li>
+              <b>{{ item[0] }}.</b> {{ item[1] }}
+            </li>
+          }
+        </ol>
+      </div>
+    </section>
+    <section class="answers" #faq aria-labelledby="faq-title">
+      <div>
+        <div class="kicker">FAQ</div>
+        <h2 id="faq-title">Before you <em>start</em></h2>
+      </div>
+      <div>
+        @for (q of questions; track q[0]) {
+          <details name="questions">
+            <summary>{{ q[0] }}</summary>
+            <p>{{ q[1] }}</p>
+          </details>
+        }
+      </div>
+    </section>
+  </div>
+</main>
+<footer>
+  <div class="wrap">
+    <a routerLink="/"
+      ><img src="/assets/image/livingwiki-brand.svg" width="122" height="24" alt="LivingWiki"
+    /></a>
+    <span>Mastermind plan preview</span>
+    <a routerLink="/privacy">Privacy</a><a routerLink="/terms">Terms</a>
+    <button (click)="top.scrollIntoView()">Back to top ↑</button>
+  </div>
+</footer>
+<dialog #details aria-labelledby="detail-title" closedby="any">
+  <div class="dialog-header">
+    <div class="kicker">
+      {{ selected()?.id === 'review' ? 'Sample Mastermind review' : 'Mastermind plan preview' }}
+    </div>
+    <button class="close" aria-label="Close" (click)="details.close()" autofocus>×</button>
+  </div>
+  @if (selected(); as pass) {
+    @if (pass.id === 'review') {
+      <h2 id="detail-title">Should I rent a kitchen for my first baking class?</h2>
+      <p>
+        You have $300 to test a Saturday bread class. You can teach eight people, but no one has
+        booked yet.
+      </p>
+      <h3>Two AI perspectives</h3>
+      <p>
+        <b>Thomas Edison</b> would test demand with a small demonstration. A few reservations would
+        tell you more than a survey.
+      </p>
+      <p>
+        <b>Henry Ford</b> would calculate the cost of a full class first. A small demo could hide
+        the time and equipment eight students need.
+      </p>
+      <h3>Where they differ</h3>
+      <p>
+        Edison would test interest first. Ford would first check whether a full class could pay for
+        itself. Get a kitchen quote before you name a price, but wait for reservations before you
+        book.
+      </p>
+      <h3>Your next three steps</h3>
+      <ol>
+        <li>Get a quote for four hours of kitchen time.</li>
+        <li>Calculate your break-even price for six students.</li>
+        <li>Offer eight places and set a deadline for reservations.</li>
+      </ol>
+      <div class="prompt">
+        <h3>Try this in your AI tool</h3>
+        <p #promptText>{{ prompt }}</p>
+        <button (click)="copyPrompt(promptText)" aria-live="polite">{{ copyLabel() }}</button>
+      </div>
+    } @else {
+      <h2 id="detail-title">{{ pass.name }}</h2>
+      <p class="amount">
+        ${{ pass.price }} for {{ pass.term === 'year' ? 'one year' : pass.term }} · One payment
+      </p>
+      <p>{{ pass.detail }}</p>
+      <h3>How you might use it</h3>
+      <p>{{ pass.example }}</p>
+      <h3>What’s included</h3>
+      <ul>
+        @for (feature of pass.features; track feature) {
+          <li>{{ feature }}</li>
+        }
+      </ul>
+      <p class="fine">
+        Proposed limits include 50 text exchanges a month. Voice minutes are shared across advisors
+        for the full term.
+      </p>
+    }
+    <a class="action" [href]="inquiry(pass.name)"
+      >Ask about {{ pass.id === 'review' ? 'a free review' : pass.name }}
+      <span aria-hidden="true">↗</span></a
+    >
+    <p class="fine">Opens your email app. No purchase or registration.</p>
+  }
+</dialog>

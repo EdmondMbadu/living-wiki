@@ -1,10 +1,11 @@
 import { NO_ERRORS_SCHEMA, provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { AuthService } from '../auth.service';
 import { TalkingCardConversationComponent } from '../talking-card-conversation/talking-card-conversation';
 import { MastermindWorkspace } from './mastermind-workspace';
 import { MastermindService, consumeReviewProgress } from './mastermind.service';
+import { MastermindPricing } from './pricing/mastermind-pricing';
 import { MastermindEntry } from './mastermind-entry';
 import { isPrivateLinkPath } from '../analytics-report-route';
 import {
@@ -716,5 +717,59 @@ describe('Mastermind document transport', () => {
     expect(
       retrieveReviewPassages(pages, 'What does the document say about the deadline?')[0].id,
     ).toBe('p24');
+  });
+});
+
+
+describe('Mastermind pricing preview', () => {
+  function setup() {
+    TestBed.configureTestingModule({
+      imports: [MastermindPricing],
+      providers: [provideRouter([]), provideZonelessChangeDetection()],
+    });
+    const fixture = TestBed.createComponent(MastermindPricing);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    return { fixture, root };
+  }
+
+  it('presents the annual recommendation and a separate Studio inquiry', () => {
+    const { root } = setup();
+    const prices = Array.from(root.querySelectorAll('.price strong'), el => el.textContent?.trim());
+    expect(prices).toEqual(['$0', '$19', '$49', '$199', '$399']);
+    expect(root.querySelector('.featured h2')?.textContent).toContain('Mastermind 365');
+    const inquiry = root.querySelector<HTMLAnchorElement>('.studio a')!;
+    expect(inquiry.protocol).toBe('mailto:');
+    expect(decodeURIComponent(inquiry.search)).toContain('Venture Studio pilot inquiry');
+  });
+
+  it('opens a sample review and each pass without checkout', () => {
+    const { fixture, root } = setup();
+    const dialog = root.querySelector('dialog')!;
+    const buttons = root.querySelectorAll<HTMLButtonElement>('.plans button');
+    expect(buttons.length).toBe(4);
+    buttons.forEach((button, index) => {
+      button.click();
+      fixture.detectChanges();
+      expect(dialog.open).toBeTrue();
+      if (index === 0) {
+        expect(dialog.querySelectorAll('ol li').length).toBe(3);
+        expect(dialog.querySelector('.prompt p')?.textContent).toBe(fixture.componentInstance.prompt);
+      } else {
+        expect(dialog.querySelector('h2')?.textContent).toBe(fixture.componentInstance.passes[index].name);
+      }
+      expect(dialog.querySelector('a')?.protocol).toBe('mailto:');
+      dialog.close();
+    });
+  });
+
+  it('switches the whole Weekly Five example', () => {
+    const { fixture, root } = setup();
+    const book = root.querySelector<HTMLButtonElement>('.switch button:last-child')!;
+    book.click();
+    fixture.detectChanges();
+    expect(book.getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelectorAll('.paper li').length).toBe(5);
+    expect(root.querySelector('.paper h3')?.textContent).toContain('chapter');
   });
 });
