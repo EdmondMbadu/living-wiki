@@ -245,7 +245,7 @@ describe('TalkingCardConversationComponent', () => {
     expect((await tool()).status).toBe('connecting');
     expect((await tool()).status).toBe('connecting');
     expect(end).toHaveBeenCalledTimes(1);
-    expect(sync).toHaveBeenCalledWith(jasmine.anything(),'card_review','test-voice',true);
+    expect(sync).toHaveBeenCalledWith(jasmine.anything(),'card_review','test-voice',true,false);
     expect(next).toHaveBeenCalledOnceWith({cardId:'tagore',voice:true,language:'en',handoff:discussion});
     expect(route).not.toHaveBeenCalled();
     f.destroy();

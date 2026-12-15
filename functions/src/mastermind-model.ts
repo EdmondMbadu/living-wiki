@@ -44,6 +44,7 @@ export type ExpertFeedback = {
   discussed: boolean;
 };
 export type ReviewSynthesis = {
+  fallback?: boolean;
   text: string;
   agreements: string[];
   disagreements: string[];
@@ -72,6 +73,9 @@ export type ReviewView = {
   feedback: ExpertFeedback[];
   synthesis: ReviewSynthesis | null;
   emailStatus: string;
+  emailRequestedAt?: number;
+  emailChecking?: boolean;
+  emailRequestId?: string;
   pendingVoices: number;
   expiresAt: string;
   turns: ReviewTurn[];

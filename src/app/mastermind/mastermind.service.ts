@@ -29,7 +29,9 @@ export class MastermindService {
     const functions = getFirebaseFunctions();
     if (!functions) throw new Error('Reviews are available in your browser.');
     return (
-      await httpsCallable<object, T>(functions, 'mastermindReview', { timeout: 125000 })({
+      await httpsCallable<object, T>(functions, 'mastermindReview', {
+        timeout: ['email', 'emailStatus', 'sources'].includes(action) ? 15000 : 125000,
+      })({
         ...data,
         action,
       })
@@ -98,8 +100,14 @@ export class MastermindService {
   lookup(c: ReviewCredential, cardId: string, question: string, nonce: string) {
     return this.call('lookup', { ...c, cardId, question, nonce });
   }
-  voice(c: ReviewCredential, nonce: string, conversationId: string, ended = false) {
-    return this.call('voice', { ...c, nonce, conversationId, ended });
+  voice(
+    c: ReviewCredential,
+    nonce: string,
+    conversationId: string,
+    ended = false,
+    background = false,
+  ) {
+    return this.call('voice', { ...c, nonce, conversationId, ended, background });
   }
   async upload(file: File, url: string, progress: (n: number) => void, signal: AbortSignal) {
     const size = 8 * 1024 * 1024;

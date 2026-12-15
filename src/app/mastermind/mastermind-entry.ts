@@ -14,18 +14,23 @@ import { MastermindSessions } from './mastermind-sessions';
         <p>
           {{
             resume()
-              ? 'Return to your document and the advisors who can read it.'
+              ? 'Continue your conversation or email a recap.'
               : 'Upload a file or paste an idea. Discuss it privately by text or voice.'
           }}
         </p>
       </div>
       <div class="actions">
-        <button type="button" (click)="opened.set(true)" aria-haspopup="dialog">
+        <button type="button" (click)="open(false)" aria-haspopup="dialog">
           <span aria-hidden="true" class="material-symbols-outlined">{{
             resume() ? 'forum' : 'upload_file'
           }}</span>
           {{ resume() ? 'Continue review' : 'Add document or idea' }}
         </button>
+        @if (resume()) {
+          <button type="button" class="fresh" aria-haspopup="dialog" (click)="open(true)">
+            New document
+          </button>
+        }
         <a href="/my-reviews">My reviews</a>
       </div>
     </section>
@@ -35,6 +40,7 @@ import { MastermindSessions } from './mastermind-sessions';
           [boardId]="boardId()"
           [hostName]="hostName()"
           [embedded]="true"
+          [startFresh]="fresh()"
           [onDismiss]="dismiss"
         />
       }
@@ -98,6 +104,14 @@ import { MastermindSessions } from './mastermind-sessions';
       button:hover {
         background: #10442e;
       }
+      button.fresh {
+        color: inherit;
+        border: 1px solid #64877366;
+        background: transparent;
+      }
+      button.fresh:hover {
+        background: #64877314;
+      }
       button span {
         font-size: 20px;
       }
@@ -142,5 +156,10 @@ export class MastermindEntry {
   readonly hostName = input('your host');
   readonly resume = computed(() => !!this.sessions.get(this.boardId()));
   readonly opened = signal(false);
+  readonly fresh = signal(false);
+  open(fresh: boolean) {
+    this.fresh.set(fresh);
+    this.opened.set(true);
+  }
   readonly dismiss = () => this.opened.set(false);
 }

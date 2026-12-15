@@ -47,9 +47,15 @@ Mastermind reads PDFs with the serverless build of PDF.js and browser font loadi
 
 ## Email and background recovery
 
-`mastermindReview` handles authenticated/capability-bound actions. `runMastermindJob` processes durable email/voice jobs; `maintainMastermindReviews` recovers jobs each minute and cleans expiry. Email statuses are `queued`, `sending`, `accepted` (SendGrid accepted, not a delivered-inbox guarantee), `failed` (definitive 4xx), or `uncertain`. Ambiguous outcomes are not automatically resent. A stale sending lease becomes uncertain. Explicit retry is rate-limited.
+`mastermindReview` handles authenticated/capability-bound actions. `runMastermindJob` processes durable email/voice jobs; `maintainMastermindReviews` recovers jobs each minute and cleans expiry. Email statuses are `queued`, `sending`, `accepted` (SendGrid accepted), `delivered` (recipient mail server accepted), `failed` (including a confirmed delivery failure), or `uncertain`. Ambiguous outcomes are not automatically resent. A stale sending lease becomes uncertain. Explicit retry is rate-limited.
 
-**Finish & recap** opens a consent form ahead of the advisor list. If the voice transcript is still syncing, the workspace resumes synthesis once the pending recordings finish. The recipient can edit their address during preparation. Sending requires a deliberate submit with consent. The transcript includes everything said, including any passages discussed aloud.
+**Continue review** opens the saved filename with options to continue, upload another document, or request a recap. **View full review** reveals the report and its management tools. **New document** goes straight to the upload form. Closing that form before creating a new review preserves the previous session.
+
+**Finish & recap** opens a short email form. **Edit** expands the excerpt picker. Only submitting the form requests an email. The transcript includes everything said, including passages discussed aloud.
+
+The owner can see the request time and live progress. After SendGrid accepts a request, delivery checks use its message ID. The client polls during the first two minutes and scheduled checks continue with increasing delays. Failed lookups leave the status at accepted. A delivered status cannot establish inbox placement. Older emails without message IDs have no provider lookup. Read-only reports cannot check email status.
+
+The server confirms the queued request before generating the summary. Retries reuse the request ID after a dropped response. The worker waits for verification of recordings already closed at submission. Additional discussion after submission requires a fresh request. A combined summary gets one 18-second attempt. If that fails, the recap uses saved advisor notes and next steps with the complete transcript. The participant can retry the summary from the full review.
 
 The workspace suggests up to three excerpts from advisor citations and explicit locations in the transcript. Use **Change lines** to select a contiguous range or search the stored passages for more choices. Each email can include up to six excerpts, one per source passage, each up to 480 characters. A visual reading may include OCR or a model description of an illustration. Older PDFs with unknown extraction methods are labeled conservatively. Compare those readings against the original.
 

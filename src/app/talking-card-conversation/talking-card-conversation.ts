@@ -1354,7 +1354,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.voiceMuted.set(muted);
   }
 
-  async endVoice(): Promise<void> {
+  async endVoice(background=false): Promise<void> {
     this.rememberHandoff();
     this.resetConversationClosing();
     this.stopVoiceCreditTimer();
@@ -1369,7 +1369,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       try { await conversation.endSession(); } catch { /* already disconnected */ }
     }
     if(this.reviewSession() && this.reviewNonce && this.reviewVoiceId) {
-      try{await this.reviews.voice(this.reviewSession()!,this.reviewNonce,this.reviewVoiceId,true);this.reviewVoiceId='';}
+      try{await this.reviews.voice(this.reviewSession()!,this.reviewNonce,this.reviewVoiceId,true,background);this.reviewVoiceId='';}
       catch{this.errorMessage.set('Your voice transcript is waiting to sync. Keep this review open and retry ending the discussion.');throw new Error('The private voice discussion could not be saved yet. Please retry.');}
     }
     if (this.interviewSession() && this.interviewNonce && this.interviewVoiceId) {
@@ -1395,7 +1395,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.finishingConversation.set(true);
     this.endTextAnalytics();
     try {
-      await this.endVoice();
+      await this.endVoice(!!this.reviewSession());
       if (this.interviewSession()) {
         try { await this.flushInterviewTurns(); } catch { return; }
       }
@@ -1537,7 +1537,17 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
 
   private offerRecap(reason: ConversationCompletionReason): boolean {
     if (this.destroyed || this.recapOffered) return false;
-    if(this.reviewSession()){this.recapOffered=true;this.reviewFinished.emit();return true;}
+    if (this.reviewSession()) {
+      // A provider end event can arrive without the Finish button. Record
+      // the closing voice ID before the workspace takes over.
+      if (this.reviewVoiceId) {
+        void this.finishConversation(reason).catch(()=>undefined);
+        return true;
+      }
+      this.recapOffered=true;
+      this.reviewFinished.emit();
+      return true;
+    }
     if (this.interviewSession()) {
       this.recapOffered = true;
       this.interviewFinished.emit({interrupted:reason !== 'ended',language:this.activeLanguage()});

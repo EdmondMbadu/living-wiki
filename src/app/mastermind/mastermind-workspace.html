@@ -61,10 +61,15 @@
     (reviewFinished)="finished()"
   />
 } @else if (!showingProgress()) {
-  <div [class.backdrop]="embedded()" [class.page]="!embedded()">
+  <div
+    [class.backdrop]="embedded()"
+    [class.page]="!embedded()"
+    [class.recap-wrap]="compactReview()"
+  >
     <main
       class="panel"
-      [class.compact]="!view() || choosingChat()"
+      [class.compact]="!view() || choosingChat() || compactReview()"
+      [class.finish-panel]="compactReview()"
       [attr.role]="embedded() ? 'dialog' : null"
       [attr.aria-modal]="embedded() ? 'true' : null"
       aria-labelledby="review-title"
@@ -88,7 +93,19 @@
         }
       </header>
       <h1 id="review-title" tabindex="-1">
-        @if (library()) {
+        @if (resume(); as saved) {
+          {{ saved.filename }}
+        } @else if (recap()) {
+          {{
+            emailComplete()
+              ? queued()
+                ? 'Recap requested'
+                : view()?.emailStatus === 'delivered'
+                  ? 'Recap delivered'
+                  : 'Recap sent'
+              : 'Email your recap'
+          }}
+        } @else if (library()) {
           My reviews
         } @else if (choosingChat()) {
           {{ selectedAdvisor()?.name || 'Choose a conversation' }}
@@ -98,13 +115,183 @@
           Review with {{ hostName() }}
         }
       </h1>
-      @if (busy()) {
+      @if (busy() && !compactReview()) {
         <app-mastermind-progress [label]="status()" />
       }
       @if (error()) {
         <p class="error" role="alert">{{ error() }}</p>
       }
-      @if (busy() && !view()) {
+      @if (resume(); as v) {
+        <div class="resume-actions">
+          @if (host(); as advisor) {
+            <button
+              type="button"
+              class="primary finish-action"
+              [disabled]="busy()"
+              (click)="discuss(advisor.cardId)"
+            >
+              {{ v.feedback.length ? 'Continue with ' : 'Chat with ' }}{{ advisor.name }}
+            </button>
+          }
+          <button
+            type="button"
+            class="finish-action new-file"
+            [disabled]="busy()"
+            (click)="newReview(true)"
+          >
+            Upload another document
+          </button>
+          @if (v.feedback.length) {
+            <button
+              type="button"
+              class="finish-action recap-choice"
+              [disabled]="busy()"
+              (click)="showRecap(true)"
+            >
+              @if (emailPending()) {
+                <span class="mail-spinner" aria-hidden="true"></span>
+              }
+              {{
+                emailPending()
+                  ? emailLabel()
+                  : emailSent()
+                    ? 'Email another copy'
+                    : v.emailStatus === 'failed'
+                      ? 'Retry email'
+                      : 'Email recap'
+              }}
+            </button>
+          }
+        </div>
+        @if (emailLabel() && !emailPending()) {
+          <p role="status" class="mail-history">
+            {{ emailLabel() }}
+            @if (requestedAt()) {
+              · {{ requestedAt() }}
+            }
+          </p>
+        }
+        <button type="button" class="quiet" [disabled]="busy()" (click)="showRecap(false)">
+          View full review
+        </button>
+      } @else if (recap(); as v) {
+        @if (emailComplete()) {
+          <div class="confirmation" role="status" aria-live="polite">
+            <p>
+              <strong>{{ v.email }}</strong>
+            </p>
+            <div class="mail-progress">
+              @if (emailPending()) {
+                <span class="mail-spinner" aria-hidden="true"></span>
+              }
+              {{ emailLabel() }}
+              @if (requestedAt() && !emailPending()) {
+                · {{ requestedAt() }}
+              }
+            </div>
+            <p class="hint">
+              {{
+                queued()
+                  ? 'You can close this window. We’ll finish in the background.'
+                  : v.emailStatus === 'delivered'
+                    ? 'Your mail server received it. Check spam if it’s missing.'
+                    : 'Check your inbox and spam folder.'
+              }}
+            </p>
+          </div>
+          @if (embedded()) {
+            <button type="button" class="primary finish-action" (click)="dismiss()">Done</button>
+          }
+          @if (!emailPending()) {
+            <button type="button" class="quiet" (click)="editRecipient.set(true)">
+              Send another copy
+            </button>
+          }
+        } @else {
+          @if (emailSent()) {
+            <p class="recap-intro">
+              Last request{{ requestedAt() ? ' · ' + requestedAt() : '' }}<br />{{ emailLabel() }} ·
+              {{ v.email }}
+            </p>
+          } @else {
+            <p class="recap-intro">Includes key points, next steps and the full transcript.</p>
+          }
+          @if (v.emailStatus === 'uncertain') {
+            <p role="alert">
+              Delivery is unconfirmed. Check your inbox before sending another copy.
+            </p>
+          } @else if (v.emailStatus === 'failed') {
+            <p role="alert">Your recap couldn’t be sent. Check the address and try again.</p>
+          }
+          <form
+            id="finish-recap"
+            class="finish-form"
+            (submit)="$event.preventDefault(); sendEmail()"
+            ngNativeValidate
+          >
+            <label
+              >Email address<input
+                name="recap-email"
+                type="email"
+                autocomplete="email"
+                placeholder="you@example.com"
+                [(ngModel)]="email"
+                maxlength="254"
+                required
+                [disabled]="busy()"
+            /></label>
+          </form>
+          @if (sourceLoading()) {
+            <p role="status">Finding excerpts…</p>
+          } @else if (sourceError()) {
+            <button type="button" class="quiet" (click)="loadSources()">
+              Retry loading excerpts
+            </button>
+          } @else if (sources().length) {
+            <details class="passages" [attr.inert]="busy() ? true : null">
+              <summary>
+                <span class="material-symbols-outlined" aria-hidden="true">format_quote</span
+                >{{
+                  savedQuotes().length
+                    ? savedQuotes().length + (savedQuotes().length === 1 ? ' excerpt' : ' excerpts')
+                    : 'Add excerpts'
+                }}<span class="edit">Edit</span>
+              </summary>
+              <app-recap-excerpts
+                [passages]="sources()"
+                [saved]="savedQuotes()"
+                (toggle)="toggleQuote($event)"
+                (replace)="saveQuote($event)"
+              />
+            </details>
+          }
+          <button
+            type="submit"
+            form="finish-recap"
+            class="primary finish-action"
+            [disabled]="busy() || !email.trim() || sourceLoading()"
+          >
+            @if (busy()) {
+              <span class="mail-spinner" aria-hidden="true"></span>
+            }
+            {{
+              busy()
+                ? status()
+                : emailSent() || v.emailStatus === 'uncertain'
+                  ? 'Send another copy'
+                  : 'Email my recap'
+            }}
+          </button>
+        }
+        <button
+          type="button"
+          class="quiet"
+          [disabled]="busy()"
+          (click)="embedded() && boardId() ? showSaved() : showRecap(false)"
+        >
+          {{ embedded() && boardId() ? 'Back to document' : 'View full review' }}
+        </button>
+      } @else if (busy() && !view()) {
         <!-- Keep the progress indicator in place while the form becomes a chat. -->
       } @else if (choosingChat()) {
         @if (view(); as v) {
@@ -256,10 +443,14 @@
           }
         </form>
       } @else if (view(); as v) {
+        @if (embedded() && boardId() && fullReview()) {
+          <button type="button" [disabled]="busy()" (click)="showSaved()">
+            ← Back to document
+          </button>
+        }
         <div class="source-line">
           <span class="tag">{{ v.state === 'ready' ? '✓ READY' : 'PRIVATE SOURCE' }}</span
-          ><strong>{{ v.filename }}</strong
-          ><span>{{ v.experts.length }} available advisors</span>
+          ><strong>{{ v.filename }}</strong>
         </div>
         <p class="lead">{{ v.goal }}</p>
         @if (v.warning) {
@@ -322,133 +513,17 @@
             </section>
           }
           @if (!v.readOnly && v.feedback.length) {
-            <section class="email" aria-labelledby="email-heading">
-              <div class="recap-header">
-                <div class="eyebrow">PRIVATE &nbsp; / &nbsp; CONVERSATION RECAP</div>
-                <h2 id="email-heading">Take the conversation with you</h2>
-                <p>
-                  Get the advisors’ insights, next steps, links and full transcript in one email.
-                  Your original file stays private.
-                </p>
-              </div>
-              <div class="recap-grid">
-                <div
-                  #excerptPanel
-                  id="selected-excerpts"
-                  tabindex="-1"
-                  [attr.inert]="busy() && !preparingRecap() ? true : null"
-                >
-                  @if (sourceLoading()) {
-                    <p role="status">Finding passages in {{ v.filename }}…</p>
-                  } @else if (sourceError()) {
-                    <p>Excerpts couldn’t load. You can still send your recap.</p>
-                    <button type="button" (click)="loadSources()">Retry excerpts</button>
-                  } @else if (sources().length) {
-                    <app-recap-excerpts
-                      [passages]="sources()"
-                      [saved]="savedQuotes()"
-                      (toggle)="toggleQuote($event)"
-                      (replace)="saveQuote($event)"
-                    />
-                    <small
-                      >Only selected excerpts are added to the email. The transcript includes
-                      everything said in the conversation.</small
-                    >
-                  }
-                </div>
-                <div>
-                  @if (v.pendingVoices) {
-                    <p role="status">
-                      Your voice transcript is syncing. You can choose passages now.
-                    </p>
-                  }
-                  <form
-                    (submit)="
-                      $event.preventDefault();
-                      sendEmail(
-                        v.emailStatus === 'failed' ||
-                          v.emailStatus === 'uncertain' ||
-                          v.emailStatus === 'accepted'
-                      )
-                    "
-                  >
-                    @if (sources().length) {
-                      <button
-                        type="button"
-                        class="quote-count"
-                        (click)="
-                          excerptPanel.focus(); excerptPanel.scrollIntoView({ block: 'nearest' })
-                        "
-                      >
-                        {{ savedQuotes().length }}
-                        {{ savedQuotes().length === 1 ? 'excerpt' : 'excerpts' }} selected · Edit
-                        passages
-                      </button>
-                    }
-                    <label
-                      >Your name<input
-                        name="recap-name"
-                        autocomplete="name"
-                        [(ngModel)]="name"
-                        maxlength="80"
-                        required
-                        [disabled]="busy() && !preparingRecap()" /></label
-                    ><label
-                      >Email address<input
-                        name="recap-email"
-                        type="email"
-                        autocomplete="email"
-                        [(ngModel)]="email"
-                        maxlength="254"
-                        required
-                        [disabled]="busy() && !preparingRecap()" /></label
-                    ><label class="check"
-                      ><input
-                        name="recap-consent"
-                        type="checkbox"
-                        [(ngModel)]="emailConsent"
-                        [disabled]="busy() && !preparingRecap()"
-                      />Send this private recap to this address.</label
-                    ><button
-                      class="primary"
-                      [disabled]="
-                        busy() ||
-                        !emailConsent ||
-                        !!v.pendingVoices ||
-                        sourceLoading() ||
-                        !email.trim() ||
-                        ['queued', 'sending'].includes(v.emailStatus)
-                      "
-                    >
-                      {{
-                        preparingRecap()
-                          ? 'Preparing your recap…'
-                          : v.emailStatus === 'accepted'
-                            ? 'Send another copy'
-                            : v.pendingVoices
-                              ? 'Saving conversation…'
-                              : 'Email my recap'
-                      }}
-                    </button>
-                  </form>
-                  <p role="status" class="email-state">
-                    {{
-                      v.emailStatus === 'accepted'
-                        ? 'Recap accepted for delivery. Check your inbox and spam folder.'
-                        : v.emailStatus === 'failed'
-                          ? 'The email could not be submitted. Check the address and retry.'
-                          : v.emailStatus === 'uncertain'
-                            ? 'The email may have been submitted. Check your inbox before requesting another copy.'
-                            : v.emailStatus === 'queued'
-                              ? 'Your recap is queued. This panel will update automatically.'
-                              : v.emailStatus === 'sending'
-                                ? 'Submitting your recap to the email provider…'
-                                : ''
-                    }}
-                  </p>
-                </div>
-              </div>
-            </section>
+            <button type="button" class="primary" [disabled]="busy()" (click)="showRecap(true)">
+              @if (emailPending()) {
+                <span class="mail-spinner" aria-hidden="true"></span>
+              }
+              {{
+                emailPending() ? 'Check status' : emailSent() ? 'Email another copy' : 'Email recap'
+              }}
+            </button>
+          }
+          @if (!v.readOnly && emailLabel()) {
+            <span role="status" class="mail-history">{{ emailLabel() }} {{ requestedAt() }}</span>
           }
           @if (!v.readOnly && host(); as advisor) {
             <button
@@ -483,7 +558,9 @@
           @if (v.feedback.length) {
             <section class="synthesis" aria-labelledby="synthesis-title">
               <span class="eyebrow">BRING IT TOGETHER</span>
-              <h2 id="synthesis-title">Your synthesis</h2>
+              <h2 id="synthesis-title">
+                {{ v.synthesis?.fallback ? 'Advisor notes' : 'Your summary' }}
+              </h2>
               @if (v.feedback.length >= 3 && !v.synthesis) {
                 <p>
                   You have several perspectives. This is a good time to bring them together—or keep
@@ -492,13 +569,17 @@
               }
               @if (v.synthesis; as s) {
                 <p class="prose">{{ s.text }}</p>
-                <h3>Where perspectives agree</h3>
+                @if (s.agreements.length) {
+                  <h3>Where perspectives agree</h3>
+                }
                 <ul>
                   @for (item of s.agreements; track $index) {
                     <li>{{ item }}</li>
                   }
                 </ul>
-                <h3>Tradeoffs and open questions</h3>
+                @if (s.disagreements.length) {
+                  <h3>Tradeoffs and open questions</h3>
+                }
                 <ul>
                   @for (item of s.disagreements; track $index) {
                     <li>{{ item }}</li>
@@ -524,7 +605,7 @@
                   [disabled]="busy() || !!v.pendingVoices"
                   (click)="synthesis()"
                 >
-                  {{ v.synthesis ? 'Update synthesis' : 'Create my synthesis' }}
+                  {{ v.synthesis ? 'Update summary' : 'Create summary' }}
                 </button>
               }
             </section>
@@ -533,50 +614,6 @@
             <summary>The team’s shared project brief</summary>
             <p class="prose">{{ v.brief }}</p>
           </details>
-          <section aria-labelledby="advisors-title">
-            <div class="section-heading">
-              <h2 id="advisors-title">Your advisors</h2>
-              <span
-                >{{ v.feedback.length }}
-                {{ v.feedback.length === 1 ? 'perspective' : 'perspectives' }} prepared</span
-              >
-            </div>
-            <p class="hint">
-              Each initial assessment is formed independently. These are AI personas, not
-              endorsements from the people portrayed.
-            </p>
-            <div class="advisors">
-              @for (a of v.experts; track a.cardId) {
-                <article class="advisor">
-                  @if (a.imageUrl) {
-                    <img [src]="a.imageUrl" [alt]="a.name" loading="lazy" />
-                  }
-                  <div>
-                    <strong>{{ a.name }}</strong
-                    ><small>{{
-                      a.cardId === v.hostCardId
-                        ? 'Your host'
-                        : a.specialty || 'A distinct perspective'
-                    }}</small>
-                  </div>
-                  @if (!v.readOnly) {
-                    <button
-                      type="button"
-                      [class.primary]="a.cardId === v.hostCardId"
-                      [disabled]="busy() || (!v.feedback.length && a.cardId !== v.hostCardId)"
-                      (click)="discuss(a.cardId)"
-                    >
-                      {{
-                        a.cardId === v.hostCardId && !v.feedback.length
-                          ? 'Start with ' + a.name
-                          : 'Discuss →'
-                      }}
-                    </button>
-                  }
-                </article>
-              }
-            </div>
-          </section>
           @if (v.feedback.length) {
             <section aria-labelledby="perspectives-title">
               <h2 id="perspectives-title">Individual perspectives</h2>
@@ -646,8 +683,8 @@
           @if (!v.readOnly) {
             <div class="actions">
               @if (boardId()) {
-                <button type="button" [disabled]="busy()" (click)="newReview()">
-                  Start a new document or round
+                <button type="button" [disabled]="busy()" (click)="newReview(true)">
+                  Upload another document
                 </button>
               }
               <button

@@ -21,12 +21,14 @@ let prompts = [],
   mailFailure = 0,
   sent = [],
   seq = 0,
+  summaryTimeout=false,
   customReply = null;
 ai.GoogleGenAI = class {
   models = {
     generateContent: async (args) => {
       const prompt = args.contents[0].parts[0].text;
       prompts.push(prompt);
+      if (summaryTimeout && prompt.startsWith('Synthesize ONE')) throw Object.assign(new Error('deadline'),{status:504});
       thinkingLevels.push(args.config.thinkingConfig?.thinkingLevel);
       const value =
         customReply ||
@@ -57,7 +59,7 @@ ai.GoogleGenAI = class {
 mail.send = async (msg) => {
   sent.push(msg);
   if (mailFailure) throw { code: mailFailure };
-  return [{ statusCode: 202 }, {}];
+  return [{ statusCode: 202, headers: { 'x-message-id': 'mock_' + sent.length } }, {}];
 };
 const f = require('./lib/mastermind-functions');
 const boardId = 'mastermind-test',
@@ -595,4 +597,97 @@ test('recap excerpts are sliced on the server, limited to the chosen receipt and
   await f.deliverReviewEmail(ref);
   assert.doesNotMatch(sent.at(-1).text,/&receipt=|300 dollars/);
   assert.equal((await call('read',guest)).excerpts[0].text,'300 dollars');
+});
+
+test('queues instantly without a summary, falls back after provider deadline and deduplicates attempts',async()=>{
+  const c=await ready(),ref=db.doc('mastermind_reviews/'+c.sessionId);
+  await call('enter',{...c,cardId:host});
+  const req={...c,emailConsent:true,name:'Guest',email:'test@example.org',requestId:'fast_email'};
+  const before=prompts.length,count=sent.length;
+  await assert.rejects(call('email',{...req,emailConsent:false}),/confirm/);
+  await call('email',req);
+  assert.equal(prompts.length,before);
+  assert.equal((await call('read',c)).emailStatus,'queued');
+  try{
+    summaryTimeout=true;
+    await f.deliverReviewEmail(ref);
+    assert.equal(prompts.length,before+1);
+    const result=await call('read',c);
+    assert.equal(result.synthesis.fallback,true);
+    assert.equal(result.emailStatus,'accepted');
+    assert.match(sent.at(-1).text,/Build a small prototype/);
+    assert.equal(sent.at(-1).attachments.length,1);
+    await call('email',{...req,retry:true});
+    await f.deliverReviewEmail(ref);
+    assert.equal(sent.length,count+1);
+    assert.equal((await call('synthesize',c)).synthesis.fallback,true);
+  } finally {summaryTimeout=false;}
+  assert.equal((await call('synthesize',c)).synthesis.fallback,undefined);
+});
+
+test('a queued recap waits for a verified closing recording and rejects later discussion',async()=>{
+  const c=await ready(),ref=db.doc('mastermind_reviews/'+c.sessionId);
+  await call('enter',{...c,cardId:host});
+  await f.registerMastermindVoice({reviewSessionId:c.sessionId,reviewKey:c.key,reviewVersion:1,cardId:host},'closing_voice','agent_one');
+  const voice={...c,nonce:'closing_voice',conversationId:'closing_call',ended:true,background:true};
+  const req={...c,emailConsent:true,name:'Guest',email:'test@example.org',requestId:'voice_request'};
+  const count=sent.length;
+  globalThis.fetch=async()=>{throw new Error('must defer');};
+  try {
+    assert.equal((await call('voice',voice)).pending,true);
+    await call('email',req);
+    assert.equal(sent.length,count);
+    globalThis.fetch=async()=>({ok:true,json:async()=>({user_id:'closing_voice',agent_id:'agent_one',conversation_id:'closing_call',status:'done',transcript:[{role:'user',message:'The final recording.'}]})});
+    await f.deliverReviewEmail(ref);
+    assert.equal(sent.length,count+1);
+    assert.match(Buffer.from(sent.at(-1).attachments[0].content,'base64').toString(),/final recording/);
+    await call('email',{...req,retry:true,requestId:'another_copy'});
+    await call('ask',{...c,cardId:host,question:'New private topic',requestId:'after_queue'});
+    await f.deliverReviewEmail(ref);
+    assert.equal(sent.length,count+1);
+    assert.equal((await call('read',c)).emailStatus,'failed');
+  } finally {globalThis.fetch=oldFetch;}
+});
+
+
+test('tracks the current message only, checks delivery privately and sends again only on request', async () => {
+  const c = await ready(), ref = db.doc('mastermind_reviews/' + c.sessionId);
+  await call('enter', { ...c, cardId: host });
+  const req = { ...c, emailConsent: true, name: 'Guest', email: 'test@example.org', requestId: 'delivery_one' };
+  const count = sent.length;
+  await call('email', req);
+  assert.equal((await call('emailStatus', c)).emailStatus, 'queued');
+  await f.deliverReviewEmail(ref);
+  const s = (await ref.get()).data();
+  const guest = { ...c, key: s.viewKey };
+  assert.equal((await call('read', guest)).emailStatus, 'none');
+  await assert.rejects(call('emailStatus', guest));
+  const check = async (id, status) => {
+    await ref.update({ emailCheckAt: Timestamp.fromMillis(Date.now() - 1000) });
+    globalThis.fetch = async () => ({
+      ok: true, json: async () => ({ messages: [{ msg_id: id + '.filter123', status }] }),
+    });
+    return call('emailStatus', c);
+  };
+  try {
+    assert.equal((await check(s.emailMessageId+'other', 'delivered')).emailStatus, 'accepted');
+    const result = await check(s.emailMessageId, 'delivered');
+    assert.equal(result.emailStatus, 'delivered');
+    assert.equal(result.emailRequestId, req.requestId);
+    assert.ok(result.emailRequestedAt > 0);
+    assert.equal(result.emailChecking, false);
+    assert.equal(result.emailMessageId, undefined);
+    await call('email', req);
+    await f.deliverReviewEmail(ref);
+    assert.equal(sent.length, count + 1);
+    await call('email', { ...req, requestId: 'delivery_two', retry: true });
+    await f.deliverReviewEmail(ref);
+    const newId = (await ref.get()).get('emailMessageId');
+    assert.notEqual(newId, s.emailMessageId);
+    assert.equal((await check(s.emailMessageId, 'delivered')).emailStatus, 'accepted');
+    assert.equal((await check(newId, 'not_delivered')).emailStatus, 'failed');
+    assert.equal(sent.length, count + 2);
+  } finally {
+    globalThis.fetch = oldFetch;
+  }
 });

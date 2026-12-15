@@ -50,6 +50,8 @@ import type { BoardTranslationLanguage } from '../boards/board-translation';
 export class MastermindWorkspace implements OnInit, OnDestroy {
   readonly boardId = input('');
   readonly embedded = input(false);
+  readonly startFresh = input(false);
+  readonly fullReview = signal(false);
   readonly hostName = input('your host');
   readonly requestedAdvisor = input('');
   readonly separateChat = output<void>();
@@ -111,8 +113,87 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
     if (!v || v.readOnly || !this.sources().length) return [];
     return reviewHighlights(this.sources(), v.feedback, v.turns).slice(0, 3);
   });
-  private awaitingRecap = false;
-  readonly preparingRecap = signal(false);
+  readonly recapOpen = signal(false);
+  readonly editRecipient = signal(false);
+  private emailAttempt?: { fingerprint: string; id: string };
+  readonly recap = computed(() => {
+    const v = this.view();
+    return this.recapOpen() &&
+      !this.choosingChat() &&
+      v &&
+      !v.readOnly &&
+      v.state === 'ready' &&
+      v.feedback.length
+      ? v
+      : null;
+  });
+  readonly queued = computed(() => ['queued', 'sending'].includes(this.view()?.emailStatus || ''));
+  readonly resume = computed(() => {
+    const v = this.view();
+    return this.embedded() &&
+      this.boardId() &&
+      !this.fullReview() &&
+      !this.recap() &&
+      !this.choosingChat() &&
+      v &&
+      !v.readOnly &&
+      v.state === 'ready'
+      ? v
+      : null;
+  });
+  readonly compactReview = computed(() => !!this.recap() || !!this.resume());
+  readonly emailSent = computed(() =>
+    ['accepted', 'delivered'].includes(this.view()?.emailStatus || ''),
+  );
+  readonly emailComplete = computed(
+    () => this.queued() || (this.emailSent() && !this.editRecipient()),
+  );
+  readonly emailPending = computed(() => this.queued() || !!this.view()?.emailChecking);
+  readonly emailLabel = computed(() => {
+    const v = this.view();
+    switch (v?.emailStatus) {
+      case 'queued':
+        return v.pendingVoices ? 'Saving voice transcript…' : 'Preparing recap…';
+      case 'sending':
+        return 'Sending email…';
+      case 'accepted':
+        return v.emailChecking ? 'Checking delivery…' : 'Sent to email provider';
+      case 'delivered':
+        return 'Delivered';
+      case 'failed':
+        return 'Email failed';
+      case 'uncertain':
+        return 'Delivery unconfirmed';
+      default:
+        return '';
+    }
+  });
+  readonly requestedAt = computed(() => {
+    const time = this.view()?.emailRequestedAt;
+    return time
+      ? new Date(time).toLocaleString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit',
+        })
+      : '';
+  });
+  showRecap(open: boolean) {
+    this.recapOpen.set(open);
+    this.fullReview.set(!open);
+    if (this.view()?.feedback.length && !this.sourceError()) void this.loadSources();
+    if (!open && this.view()?.emailRequestedAt) void this.checkStatus();
+    // Opening the email action always presents a fresh form after an old send.
+    this.editRecipient.set(open && !this.emailPending());
+    this.focusPanel();
+  }
+  showSaved() {
+    this.fullReview.set(false);
+    this.recapOpen.set(false);
+    this.confirmDelete.set(false);
+    this.focusPanel();
+  }
   readonly targetPassage = signal('');
   toggleQuote(p: ReviewExcerpt) {
     if (this.savedQuotes().some((q) => q.id === p.id))
@@ -157,7 +238,6 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
   goal = '';
   pasted = '';
   consent = false;
-  emailConsent = false;
   file: File | null = null;
   private abort = new AbortController();
   private destroyed = false;
@@ -217,7 +297,7 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
         }>('list');
         this.saved.set(result.reviews);
       } else {
-        const stored = this.sessions.get(this.boardId());
+        const stored = !this.startFresh() && this.sessions.get(this.boardId());
         if (stored) {
           this.credential.set(stored);
           try {
@@ -415,8 +495,6 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
     const v = await this.api.read(c);
     if (this.destroyed || this.credential() !== c) return;
     this.applyView(v);
-    if (!this.busy() && this.awaitingRecap && !v.pendingVoices && !this.talking())
-      await this.synthesis();
     if (this.waitingForHost && !v.reading) {
       this.waitingForHost = false;
       if (v.state === 'ready') {
@@ -436,27 +514,56 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
     ) {
       throw new Error('Reopen this document from its original board.');
     }
-    if (v.state === 'ready' && this.view()?.reading) this.error.set('');
+    if ((v.state === 'ready' && this.view()?.reading) || this.error().includes('Reconnecting'))
+      this.error.set('');
     const first = !this.view() || this.view()?.sessionId !== v.sessionId;
     this.view.set(v);
-    if (!v.readOnly && v.feedback.length && !this.sourceError()) void this.loadSources();
+    if (!v.readOnly && v.feedback.length && !this.sourceError() && !this.resume())
+      void this.loadSources();
     if (!this.goal.trim()) this.goal = v.goal;
     if (first || !this.name) this.name = v.name;
     if (first && v.email) this.email = v.email;
     this.poll();
   }
+  private async checkEmail() {
+    const c = this.credential(),
+      previous = this.view();
+    if (!c || !previous) return;
+    const update = await this.api.call<
+      Pick<
+        ReviewView,
+        'emailStatus' | 'email' | 'emailRequestedAt' | 'emailChecking' | 'emailRequestId'
+      >
+    >('emailStatus', c);
+    if (this.destroyed || this.credential() !== c || this.view() !== previous || this.busy())
+      return;
+    this.view.set({ ...previous, ...update });
+    if (this.error().includes('Reconnecting')) this.error.set('');
+    if (!this.emailPending() && this.fullReview()) await this.refresh();
+  }
   private poll() {
     clearTimeout(this.timer);
     const v = this.view();
     if (this.destroyed || this.talking() || this.busy() || !v) return;
-    if (v.reading || ['queued', 'sending'].includes(v.emailStatus) || v.pendingVoices) {
+    const mail = this.emailPending();
+    if (v.reading || mail || v.pendingVoices) {
       this.timer = setTimeout(
-        () => {
-          void this.refresh().catch(() =>
-            this.error.set('Connection interrupted. Use Refresh to check the saved review.'),
-          );
+        async () => {
+          try {
+            if (mail && !v.pendingVoices) await this.checkEmail();
+            else await this.refresh();
+          } catch {
+            if (!this.destroyed && !this.busy() && this.view() === v)
+              this.error.set(
+                mail
+                  ? 'Reconnecting to check email delivery…'
+                  : 'Connection interrupted. Reconnecting…',
+              );
+          } finally {
+            this.poll();
+          }
         },
-        v.reading ? 2000 : 4000,
+        v.reading || this.queued() ? 2000 : v.emailChecking ? 5000 : 4000,
       );
     }
   }
@@ -488,7 +595,8 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
       throw new Error(
         'The advisor is not ready yet. Your document is saved. Try opening the chat again.',
       );
-    this.awaitingRecap = false;
+    this.recapOpen.set(false);
+    void this.loadSources();
     this.advisor.set(expert);
     this.choosingChat.set(false);
     this.voiceArrival.set(voice);
@@ -518,53 +626,75 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
   }
   async finished() {
     this.talking.set(false);
-    this.focusPanel();
-    await this.run('Saving your review discussion…', () => this.refresh());
-    if (!this.view()?.feedback.length || this.error()) return;
-    this.awaitingRecap = !!this.view()?.pendingVoices;
-    if (!this.awaitingRecap) await this.synthesis();
+    this.showRecap(true);
+    await this.run('Saving your conversation…', () => this.refresh());
+    if (this.summaryStale()) this.editRecipient.set(true);
   }
   async synthesis() {
-    this.awaitingRecap = false;
-    this.preparingRecap.set(true);
-    try {
-      await this.run('Preparing your recap and next steps…', async () => {
-        await this.api.call('synthesize', this.credential()!);
-        await this.refresh();
-      });
-    } finally {
-      this.preparingRecap.set(false);
-    }
-  }
-  async sendEmail(retry = false) {
-    if (
-      this.busy() ||
-      !this.email.trim() ||
-      !this.emailConsent ||
-      this.view()?.pendingVoices ||
-      this.view()?.readOnly ||
-      this.sourceLoading()
-    )
-      return;
-    await this.run('Queueing your personal recap email…', async () => {
-      if (!this.view()?.synthesis || this.summaryStale()) {
-        await this.api.call('synthesize', this.credential()!);
-        await this.refresh();
-      }
-      await this.api.call('email', {
-        ...this.credential()!,
-        name: this.name,
-        email: this.email,
-        emailConsent: true,
-        excerpts: this.savedQuotes().map((q) => ({
-          id: q.id,
-          start: q.start,
-          length: q.text.length,
-        })),
-        retry,
-      });
-      this.emailConsent = false;
+    await this.run('Preparing your summary…', async () => {
+      await this.api.call('synthesize', this.credential()!);
       await this.refresh();
+    });
+  }
+  async sendEmail() {
+    const v = this.recap(),
+      email = this.email.trim().toLowerCase();
+    if (!v || this.busy() || this.sourceLoading() || this.emailComplete()) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      this.error.set('Enter a valid email address.');
+      return;
+    }
+    // Only the explicit email form submission opts the visitor in. Reuse
+    // the request ID after a dropped response, including on a resend.
+    const excerpts = this.savedQuotes().map((q) => ({
+      id: q.id,
+      start: q.start,
+      length: q.text.length,
+    }));
+    const fingerprint = JSON.stringify([v.sessionId, email, excerpts]);
+    if (this.emailAttempt?.fingerprint !== fingerprint)
+      this.emailAttempt = { fingerprint, id: crypto.randomUUID() };
+    const requestId = this.emailAttempt.id;
+    await this.run('Requesting your email…', async () => {
+      let result: { queued?: boolean; accepted?: boolean };
+      try {
+        result = await this.api.call('email', {
+          ...this.credential()!,
+          name: this.name.trim() || v.name || 'Guest',
+          email,
+          emailConsent: true,
+          excerpts,
+          requestId,
+          retry: ['uncertain', 'accepted', 'delivered', 'failed'].includes(v.emailStatus),
+        });
+      } catch (error) {
+        if (!this.uncertainResult(error)) throw error;
+        await this.refresh().catch(() => {});
+        if (this.view()?.emailRequestId === requestId && (this.queued() || this.emailSent())) {
+          this.emailAttempt = undefined;
+          this.editRecipient.set(false);
+          return;
+        }
+        throw new Error(
+          'We couldn’t confirm the request. Check your inbox or retry this same request.',
+        );
+      }
+      if (!result.queued && !result.accepted)
+        throw new Error('The email request could not be confirmed.');
+      this.emailAttempt = undefined;
+      this.editRecipient.set(false);
+      this.view.update(
+        (current) =>
+          current && {
+            ...current,
+            email,
+            emailStatus: result.accepted ? 'accepted' : 'queued',
+            emailRequestedAt: Date.now(),
+            emailRequestId: requestId,
+            emailChecking: false,
+          },
+      );
+      this.focusPanel();
     });
   }
   async remove() {
@@ -574,12 +704,13 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
       if (!this.embedded()) this.error.set('This private review has been deleted.');
     });
   }
-  newReview() {
+  newReview(keepSaved = false) {
+    this.fullReview.set(false);
     this.credential.set(null);
     this.view.set(null);
     this.sources.set([]);
     this.chosen.set(null);
-    this.awaitingRecap = false;
+    this.recapOpen.set(false);
     this.sourceLoading.set(false);
     this.sourceError.set(false);
     this.file = null;
@@ -594,9 +725,11 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
     this.handoff.set([]);
     this.sourceMode.set('file');
     this.confirmDelete.set(false);
-    this.emailConsent = false;
+    this.emailAttempt = undefined;
+    this.editRecipient.set(false);
+    this.email = this.auth.email();
     clearTimeout(this.timer);
-    if (this.boardId()) this.sessions.set(this.boardId(), null);
+    if (this.boardId() && !keepSaved) this.sessions.set(this.boardId(), null);
     this.focusPanel();
   }
   transcript() {

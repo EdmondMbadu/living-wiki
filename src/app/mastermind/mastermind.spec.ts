@@ -375,7 +375,116 @@ describe('Private Mastermind workspace', () => {
     expect(c.busy()).toBeFalse();
     f.destroy();
   });
-  it('resumes the recap when a voice sync ends and lets the visitor send an exact selection', async () => {
+  async function reopen(emailStatus = 'accepted', fresh = false) {
+    sessionStorage.setItem('livingwiki:mastermind:board:guest', JSON.stringify(credential));
+    const v: ReviewView = {
+      ...view(),
+      filename: 'self-reliance.pdf',
+      email: 'maya@example.test',
+      emailStatus,
+      emailRequestedAt: Date.now() - 3600000,
+      emailRequestId: 'old_request',
+      feedback: [
+        {
+          cardId: 'hill',
+          name: 'Hill',
+          perspective: 'written assessment',
+          citations: [],
+          nextStep: 'Go',
+          strengths: [],
+          concerns: [],
+          assumptions: [],
+          improvements: [],
+          discussed: true,
+        },
+      ],
+    };
+    api.read.and.resolveTo(v);
+    const f = TestBed.createComponent(MastermindWorkspace);
+    f.componentRef.setInput('boardId', 'board');
+    f.componentRef.setInput('embedded', true);
+    f.componentRef.setInput('startFresh', fresh);
+    f.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await f.whenStable();
+    return { f, c: f.componentInstance, el: f.nativeElement as HTMLElement };
+  }
+
+  it('keeps the full report out of the saved file chooser and preserves the previous file on cancel', async () => {
+    const { f, el } = await reopen();
+    expect(el.querySelector('h1')!.textContent).toContain('self-reliance.pdf');
+    expect(el.textContent).not.toContain('Download transcript');
+    expect(el.textContent).not.toContain('Individual perspectives');
+    expect(el.textContent).not.toContain('Delete private review');
+    expect(el.textContent).toContain('Continue with Napoleon Hill');
+    expect(api.sources).not.toHaveBeenCalled();
+    el.querySelector<HTMLButtonElement>('.quiet')!.click();
+    await f.whenStable();
+    expect(el.textContent).toContain('Download transcript');
+    el.querySelector<HTMLButtonElement>('button:not(.close)')!.click();
+    await f.whenStable();
+    el.querySelector<HTMLButtonElement>('.new-file')!.click();
+    await f.whenStable();
+    expect(el.querySelector('input[type=file]')).not.toBeNull();
+    expect(sessionStorage.getItem('livingwiki:mastermind:board:guest')).toContain(
+      credential.sessionId,
+    );
+    f.destroy();
+  });
+
+  it('opens the new document shortcut without requesting the old report', async () => {
+    const { f, el } = await reopen('none', true);
+    expect(el.querySelector('input[type=file]')).not.toBeNull();
+    expect(api.read).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('opens an actual resend form after a previous acceptance, shows progress and checks delivery', async () => {
+    const { f, c, el } = await reopen();
+    el.querySelector<HTMLButtonElement>('.recap-choice')!.click();
+    await f.whenStable();
+    expect(el.textContent).toContain('Last request');
+    expect(el.querySelector<HTMLInputElement>('[type=email]')!.value).toBe('maya@example.test');
+    expect(api.call).not.toHaveBeenCalled();
+    let accept!: (value: unknown) => void;
+    api.call.and.callFake(() => new Promise((resolve) => (accept = resolve)));
+    el.querySelector<HTMLButtonElement>('[form=finish-recap]')!.click();
+    f.detectChanges();
+    expect(el.textContent).toContain('Requesting your email');
+    expect(el.querySelector('.mail-spinner')).not.toBeNull();
+    expect(api.call).toHaveBeenCalledOnceWith(
+      'email',
+      jasmine.objectContaining({ retry: true, emailConsent: true }),
+    );
+    accept({ queued: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await f.whenStable();
+    expect(el.textContent).toContain('Preparing recap');
+    expect(c.view()?.emailRequestId).not.toBe('old_request');
+    api.call.and.resolveTo({ emailStatus: 'delivered', emailChecking: false });
+    await new Promise((resolve) => setTimeout(resolve, 2200));
+    await f.whenStable();
+    expect(api.call).toHaveBeenCalledWith('emailStatus', credential);
+    expect(el.textContent).toContain('Recap delivered');
+    expect(el.querySelector('.mail-spinner')).toBeNull();
+    f.destroy();
+  });
+
+  it('shows pending mail when reopened and lets the visitor correct a failed delivery', async () => {
+    const { f, c, el } = await reopen('sending');
+    expect(el.textContent).toContain('Sending email');
+    el.querySelector<HTMLButtonElement>('.recap-choice')!.click();
+    await f.whenStable();
+    expect(el.querySelector('.mail-spinner')).not.toBeNull();
+    expect(el.querySelector('[type=email]')).toBeNull();
+    c.view.update((v) => v && { ...v, emailStatus: 'failed' });
+    await f.whenStable();
+    expect(el.textContent).toContain('Check the address');
+    expect(el.querySelector('[type=email]')).not.toBeNull();
+    f.destroy();
+  });
+
+  it('opens a compact recap while voice syncs and queues an exact selection without a summary call', async () => {
     const { f, c } = await fixture();
     c.credential.set(credential);
     const item = {
@@ -396,35 +505,19 @@ describe('Private Mastermind workspace', () => {
       text: 'Plan: Start on Tuesday. There are 16 places.',
     };
     const saved = { ...view(), feedback: [item] };
-    const ready = {
-      ...saved,
-      synthesis: {
-        text: 'The plan',
-        agreements: [],
-        disagreements: [],
-        nextSteps: ['Start now'],
-        expertIds: ['hill'],
-        turnCount: 0,
-      },
-    };
     api.sources.and.resolveTo({ passages: [source] });
-    api.read.and.returnValues(
-      Promise.resolve({ ...saved, pendingVoices: 1 }),
-      Promise.resolve(saved),
-      Promise.resolve(ready),
-      Promise.resolve(ready),
-    );
+    api.read.and.resolveTo({ ...saved, pendingVoices: 1 });
+    api.call.and.resolveTo({ queued: true });
     await c.finished();
     f.detectChanges();
     expect(f.nativeElement.querySelector('[name=recap-email]')).not.toBeNull();
     expect(api.call).not.toHaveBeenCalled();
-    await c.refresh();
-    f.detectChanges();
-    expect(api.call).toHaveBeenCalledWith('synthesize', credential);
     expect(c.savedQuotes()[0].text).toBe(source.text);
-    expect(f.nativeElement.textContent.indexOf('Email my recap')).toBeLessThan(
-      f.nativeElement.textContent.indexOf('Your advisors'),
-    );
+    expect(f.nativeElement.textContent).not.toContain('Your advisors');
+    expect(f.nativeElement.textContent).not.toContain('Individual perspectives');
+    expect(f.nativeElement.querySelector('.passages').open).toBeFalse();
+    expect(f.nativeElement.querySelector('.finish-panel')).not.toBeNull();
+    f.nativeElement.querySelector('.passages summary').click();
     const picker = f.nativeElement.querySelector('app-recap-excerpts');
     picker.querySelector('article button:last-child:not([aria-label])').click();
     f.detectChanges();
@@ -435,16 +528,61 @@ describe('Private Mastermind workspace', () => {
     picker.querySelector('button.apply').click();
     f.detectChanges();
     expect(c.savedQuotes()[0].text).toBe('Start on Tuesday.');
-    c.email = 'maya@example.test';
-    await c.sendEmail();
-    expect(api.call).toHaveBeenCalledTimes(1);
-    c.emailConsent = true;
-    await c.sendEmail();
-    expect(api.call).toHaveBeenCalledWith(
+    await f.whenStable();
+    const address = f.nativeElement.querySelector('[name=recap-email]');
+    address.value = 'maya@example.test';
+    address.dispatchEvent(new Event('input'));
+    await f.whenStable();
+    f.nativeElement.querySelector('[form=finish-recap]').click();
+    await f.whenStable();
+    f.detectChanges();
+    expect(api.call).toHaveBeenCalledOnceWith(
       'email',
       jasmine.objectContaining({ excerpts: [{ id: 'p1_1', start: 6, length: 17 }] }),
     );
-    expect(c.emailConsent).toBeFalse();
+    expect(c.queued()).toBeTrue();
+    expect(f.nativeElement.textContent).toContain('You can close this window');
+    expect(api.read).toHaveBeenCalledTimes(1);
+    c.showRecap(false);
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Individual perspectives');
+    expect(f.nativeElement.querySelector('.advisors')).toBeNull();
+    f.destroy();
+  });
+
+  it('reuses the same request after a dropped queue response and never asks for synthesis', async () => {
+    const { f, c } = await fixture();
+    const v: ReviewView = {
+      ...view(),
+      feedback: [
+        {
+          cardId: 'hill',
+          name: 'Hill',
+          strengths: [],
+          concerns: [],
+          improvements: [],
+          assumptions: [],
+          discussed: true,
+          nextStep: 'Start now',
+          citations: [],
+          perspective: 'Plan',
+        },
+      ],
+    };
+    c.credential.set(credential);
+    c.view.set(v);
+    c.showRecap(true);
+    await f.whenStable();
+    c.email = 'maya@example.test';
+    api.read.and.resolveTo(v);
+    api.call.and.rejectWith({ code: 'functions/unavailable' });
+    await c.sendEmail();
+    expect(c.error()).toContain('couldn’t confirm');
+    api.call.and.resolveTo({ queued: true });
+    await c.sendEmail();
+    expect(api.call.calls.allArgs().map((args) => args[0])).toEqual(['email', 'email']);
+    expect(api.call.calls.argsFor(0)[1].requestId).toBe(api.call.calls.argsFor(1)[1].requestId);
+    expect(c.queued()).toBeTrue();
     f.destroy();
   });
 

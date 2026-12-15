@@ -350,8 +350,7 @@ h1:focus {
   border-radius: 12px;
 }
 .source-line,
-.actions,
-.section-heading {
+.actions {
   display: flex;
   gap: 12px;
   flex-wrap: wrap;
@@ -371,52 +370,6 @@ h1:focus {
 }
 .actions {
   margin: 24px 0;
-}
-.section-heading {
-  justify-content: space-between;
-}
-.section-heading > span {
-  font-size: 13px;
-}
-.advisors {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-.advisor {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 15px;
-  border: 1px solid #7c8e7138;
-  border-radius: 18px;
-}
-.advisor img {
-  width: 58px;
-  height: 66px;
-  object-fit: cover;
-  border-radius: 10px;
-}
-.advisor > div {
-  flex: 1;
-  min-width: 0;
-}
-.advisor strong,
-.advisor small {
-  display: block;
-}
-.advisor small {
-  font-size: 11px;
-  margin-top: 6px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  color: var(--text-secondary, #657268);
-}
-.advisor button {
-  font-size: 12px;
-  padding: 9px 12px;
 }
 details {
   border: 1px solid #7c8e7138;
@@ -451,49 +404,127 @@ summary .tag {
   background: color-mix(in srgb, #b69a55 7%, transparent);
   padding: 28px;
 }
-.email {
-  margin: 24px 0;
-  border: 1px solid #798c7866;
-  border-radius: 22px;
-  overflow: hidden;
-}
-.recap-header {
-  padding: clamp(20px, 4vw, 32px);
-  color: #fff;
-  background: linear-gradient(118deg, #0e392f, #195742);
-  border-bottom: 3px solid #ccad72;
-}
-.recap-header .eyebrow {
-  color: #f2d998;
-}
-.recap-header h2 {
-  font:
-    normal clamp(26px, 4vw, 36px) / 1.2 Georgia,
-    serif;
-  margin: 8px 0;
-  color: inherit;
-}
-.recap-header p {
-  margin: 0;
-  color: #e0eee6;
-  max-width: 64ch;
-}
-.recap-grid {
-  padding: clamp(17px, 3vw, 30px);
+/* Keep the resume and email actions compact. The report has its own layout. */
+.resume-actions {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 28px;
+  gap: 10px;
+  margin: 22px 0 8px;
 }
-.recap-grid label:first-child {
-  margin-top: 0;
+.mail-history {
+  display: block;
+  margin: 12px 0 2px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted, #52685a);
 }
-.recap-grid .primary {
+.mail-progress {
+  display: flex;
+  align-items: center;
+  padding: 12px;
+  background: #55875714;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.mail-spinner {
+  display: inline-block;
+  height: 16px;
+  width: 16px;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  vertical-align: -2px;
+  margin-inline-end: 6px;
+  animation: mail-rotate 0.8s linear infinite;
+}
+@keyframes mail-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mail-spinner {
+    animation: none;
+  }
+}
+.recap-wrap {
+  display: flex;
+  flex-direction: column;
+}
+.panel.finish-panel {
+  margin: auto;
+  width: 100%;
+  max-width: 458px;
+  border-radius: 22px;
+  padding: 18px clamp(20px, 4vw, 30px) 16px;
+  border-top: 4px solid #b99a5a;
+}
+.finish-panel header {
+  margin-bottom: 2px;
+}
+.finish-panel h1 {
+  font-size: clamp(28px, 5vw, 34px);
+}
+.finish-panel .recap-intro,
+.confirmation p {
+  font-size: 15px;
+  line-height: 1.5;
+  margin: 8px 0 18px;
+}
+.finish-form label {
+  font-size: 14px;
+  margin: 0 0 12px;
+}
+.finish-action {
   width: 100%;
   border-radius: 12px;
-  padding: 14px;
+  font-size: 16px;
+  padding: 13px;
 }
-.recap-grid small {
-  line-height: 1.55;
+.finish-panel .quiet {
+  display: block;
+  margin: 6px auto 0;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.passages {
+  padding: 0 14px;
+  margin: 0 0 16px;
+  border-radius: 12px;
+  background: color-mix(in srgb, #b99a5a 6%, transparent);
+}
+.passages summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+.passages summary::-webkit-details-marker {
+  display: none;
+}
+.passages .material-symbols-outlined {
+  color: #957334;
+  font-size: 22px;
+}
+.passages .edit {
+  margin-inline-start: auto;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.passages[open] .edit {
+  display: none;
+}
+.passages[open] app-recap-excerpts {
+  max-height: min(46dvh, 425px);
+  overflow: auto;
+  padding: 8px 3px;
+  overscroll-behavior: contain;
 }
 .receipt article {
   border-left: 3px solid #b69a55;
@@ -513,29 +544,6 @@ summary .tag {
 .receipt .targeted {
   outline: 2px solid #3e9569;
   outline-offset: 3px;
-}
-.recap-grid .quote-count {
-  display: none;
-}
-@media (max-width: 740px) {
-  .recap-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .recap-grid > div:last-child {
-    grid-row: 1;
-  }
-  .recap-grid .quote-count {
-    display: block;
-    background: none;
-    border: 0;
-    padding: 0;
-    text-align: left;
-    text-decoration: underline;
-    text-underline-offset: 4px;
-  }
-}
-.email-state {
-  font-size: 14px;
 }
 .danger {
   color: #993b35;
@@ -569,7 +577,6 @@ textarea:focus-visible,
   outline-offset: 3px;
 }
 @media (max-width: 700px) {
-  .advisors,
   .feedback-grid {
     grid-template-columns: 1fr;
   }
@@ -585,9 +592,6 @@ textarea:focus-visible,
   }
   .synthesis {
     padding: 20px;
-  }
-  .advisor {
-    padding: 12px;
   }
   .actions button {
     font-size: 12px;
