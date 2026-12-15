@@ -120,6 +120,8 @@ export class InterviewGuest implements OnInit, OnDestroy {
       } catch {}
     } finally {
       this.restoring.set(false);
+      if (!this.destroyed && !this.credential() && typeof window !== 'undefined')
+        this.listen(this.welcome());
     }
   }
   private accept(view: InterviewView) {
@@ -176,30 +178,102 @@ export class InterviewGuest implements OnInit, OnDestroy {
   readonly selected = signal<number[]>([]);
   readonly editing = signal('');
   readonly saved = signal(false);
-  readonly listening = signal(false);
-  readonly speechAvailable = typeof window !== 'undefined' && !!window.speechSynthesis;
+  readonly playback = signal<'idle' | 'loading' | 'playing' | 'blocked' | 'ended' | 'failed'>(
+    'idle',
+  );
   private editToken?: { payload: string; id: string };
-  private audio?: SpeechSynthesisUtterance;
+  private player?: HTMLAudioElement;
+  private utterance?: SpeechSynthesisUtterance;
+  private voiceRun = 0;
+  private voiceTimer?: ReturnType<typeof setTimeout>;
+  private narration?: { key: string; url: Promise<string> };
   private revisiting = false;
   response = '';
   editText = '';
-  listen(text: string) {
-    if (!this.speechAvailable) return;
-    if (this.listening()) {
+  async listen(text: string) {
+    if (this.busy() || this.destroyed) return;
+    if (this.playback() === 'loading' || this.playback() === 'playing') {
       this.stopAudio();
       return;
     }
-    const audio = (this.audio = new SpeechSynthesisUtterance(text));
-    audio.lang = this.contentLanguage();
-    audio.onend = audio.onerror = () => {
-      if (this.audio === audio) this.listening.set(false);
+    const run = ++this.voiceRun;
+    const lang = this.contentLanguage();
+    const key = JSON.stringify([this.atlasId(), lang, text]);
+    this.playback.set('loading');
+    // The welcome never holds up the form. Use the device voice on a slow or unavailable connection.
+    const fallback = () => {
+      if (run !== this.voiceRun) return;
+      this.stopAudio();
+      this.speakLocally(text, lang);
     };
-    this.listening.set(true);
-    window.speechSynthesis.speak(audio);
+    this.voiceTimer = setTimeout(fallback, 4500);
+    try {
+      if (this.narration?.key !== key) {
+        const url = this.api.narration(this.atlasId(), text, lang);
+        this.narration = { key, url };
+        void url.catch(() => {
+          if (this.narration?.url === url) this.narration = undefined;
+        });
+      }
+      const url = await this.narration.url;
+      if (run !== this.voiceRun) return;
+      if (!url) return fallback();
+      const player = (this.player = new Audio(url));
+      player.onended = () => {
+        if (run === this.voiceRun) this.stopAudio('ended');
+      };
+      player.onerror = () => {
+        if (run !== this.voiceRun) return;
+        this.narration = undefined;
+        if (this.playback() === 'playing') this.stopAudio('failed');
+        else fallback();
+      };
+      await player.play();
+      if (run !== this.voiceRun) return;
+      clearTimeout(this.voiceTimer);
+      this.playback.set('playing');
+    } catch (error) {
+      if (run !== this.voiceRun) return;
+      if ((error as Error)?.name === 'NotAllowedError') this.stopAudio('blocked');
+      else fallback();
+    }
   }
-  private stopAudio() {
-    if (this.audio && this.listening()) window.speechSynthesis.cancel();
-    this.listening.set(false);
+  private speakLocally(text: string, lang: string) {
+    try {
+      const speech = (this.utterance = new SpeechSynthesisUtterance(text));
+      speech.lang = lang;
+      this.playback.set('loading');
+      this.voiceTimer = setTimeout(() => this.stopAudio('blocked'), 3000);
+      speech.onstart = () => {
+        if (this.utterance !== speech) return;
+        clearTimeout(this.voiceTimer);
+        this.playback.set('playing');
+      };
+      speech.onend = () => {
+        if (this.utterance === speech) this.stopAudio('ended');
+      };
+      speech.onerror = (event) => {
+        if (this.utterance === speech)
+          this.stopAudio(event.error === 'not-allowed' ? 'blocked' : 'failed');
+      };
+      window.speechSynthesis.speak(speech);
+    } catch {
+      this.stopAudio('failed');
+    }
+  }
+  private stopAudio(state: 'idle' | 'blocked' | 'ended' | 'failed' = 'idle') {
+    ++this.voiceRun;
+    clearTimeout(this.voiceTimer);
+    if (this.player) {
+      this.player.onended = this.player.onerror = null;
+      this.player.pause();
+      this.player = undefined;
+    }
+    if (this.utterance) {
+      this.utterance = undefined;
+      if (state === 'idle' || state === 'blocked') window.speechSynthesis?.cancel();
+    }
+    this.playback.set(state);
   }
   private top() {
     if (typeof requestAnimationFrame !== 'undefined')
@@ -499,6 +573,7 @@ export class InterviewGuest implements OnInit, OnDestroy {
   }
   dismiss() {
     if (this.busy()) return;
+    this.stopAudio();
     // Leave the server record intact. On shared devices the next guest starts clean.
     if (this.view()?.status === 'submitted') {
       try {

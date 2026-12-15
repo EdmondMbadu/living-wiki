@@ -61,6 +61,24 @@ export class InterviewService {
       })
     ).data;
   }
+  // Only the card's welcome or closing copy goes to narration, never a guest's answers.
+  async narration(atlasId: string, text: string, contentLanguage: string): Promise<string> {
+    const functions = getFirebaseFunctions();
+    if (!functions) throw new Error('Audio is unavailable.');
+    const speech = httpsCallable<object, { audioUrl: string }>(
+      functions,
+      'synthesizeChatAnswerSpeech',
+      { timeout: 15000 },
+    );
+    const { data } = await speech({
+      mode: 'full',
+      atlasId,
+      text,
+      contentLanguage,
+      anonymousVisitorId: crypto.randomUUID(),
+    });
+    return data.audioUrl;
+  }
   create(boardId: string, cardId: string, name: string, language = 'en') {
     return this.call<InterviewCredential & { settings: InterviewSettings; name: string }>(
       'create',

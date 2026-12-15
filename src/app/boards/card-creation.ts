@@ -60,3 +60,33 @@ export function specialCardDraftError(draft: SpecialCardDraft): string {
 export function isQrCodeCardLike(card: { tags?: readonly string[] | null } | null | undefined): boolean {
   return !!card?.tags?.some((tag) => tag.trim().toLowerCase() === 'qr-code-card');
 }
+
+export type CardCue = { label: string; icon: string; tint?: string };
+
+const cues = {
+  quick: { label: $localize`Interview · Quick`, icon: 'checklist', tint: '#80e9ff' },
+  interview: { label: $localize`Interview · Chat`, icon: 'forum', tint: '#c8b7ff' },
+  event: { label: $localize`Event`, icon: 'event_available', tint: '#ffcc82' },
+  alterEgo: { label: 'Alter Ego', icon: 'theater_comedy', tint: '#ffadd6' },
+  talking: { label: $localize`Talking Card`, icon: 'record_voice_over', tint: '#74f1b2' },
+  intro: { label: $localize`Intro`, icon: 'waving_hand', tint: '#ffda8c' },
+  contact: { label: $localize`Contact`, icon: 'contact_mail', tint: '#9fd8ff' },
+  qr: { label: $localize`QR code`, icon: 'qr_code_2', tint: '#fff' },
+} satisfies Record<string, CardCue>;
+
+export function specialCardCue(card: {
+  conversation?: { atlasId: string; interview?: {mode?: string}; alterEgo?: unknown; event?: unknown } | null;
+  tags: readonly string[];
+}): CardCue | null {
+  const voice = card.conversation;
+  if (voice?.atlasId) {
+    if (voice.interview) return voice.interview.mode === 'quick' ? cues.quick : cues.interview;
+    if (voice.alterEgo) return cues.alterEgo;
+    if (voice.event) return cues.event;
+    return cues.talking;
+  }
+  if (isQrCodeCardLike(card)) return cues.qr;
+  if (card.tags.includes('contact-card') || card.tags.includes('listing-contact')) return cues.contact;
+  if (card.tags.includes('story-intro') || card.tags.includes('intro-card')) return cues.intro;
+  return null;
+}

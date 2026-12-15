@@ -350,6 +350,7 @@ a:focus-visible {
 }
 .speaker {
   margin: 24px 0 16px;
+  flex-wrap: wrap;
 }
 .speaker img,
 .speaker span {
@@ -363,8 +364,30 @@ a:focus-visible {
   display: grid;
   place-items: center;
 }
-.speaker .subtle {
+.speaker .voice-control {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   margin-left: auto;
+  min-height: 40px;
+  flex: none;
+  border-radius: 24px;
+  background: #e4f2ea;
+  color: #145338;
+  font-size: 13px;
+  padding: 0 12px;
+}
+.speaker.speaking > :is(img, span) {
+  box-shadow:
+    0 0 0 3px white,
+    0 0 0 5px #429e76;
+}
+.speaker > :is(img, span) {
+  flex-shrink: 0;
+}
+.speaker > div {
+  flex: 1 1 75px;
 }
 .dialog {
   width: min(100%, 550px);

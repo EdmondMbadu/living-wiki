@@ -164,3 +164,20 @@
 .detail-card__qa:focus-visible { outline: 3px solid #08766a; outline-offset: 3px; }
 
 .board-detail .detail-card:has(.detail-card__qa) .detail-card__like { right: 7.6rem; }
+
+/* Leave the first row free for numbering, selection and card actions. */
+.talking-card-badge.admin-card-cue {
+  top: 3.35rem;
+  left: .65rem;
+  gap: .28rem;
+  padding: .28rem .55rem;
+  background: rgba(16, 29, 34, .87);
+  border-color: rgba(255,255,255,.32);
+  box-shadow: 0 2px 6px rgba(0,0,0,.16);
+  font-size: .7rem;
+  letter-spacing: .01em;
+  text-transform: none;
+  pointer-events: none;
+}
+.admin-card-cue .material-symbols-outlined, .guide-cue i { width: 1em; overflow: hidden; display: inline-block; white-space: nowrap; }
+.guide-cue i { font-size: 1rem; vertical-align: middle; margin-right: .3rem; }

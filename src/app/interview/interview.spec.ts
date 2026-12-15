@@ -104,6 +104,7 @@ describe('Interview guest identification, review and personal recap', () => {
     name = signal(''),
     email = signal('');
   const api = {
+    narration: jasmine.createSpy('narration'),
     create: jasmine.createSpy('create'),
     readAll: jasmine.createSpy('readAll'),
     prepare: jasmine.createSpy('prepare'),
@@ -118,6 +119,11 @@ describe('Interview guest identification, review and personal recap', () => {
     name.set('');
     email.set('');
     for (const spy of Object.values(api)) spy.calls.reset();
+    api.narration.and.resolveTo('https://example.test/intro.mp3');
+    player = document.createElement('audio');
+    spyOn(player, 'play').and.resolveTo();
+    spyOn(player, 'pause');
+    spyOn(window, 'Audio').and.returnValue(player);
     api.create.and.resolveTo({ ...credential, settings: INTERVIEW_DEFAULTS, name: 'Maya' });
     api.readAll.and.resolveTo(view());
     api.prepare.and.resolveTo({ summary: view().summary });
@@ -147,21 +153,92 @@ describe('Interview guest identification, review and personal recap', () => {
       })
       .compileComponents();
   });
-  async function render() {
+  let player: HTMLAudioElement;
+  async function render(settings: InterviewSettings = INTERVIEW_DEFAULTS) {
     const f = TestBed.createComponent(InterviewGuest);
     for (const [key, value] of Object.entries({
       boardId: 'board',
       cardId: 'card',
       atlasId: 'avatar',
       hostName: 'Picamo',
-      settings: INTERVIEW_DEFAULTS,
+      settings,
     }))
       f.componentRef.setInput(key, value);
     f.detectChanges();
     await f.whenStable();
+    // Audio.play settles independently of Angular's render queue.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     f.detectChanges();
     return f;
   }
+  for (const mode of ['quick', 'conversation'] as const) {
+    it('speaks the visible ' + mode + ' welcome once without creating a session', async () => {
+      const f = await render({
+        ...INTERVIEW_DEFAULTS,
+        mode,
+        introduction: 'Welcome to the reunion!',
+      });
+      const c = f.componentInstance;
+      expect(api.narration).toHaveBeenCalledOnceWith(
+        'avatar',
+        f.nativeElement.querySelector('.welcome').textContent.trim(),
+        'en',
+      );
+      expect(player.play).toHaveBeenCalledTimes(1);
+      expect(c.playback()).toBe('playing');
+      expect(api.create).not.toHaveBeenCalled();
+      c.dismiss();
+      expect(player.pause).toHaveBeenCalled();
+      expect(c.playback()).toBe('idle');
+    });
+  }
+  it('offers a one-tap retry when autoplay is blocked and reuses the audio for replay', async () => {
+    (player.play as jasmine.Spy).and.rejectWith(
+      new DOMException('User gesture required', 'NotAllowedError'),
+    );
+    const f = await render(),
+      c = f.componentInstance;
+    expect(c.playback()).toBe('blocked');
+    const control = f.nativeElement.querySelector('.voice-control');
+    expect(control.textContent).toContain('Play intro');
+    (player.play as jasmine.Spy).and.resolveTo();
+    control.click();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await f.whenStable();
+    expect(c.playback()).toBe('playing');
+    player.dispatchEvent(new Event('ended'));
+    await f.whenStable();
+    expect(control.textContent).toContain('Replay');
+    control.click();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await f.whenStable();
+    expect(api.narration).toHaveBeenCalledTimes(1);
+    expect(player.play).toHaveBeenCalledTimes(3);
+  });
+  it('uses device speech if narration fails and stops it before starting', async () => {
+    api.narration.and.rejectWith(new Error('offline'));
+    const speak = spyOn(speechSynthesis, 'speak');
+    const cancel = spyOn(speechSynthesis, 'cancel');
+    const f = await render(),
+      c = f.componentInstance;
+    expect(speak.calls.mostRecent().args[0].text).toBe(c.welcome());
+    c.name = 'Maya';
+    c.consent = true;
+    await c.start();
+    expect(cancel).toHaveBeenCalled();
+  });
+  it('ignores late voice results after closing or beginning questions', async () => {
+    let resolve!: (url: string) => void;
+    api.narration.and.returnValue(new Promise<string>((r) => (resolve = r)));
+    const f = await render(),
+      c = f.componentInstance;
+    c.name = 'Maya';
+    c.consent = true;
+    await c.start();
+    resolve('https://example.test/late.mp3');
+    await Promise.resolve();
+    expect(player.play).not.toHaveBeenCalled();
+  });
   it('prefills account name and email and preserves participant edits', async () => {
     user.set({ isAnonymous: false });
     name.set('Edmond');
@@ -200,6 +277,7 @@ describe('Interview guest identification, review and personal recap', () => {
     sessionStorage.setItem('livingwiki:interview:board:card:guest', JSON.stringify(credential));
     const f = await render();
     expect(f.componentInstance.credential()).toEqual(credential);
+    expect(api.narration).not.toHaveBeenCalled();
     expect(api.create).not.toHaveBeenCalled();
     expect(f.componentInstance.effectiveSettings().questions.length).toBe(5);
     f.destroy();

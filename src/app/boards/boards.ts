@@ -243,6 +243,8 @@ import {
 import { cardPhotoLimit } from './board-card-photo-limit';
 import {
   CARD_CREATION_OPTIONS,
+  specialCardCue,
+  type CardCue,
   emptySpecialCardDraft,
   isQrCodeCardLike,
   specialCardDraftError,
@@ -8579,9 +8581,26 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       && shouldOfferListingTalkingCardSetup(board);
   }
 
-  canOpenInterviewFindings(board: Board, card: BoardCard): boolean {
+  private isBoardAdmin(board: Board): boolean {
     const uid = this.authService.uid();
-    return !!uid && !!card.conversation?.interview && (board.ownerUserId === uid || this.authService.isAdmin() || !!board.teamId && this.teams.isAdmin(board.teamId) && this.teams.hasAccess(board.teamId));
+    return !!uid && (board.ownerUserId === uid || this.authService.isAdmin()
+      || !!board.teamId && this.teams.isAdmin(board.teamId) && this.teams.hasAccess(board.teamId));
+  }
+
+  canOpenInterviewFindings(board: Board, card: BoardCard): boolean {
+    return !!card.conversation?.interview && this.isBoardAdmin(board);
+  }
+
+  adminCardCue(board: Board, card: BoardCard): CardCue | null {
+    if (!this.canEditBoard(board) && !this.isBoardAdmin(board)) return null;
+    if (this.isListingIntroCardPlaceholder(card) || this.isListingTalkingCardPlaceholder(card)) return null;
+    const special = specialCardCue(card);
+    if (special) return special;
+    if (this.isListingContactCard(card)) return { label: $localize`Contact`, icon: 'contact_mail' };
+    if (this.isSongCard(card)) return { label: $localize`Song`, icon: 'music_note' };
+    if (card.talkDrop || this.hasYoutubeVideo(card)) return { label: $localize`Video`, icon: 'videocam' };
+    if (this.isPhotoOnlyCard(card)) return { label: $localize`Photo`, icon: 'photo' };
+    return this.cardTypes.find(item => item.id === card.type) ?? { label: $localize`Note`, icon: 'sticky_note_2' };
   }
 
   canOpenAvatarQa(board: Board, card: BoardCard): boolean {

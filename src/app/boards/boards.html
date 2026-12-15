@@ -2831,7 +2831,9 @@
                       <article>
                         @if (guide.imageUrl) { <img [src]="guide.imageUrl" [alt]="guide.title" /> }
                         @else { <span class="material-symbols-outlined">record_voice_over</span> }
-                        <span><small i18n>Talking Card</small><strong>{{ guide.title }}</strong><em>{{ guide.subtitle }}</em></span>
+                        <span>@if (adminCardCue(board, guide); as cue) {
+                            <small class="guide-cue"><i class="material-symbols-outlined" aria-hidden="true">{{ cue.icon }}</i>{{ cue.label }}</small>
+                          } @else { <small i18n>Talking Card</small> }<strong>{{ guide.title }}</strong><em>{{ guide.subtitle }}</em></span>
                         <div class="specialty-talking-cards__actions">
                           <button type="button" (click)="openTalkingCardConversation(guide, $event, 'board')">
                             {{ talkingCardButtonLabel(guide) }}
@@ -3259,7 +3261,9 @@
                         <article>
                           @if (guide.imageUrl) { <img [src]="guide.imageUrl" [alt]="guide.title" /> }
                           @else { <span class="material-symbols-outlined">record_voice_over</span> }
-                          <span><small i18n>Talking Card</small><strong>{{ guide.title }}</strong><em>{{ guide.subtitle }}</em></span>
+                          <span>@if (adminCardCue(board, guide); as cue) {
+                            <small class="guide-cue"><i class="material-symbols-outlined" aria-hidden="true">{{ cue.icon }}</i>{{ cue.label }}</small>
+                          } @else { <small i18n>Talking Card</small> }<strong>{{ guide.title }}</strong><em>{{ guide.subtitle }}</em></span>
                           <div class="specialty-talking-cards__actions">
                             <button type="button" (click)="openTalkingCardConversation(guide, $event, 'board')">
                               {{ talkingCardButtonLabel(guide) }}
@@ -3280,6 +3284,7 @@
             } @else {
             <div class="detail-cards-grid">
               @for (card of filteredCards(); track card.id) {
+                @let cue = adminCardCue(cardHostBoard(board, card), card);
                 <article
                   class="detail-card"
                   tabindex="-1"
@@ -3507,7 +3512,12 @@
                       style="display: flex; flex-direction: column; overflow: hidden; border-radius: inherit; background: #fff;"
                     >
                       <div class="detail-card__media">
-                        @if (isTalkingCard(card)) {
+                        @if (cue) {
+                          <span class="talking-card-badge admin-card-cue">
+                            <span class="material-symbols-outlined" [style.color]="cue.tint || '#d6e5f3'" aria-hidden="true">{{ cue.icon }}</span>
+                            {{ cue.label }}
+                          </span>
+                        } @else if (isTalkingCard(card)) {
                           <span class="talking-card-badge" i18n><span class="material-symbols-outlined">graphic_eq</span> Talking Card</span>
                         } @else if (isListingIntroCardPlaceholder(card)) {
                           <span class="listing-intro-setup-card__media-label" i18n><span class="material-symbols-outlined">waving_hand</span> Opening card</span>
@@ -3707,7 +3717,7 @@
                             [attr.aria-label]="(isCardExpanded(card.id) ? 'Hide details for ' : 'Show details for ') + card.title"
                             (click)="toggleCardExpanded(card.id, $event)"
                           >
-                            <small>{{ isTalkingCard(card) ? templateText.message108 : cardTypeLabel(card.type) }}</small>
+                            <small>{{ cue?.label || (isTalkingCard(card) ? templateText.message108 : cardTypeLabel(card.type)) }}</small>
                             <strong dir="auto">{{ card.title }}</strong>
                             @if (cardDisplaySubtitle(board, card); as summarySubtitle) {
                               <span>{{ summarySubtitle }}</span>
@@ -3733,8 +3743,8 @@
                       <div class="detail-card__body">
                         <div class="detail-card__line">
                           <span>
-                            <span class="material-symbols-outlined">{{ isTalkingCard(card) ? 'record_voice_over' : cardTypeIcon(card.type) }}</span>
-                            {{ isTalkingCard(card) ? templateText.message108 : cardTypeLabel(card.type) }}
+                            <span class="material-symbols-outlined">{{ cue?.icon || (isTalkingCard(card) ? 'record_voice_over' : cardTypeIcon(card.type)) }}</span>
+                            {{ cue?.label || (isTalkingCard(card) ? templateText.message108 : cardTypeLabel(card.type)) }}
                           </span>
                           @if (isLocationCardType(card.type)) {
                             <span>
@@ -3861,7 +3871,7 @@
                       </div>
 
                       <div class="detail-card__footer">
-                        <span>{{ statusLabel(card.status) }} · {{ cardTypeLabel(card.type) }}</span>
+                        <span>{{ statusLabel(card.status) }} · {{ cue?.label || cardTypeLabel(card.type) }}</span>
                       </div>
                     </div>
                   </div>

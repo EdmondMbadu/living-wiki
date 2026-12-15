@@ -37,7 +37,7 @@
         <h1 id="interview-title">Opening your interview…</h1>
       } @else if (!credential() || v?.status === 'submitted') {
         @let done = v?.status === 'submitted';
-        <div class="speaker">
+        <div class="speaker" [class.speaking]="playback() === 'playing'">
           @if (hostImage()) {
             <img [src]="hostImage()" alt="" />
           } @else {
@@ -47,15 +47,51 @@
             <strong>{{ hostName() }}</strong
             ><small>AI interviewer</small>
           </div>
-          @if (speechAvailable) {
-            <button
-              type="button"
-              class="subtle"
-              (click)="listen(done ? s.closing || 'Thank you for sharing.' : welcome())"
+          <button
+            type="button"
+            class="subtle voice-control"
+            [attr.aria-label]="playback() === 'loading' ? 'Cancel audio loading' : null"
+            [disabled]="busy()"
+            (click)="listen(done ? s.closing || 'Thank you for sharing.' : welcome())"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="19"
+              height="19"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
             >
-              {{ listening() ? 'Stop' : 'Listen' }}
-            </button>
-          }
+              @if (playback() === 'playing' || playback() === 'loading') {
+                <circle cx="12" cy="12" r="10" />
+                <rect x="9" y="9" width="6" height="6" rx="0.5" fill="currentColor" />
+              } @else if (playback() === 'ended') {
+                <path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7" />
+              } @else {
+                <path d="M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12" />
+              }
+            </svg>
+            @switch (playback()) {
+              @case ('loading') {
+                Loading…
+              }
+              @case ('playing') {
+                Stop
+              }
+              @case ('ended') {
+                Replay
+              }
+              @case ('failed') {
+                Retry audio
+              }
+              @default {
+                {{ done ? 'Listen' : 'Play intro' }}
+              }
+            }
+          </button>
         </div>
         @if (!done) {
           <h1 id="interview-title" tabindex="-1">{{ s.title }}</h1>

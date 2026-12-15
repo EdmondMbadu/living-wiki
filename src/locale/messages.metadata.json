@@ -29630,5 +29630,25 @@
   "8767364156336174937": {
     "source": "Share this city",
     "file": "src/app/chat/chat.html"
+  },
+  "316509725772872372": {
+    "source": "Intro",
+    "file": "src/app/boards/card-creation.ts"
+  },
+  "3304972143698843178": {
+    "source": "Event",
+    "file": "src/app/boards/card-creation.ts"
+  },
+  "3529096864890526510": {
+    "source": "Interview · Quick",
+    "file": "src/app/boards/card-creation.ts"
+  },
+  "6634231960955145278": {
+    "source": "Song",
+    "file": "src/app/boards/boards.ts"
+  },
+  "7977573457487434067": {
+    "source": "Interview · Chat",
+    "file": "src/app/boards/card-creation.ts"
   }
 }
