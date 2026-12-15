@@ -650,13 +650,40 @@
   </div>
   } @else {
 
-  <div class="legacy-public-page" [class.public-with-workspace]="isSignedIn()">
+  <div class="legacy-public-page" [class.front-page]="isFrontPage" [class.public-with-workspace]="isSignedIn()">
   <div class="relative flex min-h-screen flex-col" [class.md:h-screen]="isSignedIn()" [class.md:flex-row]="isSignedIn()" [class.md:overflow-hidden]="isSignedIn()">
   @if (isSignedIn()) {
     <app-workspace-sidebar active="home" [rail]="true"></app-workspace-sidebar>
   }
 
   <div class="min-w-0 flex-1" [class.overflow-y-auto]="isSignedIn()">
+  @if (isFrontPage) {
+  <nav class="welcome-nav" aria-label="Primary navigation" i18n-aria-label (keydown.escape)="menuOpen() && menuTrigger.focus(); menuOpen.set(false)">
+    <div class="welcome-width">
+      <a class="welcome-brand" routerLink="/" aria-label="LivingWiki home" i18n-aria-label>
+        <img src="/assets/image/lucky-paper-crane.png" alt="" width="46" height="46" />
+        <span><b>Living</b>Wiki</span>
+      </a>
+      <div class="welcome-links" id="welcome-links" [class.is-open]="menuOpen()">
+        <a href="#public-directory" (click)="$event.preventDefault(); menuOpen.set(false); explorePublicDirectory()" i18n>Explore</a>
+        <a routerLink="/dymaxion" i18n>Map</a>
+        <a routerLink="/business" i18n>For business</a>
+        <a routerLink="/pricing" i18n>Pricing</a>
+        <a routerLink="/create-account" class="welcome-small-create" i18n>Create a LivingWiki</a>
+      </div>
+      <div class="welcome-tools">
+        <app-language-switcher />
+        <app-theme-toggle />
+        <app-account-menu signInClass="inline-flex items-center font-semibold text-sm px-2 py-2 whitespace-nowrap hover:underline" />
+        <a routerLink="/create-account" class="welcome-create"><span i18n>Create a LivingWiki</span><span aria-hidden="true">↗</span></a>
+        <button #menuTrigger type="button" class="welcome-trigger" (click)="menuOpen.set(!menuOpen())" aria-controls="welcome-links" [attr.aria-expanded]="menuOpen()" aria-label="Open menu" i18n-aria-label>
+          <span class="material-symbols-outlined" aria-hidden="true">{{menuOpen() ? 'close' : 'menu'}}</span>
+        </button>
+      </div>
+    </div>
+  </nav>
+  @if (menuOpen()) { <button type="button" class="welcome-dismiss" tabindex="-1" (click)="menuOpen.set(false)" aria-label="Close" i18n-aria-label></button> }
+  } @else {
   <nav class="public-editorial-nav theme-nav sticky top-0 z-50 w-full border-b backdrop-blur-2xl">
     <div class="public-editorial-nav__inner">
       <div class="picamo-public-brand-lockup">
@@ -687,8 +714,81 @@
       </div>
     </div>
   </nav>
+  }
 
   <main>
+    @if (isFrontPage) {
+    <section class="welcome-hero" aria-labelledby="welcome-heading">
+      <picture class="welcome-view" aria-hidden="true">
+        <source media="(max-width: 600px)" [srcset]="'/assets/welcome/' + welcomeArtwork() + '-1086.webp'"/>
+        <img [src]="'/assets/welcome/' + welcomeArtwork() + '-2172.webp'" width="2172" height="724" alt="" fetchpriority="high" />
+      </picture>
+      <div class="welcome-copy">
+        <div class="welcome-crest" aria-hidden="true">
+          <svg width="86" height="34" viewBox="0 0 86 34" stroke="currentColor" fill="none" stroke-width="1.4" stroke-linecap="round">
+            <path d="M2 25h82m-63 4h44m-30 4h16M30 25a13 13 0 0 1 26 0"/>
+            <path d="M43 2v6m-9-4 2 5m-9-1 4 5m-9 2 6 3m-11 2 9 2M52 4l-2 5m9-1-4 5m9 2-6 3m11 2-9 2"/>
+          </svg>
+        </div>
+        <h1 id="welcome-heading"><span i18n>Find what </span><em i18n>lights you up.</em></h1>
+        <p class="welcome-deck" i18n>
+          I’m Picamo™. Ask a city, explore a campus, or discover the places and ideas people know best.
+        </p>
+        <div class="welcome-search" role="search" #searchBox
+             (focusout)="!searchBox.contains($any($event.relatedTarget)) && closeDirectoryAutocomplete()">
+          <div class="welcome-field">
+            <svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.6"/><path d="m16 16 5 5"/></svg>
+            <input #search type="text" role="combobox" autocomplete="off" enterkeyhint="search"
+              aria-label="Search" i18n-aria-label aria-autocomplete="list" [attr.aria-controls]="directoryAutocompleteOpen() ? 'welcome-results' : null"
+              [attr.aria-expanded]="directoryAutocompleteOpen()"
+              [attr.aria-activedescendant]="directoryAutocompleteOpen() && welcomeIndex() >= 0 ? 'welcome-option-' + welcomeIndex() : null"
+              [ngModel]="searchTerm()" (ngModelChange)="onSearchInput($event); welcomeIndex.set(-1)"
+              (focus)="openWelcomeSearch()" (click)="openWelcomeSearch()" (keydown)="welcomeKey($event,search)"
+              [placeholder]="picamoText.invitation" />
+            @if (searchTerm()) {
+              <button type="button" class="welcome-clear" aria-label="Clear search" i18n-aria-label (click)="onSearchInput(''); search.focus(); openWelcomeSearch()">
+                <span aria-hidden="true" class="material-symbols-outlined">close</span>
+              </button>
+            }
+            <button type="button" class="welcome-submit" aria-label="Search" i18n-aria-label (click)="submitWelcomeSearch(search)">
+              <svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+            </button>
+          </div>
+          @if (directoryAutocompleteOpen()) {
+            <div class="welcome-suggestions">
+              @if (!searchTerm().trim()) { <p i18n>Featured LivingWiki pages</p> }
+              <div role="listbox" id="welcome-results" aria-label="Search" i18n-aria-label>
+                @for (wiki of welcomeSuggestions(); track wiki.slug || wiki.title; let i = $index) {
+                  <a tabindex="-1" role="option" [attr.id]="'welcome-option-' + i" [attr.aria-selected]="welcomeIndex() === i"
+                    [routerLink]="wiki.link || '/chat'" (mousedown)="$event.preventDefault()">
+                    @if (wiki.heroUrl) {<img [src]="wiki.heroUrl" alt="" width="48" height="38"/>}
+                    <span>{{cityDisplayName(wiki)}}</span>
+                    <small>{{categoryLabel(categoryForWiki(wiki))}}</small>
+                    <span aria-hidden="true">↗</span>
+                  </a>
+                } @empty {
+                  @if(isLoadingLiveWikis()) {<span class="material-symbols-outlined" aria-hidden="true">progress_activity</span>}
+                  @else if(!filteredWikis().length) {<p i18n>No public wikis match your search.</p>}
+                }
+              </div>
+              @if (searchTerm().trim() && filteredWikis().length) {
+                <button class="welcome-results-all" type="button" (click)="submitWelcomeSearch(search)">
+                  <span i18n>Explore LivingWiki</span> · {{filteredWikis().length}} →
+                </button>
+              }
+            </div>
+          }
+        </div>
+        <button type="button" class="welcome-video" (click)="openProductVideo()">
+          <svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10 7.6 17 12l-7 4.4Z" fill="currentColor"/></svg>
+          <span i18n>See how it works</span>
+        </button>
+      </div>
+      <button type="button" class="welcome-picamo" [title]="picamoText.exploreWith" (click)="picamoAssistant.open()" [attr.aria-label]="picamoText.exploreWith">
+        <img [src]="picamoArtwork" width="662" height="900" alt="" />
+      </button>
+    </section>
+    } @else {
     <section class="public-landing-hero picamo-public-hero">
       <div class="public-landing-hero__inner">
         <div class="public-landing-hero__copy">
@@ -776,10 +876,44 @@
       </div>
     </section>
 
+    }
     <section id="public-directory" class="public-directory mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
       <div class="py-8">
+        @if (isFrontPage) {
+        <div class="welcome-catalog">
+          <h2 i18n>Explore LivingWiki</h2>
+          <div class="welcome-tabs" role="group" aria-label="Explore LivingWiki" i18n-aria-label>
+            @for(cat of categories();track cat) {
+              <button type="button" [attr.aria-pressed]="activeCategory() === cat" (click)="setCategory(cat)">
+                <span class="material-symbols-outlined" aria-hidden="true">{{cat === 'Cities' ? 'location_city' : cat === 'Universities' ? 'school' : 'category'}}</span>
+                {{categoryLabel(cat)}} @if(!isLoadingLiveWikis()) { <small>{{categoryCounts()[cat]}}</small> }
+              </button>
+            }
+          </div>
+          @if(activeCategory() === 'Cities') {
+            <label class="welcome-sort">
+              <span class="material-symbols-outlined" aria-hidden="true">swap_vert</span>
+              <select aria-label="Sort city LivingWiki pages" i18n-aria-label [ngModel]="activeSort()" (ngModelChange)="setSort($event)">
+                @for(sort of sortOptions();track sort.value) {<option [value]="sort.value">{{sort.label}}</option>}
+              </select>
+              <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+            </label>
+          } @else {
+            <div class="welcome-sort-space" aria-hidden="true"></div>
+          }
+        </div>
+        @if(searchTerm().trim() || temperatureStatusLabel()) {
+          <div class="welcome-status" role="status">
+            @if(searchTerm().trim()) {
+              <span i18n><span class="text-[var(--text)]">{{ filteredWikis().length }}</span> shown</span>
+              <button type="button" (click)="onSearchInput('')" aria-label="Clear search" i18n-aria-label>{{searchTerm()}} ×</button>
+            }
+            <span>{{temperatureStatusLabel()}}</span>
+          </div>
+        }
+        }
         @if (isOthersCategory()) {
-          <section class="mb-6 overflow-hidden rounded-[1.5rem] border border-[var(--line)] bg-[var(--surface)] shadow-[0_24px_80px_-58px_rgba(15,23,42,0.45)]">
+          <section class="public-custom-wikis mb-6 overflow-hidden rounded-[1.5rem] border border-[var(--line)] bg-[var(--surface)] shadow-[0_24px_80px_-58px_rgba(15,23,42,0.45)]">
             <div class="grid gap-0 lg:grid-cols-[minmax(0,1fr)_minmax(13rem,15rem)]">
               <div class="min-w-0 px-5 py-5 sm:px-6 sm:py-6">
                 <div class="mb-4 inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--soft-fill)] px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-[var(--accent)]" i18n>
@@ -823,6 +957,7 @@
           </section>
         }
 
+        @if (!isFrontPage) {
         <div class="public-directory__header">
           <div class="public-directory__title">
             <p i18n>Explore LivingWiki</p>
@@ -853,7 +988,10 @@
           </div>
         </div>
 
-        @if (filteredWikis().length === 0) {
+        }
+        @if (isFrontPage && isLoadingLiveWikis()) {
+          <div class="welcome-loading" aria-hidden="true"><i></i><i></i><i></i></div>
+        } @else if (filteredWikis().length === 0) {
           <div class="rounded-[1.75rem] border border-dashed border-white/10 bg-[var(--surface)] p-14 text-center">
             <span class="material-symbols-outlined text-3xl text-[var(--muted)]">search_off</span>
             <p class="mt-3 text-sm text-[var(--muted)]" i18n>No public wikis match your search.</p>
@@ -872,9 +1010,44 @@
               <a
                 [routerLink]="wiki.link || '/chat'"
                 class="public-wiki-card group relative flex h-full flex-col overflow-hidden"
-                [style.background]="densityCardBackground(wiki) || populationCardBackground() || timeCardBackground(wiki) || temperatureCardBackground(wiki)"
-                [style.border-color]="densityBorderColor(wiki) || populationBorderColor() || timeBorderColor(wiki) || temperatureBorderColor(wiki)"
+                [attr.title]="isFrontPage ? wiki.description : null"
+                [style.background]="isFrontPage ? null : densityCardBackground(wiki) || populationCardBackground() || timeCardBackground(wiki) || temperatureCardBackground(wiki)"
+                [style.border-color]="isFrontPage ? null : densityBorderColor(wiki) || populationBorderColor() || timeBorderColor(wiki) || temperatureBorderColor(wiki)"
               >
+                @if (isFrontPage) {
+                  <div class="place-photo" [class.no-photo]="!wiki.heroUrl" [style.background-color]="wiki.coverColor">
+                    @if (wiki.heroUrl) {
+                      <img [src]="wiki.heroUrl" alt="" [loading]="rank < 3 ? 'eager' : 'lazy'" />
+                    }
+                    @if (showRankBadge()) {
+                      <span class="place-rank">{{rank < 9 ? '0' : ''}}{{rank + 1}}</span>
+                    }
+                    <div class="place-caption">
+                      <div>
+                        @if (activeCategory() === 'Cities') { <p>{{wiki.countryLabel || wiki.globalRegion}}</p> }
+                        @else if (isUniversitiesCategory()) { <p>{{wiki.universityCity}} · {{wiki.universityState}}</p> }
+                        @else { <p>{{wiki.subtitle}}</p> }
+                        <h3>{{cityDisplayName(wiki)}}</h3>
+                      </div>
+                      <span class="place-arrow" aria-hidden="true">↗</span>
+                    </div>
+                  </div>
+                  @if (activeCategory() === 'Cities') {
+                    <dl class="place-stats">
+                      @for (fact of cityStickerAttributes(wiki); track fact.id) {
+                        @if(fact.id !== 'region') {
+                          <div [title]="fact.id === 'population' ? populationLabel(wiki) : fact.caption"><dt>{{fact.label}}</dt><dd>{{fact.value}}@if(fact.id === 'density'){<small>{{fact.caption}}</small>}</dd></div>
+                        }
+                      }
+                    </dl>
+                  } @else if (isUniversitiesCategory()) {
+                    <dl class="place-stats">
+                      <div><dt i18n>Undergraduates</dt><dd>{{wiki.undergraduateEnrollment ? (wiki.undergraduateEnrollment | number) : templateText.message16}}</dd></div>
+                      <div><dt i18n>Control</dt><dd>{{wiki.universityControl || templateText.message17}}</dd></div>
+                      <div><dt i18n>Completion</dt><dd>{{wiki.completionRate != null ? ((wiki.completionRate * 100) | number:'1.0-0') + '%' : templateText.message16}}</dd></div>
+                    </dl>
+                  } @else { <p class="place-description">{{wiki.description}}</p> }
+                } @else {
                 @if (showRankBadge()) {
                   <span class="public-wiki-rank">
                     {{ rank + 1 }}
@@ -1069,6 +1242,7 @@
                     </span>
                   </div>
                 </div>
+                }
               </a>
             }
           }

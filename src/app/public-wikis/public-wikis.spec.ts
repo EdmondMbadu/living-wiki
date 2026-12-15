@@ -13,7 +13,7 @@ import {
 } from './public-wikis';
 
 describe('PublicWikisComponent home pagination', () => {
-  function createComponent(discoverPage = false, propertiesPage = false): PublicWikisComponent {
+  function createComponent(discoverPage = false, propertiesPage = false, frontPage = false): PublicWikisComponent {
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
@@ -38,7 +38,7 @@ describe('PublicWikisComponent home pagination', () => {
                 : discoverPage
                   ? { discoverPage: true }
                   : { signedInHome: true },
-              routeConfig: { path: propertiesPage ? 'properties' : discoverPage ? 'discover' : 'home' },
+              routeConfig: { path: frontPage ? '' : propertiesPage ? 'properties' : discoverPage ? 'discover' : 'home' },
             },
           },
         },
@@ -691,6 +691,40 @@ describe('PublicWikisComponent home pagination', () => {
 
     expect(component.mobileSelectedUniversity()).toBeNull();
     expect(component.mobileDirectoryPreferenceName()).toBe('Choose a university');
+  });
+
+  it('finds campuses from the public city view without changing home preferences', () => {
+    const component = createComponent(false, false, true);
+    component.liveWikis.set([
+      {
+        title: 'Drexel University', subtitle: 'Pennsylvania', description: '', category: 'Universities',
+        status: 'live', slug: 'drexel', link: '/chat/drexel', universityCity: 'Philadelphia',
+      },
+    ]);
+    component.onSearchInput('Drexel');
+    expect(component.welcomeSuggestions().map(wiki => wiki.slug)).toEqual(['drexel']);
+    expect(component.activeCategory()).toBe('Cities');
+    component.submitWelcomeSearch(document.createElement('input'));
+    expect(component.activeCategory()).toBe('Universities');
+    expect(component.filteredWikis().length).toBe(1);
+    expect(component.mobileSelectedUniversitySlug()).toBeNull();
+  });
+
+  it('supports keyboard exploration and dismissal on the public landing page', () => {
+    const component = createComponent(false, false, true);
+    component.liveWikis.set([
+      {
+        title: 'Tokyo', subtitle: 'Japan', description: '', category: 'Cities & Regions',
+        status: 'live', slug: 'tokyo', link: '/chat/tokyo', heroUrl: '/tokyo.webp',
+      },
+    ]);
+    const input = document.createElement('input');
+    component.openWelcomeSearch();
+    component.welcomeKey(new KeyboardEvent('keydown', {key: 'ArrowDown'}), input);
+    expect(component.welcomeIndex()).toBe(0);
+    component.welcomeKey(new KeyboardEvent('keydown', {key: 'Escape'}), input);
+    expect(component.directoryAutocompleteOpen()).toBeFalse();
+    expect(component.welcomeIndex()).toBe(-1);
   });
 
   it('returns only the two best city suggestions and supports acronym matches', () => {

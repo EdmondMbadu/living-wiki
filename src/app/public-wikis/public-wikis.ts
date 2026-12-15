@@ -28,6 +28,7 @@ import {
   type PublicWikiCatalogItem,
   sortPublicAtlases,
 } from '../public-wiki-catalog';
+import { ThemeService } from '../theme.service';
 import { ThemeToggleComponent } from '../theme-toggle/theme-toggle';
 import { AccountMenuComponent } from '../account-menu/account-menu';
 import { WorkspaceSidebarComponent } from '../workspace-sidebar/workspace-sidebar';
@@ -679,7 +680,7 @@ interface PublicWikiFeelingSticker {
     MobileMenuComponent,
   ],
   templateUrl: './public-wikis.html',
-  styleUrls: ['./public-wikis.css', './picamo-welcome.css'],
+  styleUrls: ['./public-wikis.css', './picamo-welcome.css', './welcome.css'],
 })
 export class PublicWikisComponent implements OnInit, AfterViewChecked, OnDestroy {
   readonly picamoAssistant = inject(PicamoAssistantService);
@@ -794,6 +795,64 @@ export class PublicWikisComponent implements OnInit, AfterViewChecked, OnDestroy
   readonly mobileAllCitiesOpen = signal(false);
   readonly directoryAutocompleteOpen = signal(false);
   readonly directoryActiveSuggestionIndex = signal(0);
+  readonly isFrontPage = this.route.snapshot.routeConfig?.path === '';
+  private readonly theme = inject(ThemeService);
+  readonly welcomeArtwork = computed(() => this.theme.currentTheme() === 'dark' ? 'evening' : 'bay');
+  readonly menuOpen = signal(false);
+  readonly welcomeIndex = signal(-1);
+
+  // The public search opens pages directly, without saving a signed-in home preference.
+  readonly welcomeSuggestions = computed(() => {
+    const query = this.searchTerm().trim();
+    if (!query) return this.landingSpotlightWikis();
+    return this.publicWikis()
+      .map(wiki => ({ wiki, score: this.directorySuggestionScore(wiki, query) }))
+      .filter(({ score }) => score < Number.MAX_SAFE_INTEGER)
+      .sort((a,b) => a.score - b.score || this.titleKey(a.wiki).localeCompare(this.titleKey(b.wiki)))
+      .slice(0, 4)
+      .map(({ wiki }) => wiki);
+  });
+
+  openWelcomeSearch(): void {
+    this.welcomeIndex.set(-1);
+    this.directoryAutocompleteOpen.set(true);
+  }
+
+  welcomeKey(event: KeyboardEvent, input: HTMLInputElement): void {
+    if (event.isComposing) return;
+    if (event.key === 'Escape') {
+      this.closeDirectoryAutocomplete();
+      this.welcomeIndex.set(-1);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      this.submitWelcomeSearch(input);
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const count = this.welcomeSuggestions().length;
+      if (!count) return;
+      event.preventDefault();
+      this.directoryAutocompleteOpen.set(true);
+      const i = this.welcomeIndex();
+      this.welcomeIndex.set(event.key === 'ArrowDown' ? (i + 1) % count : (i <= 0 ? count - 1 : i - 1));
+    }
+  }
+
+  submitWelcomeSearch(input: HTMLInputElement): void {
+    const selected = this.directoryAutocompleteOpen() ? this.welcomeSuggestions()[this.welcomeIndex()] : null;
+    this.closeDirectoryAutocomplete();
+    input.blur();
+    if (selected) {
+      void this.router.navigateByUrl(selected.link || '/chat');
+      return;
+    }
+    const first = this.welcomeSuggestions()[0];
+    if (first && this.searchTerm().trim() && !this.filteredWikis().length) {
+      this.setCategory(this.categoryForWiki(first));
+      if (!this.filteredWikis().length) this.onSearchInput(this.cityDisplayName(first));
+      this.closeDirectoryAutocomplete();
+    }
+    this.explorePublicDirectory();
+  }
+
   readonly isHomeRoute = signal(Boolean(this.route.snapshot.data['signedInHome']));
   readonly isDiscoverRoute = signal(Boolean(this.route.snapshot.data['discoverPage']));
   readonly isPropertiesRoute = signal(Boolean(this.route.snapshot.data['propertiesPage']));
@@ -2897,7 +2956,7 @@ export class PublicWikisComponent implements OnInit, AfterViewChecked, OnDestroy
     return this.temperatureError();
   }
 
-  private categoryForWiki(wiki: PublicWikiCatalogItem): PublicWikiCategory {
+  categoryForWiki(wiki: PublicWikiCatalogItem): PublicWikiCategory {
     if (wiki.category === 'Cities & Regions') return CITIES_CATEGORY;
     if (wiki.category === 'Universities') return UNIVERSITIES_CATEGORY;
     return OTHERS_CATEGORY;
@@ -2983,7 +3042,9 @@ export class PublicWikisComponent implements OnInit, AfterViewChecked, OnDestroy
     if (!query) return Number.MAX_SAFE_INTEGER;
     const name = this.normalizeSearchValue(this.cityDisplayName(wiki));
     const subtitle = this.normalizeSearchValue(wiki.subtitle);
-    const location = this.normalizeSearchValue(this.directorySuggestionMeta(wiki));
+    const location = this.normalizeSearchValue(this.isFrontPage
+      ? [wiki.countryLabel, wiki.universityCity, wiki.universityState, wiki.globalRegion].filter(Boolean).join(' ')
+      : this.directorySuggestionMeta(wiki));
     const acronym = name.split(' ').filter((word) => !['of', 'the', 'and', 'at'].includes(word)).map((word) => word[0]).join('');
 
     if (name === query || acronym === query) return 0;
