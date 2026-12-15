@@ -5,7 +5,11 @@
     [cardId]="cardId()"
     [cardTitle]="hostName()"
     [imageUrl]="hostImage()"
-    [openingMessage]="(view()?.turns?.length || 0) <= 1 ? (view()?.turns?.[0]?.text || 'Welcome, ' + name) : 'Welcome back, ' + name + '. Let’s continue your interview.'"
+    [openingMessage]="
+      (view()?.turns?.length || 0) <= 1
+        ? view()?.turns?.[0]?.text || 'Welcome, ' + name
+        : 'Welcome back, ' + name + '. Let’s continue your interview.'
+    "
     [interviewSession]="session"
     [interviewSettings]="effectiveSettings()"
     [initialInterviewTurns]="view()?.turns || []"
@@ -17,6 +21,8 @@
 } @else {
   <div class="backdrop">
     <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="interview-title">
+      @let s = effectiveSettings();
+      @let v = view();
       <button
         class="close"
         type="button"
@@ -26,202 +32,353 @@
       >
         ×
       </button>
-      <p class="eyebrow">LIVINGWIKI · INTERVIEW TALKING CARD</p>
-      <h1 id="interview-title">{{ effectiveSettings().title }}</h1>
+      <p class="eyebrow">PRIVATE INTERVIEW · {{ quick() ? 'QUICK QUESTIONS' : 'CONVERSATION' }}</p>
       @if (restoring()) {
-        <app-card-progress
-          label="Opening your saved interview…"
-          detail="Checking this tab for a private interview session."
-        />
-      } @else if (!credential()) {
-        @if (hostImage()) {
-          <img class="host" [src]="hostImage()" [alt]="hostName()" />
-        }
-        <p class="lead">{{ effectiveSettings().purpose }}</p>
-        <p class="hint">
-          {{ effectiveSettings().questions.length }} questions · text or voice · personal email
-          recap
-        </p>
-        <form (submit)="$event.preventDefault(); start()">
-          <label
-            >What should we call you?<input
-              name="interviewName"
-              maxlength="80"
-              autocomplete="given-name"
-              [(ngModel)]="name"
-              (ngModelChange)="nameTouched = true"
-              [disabled]="busy()"
-              required
-          /></label>
-          @if (accountName()) {
-            <p class="hint">From your account. You can change it for this interview.</p>
+        <h1 id="interview-title">Opening your interview…</h1>
+      } @else if (!credential() || v?.status === 'submitted') {
+        @let done = v?.status === 'submitted';
+        <div class="speaker">
+          @if (hostImage()) {
+            <img [src]="hostImage()" alt="" />
+          } @else {
+            <span>{{ hostName().slice(0, 1) }}</span>
           }
-          <p class="notice">{{ notice() }}</p>
-          <label class="check"
-            ><input
-              type="checkbox"
-              name="interviewConsent"
-              [(ngModel)]="consent"
-              [disabled]="busy()"
-            />I agree to save my responses and transcript for this interview and its combined
-            findings.</label
-          >
-          <button class="primary" type="submit" [disabled]="busy() || !name.trim() || !consent">
-            Begin interview
-          </button>
-        </form>
-      } @else if (view(); as interview) {
-        @if (interview.status === 'submitted') {
-          <p class="lead">Thank you, {{ interview.name }}. Your interview is submitted.</p>
+          <div>
+            <strong>{{ hostName() }}</strong
+            ><small>AI interviewer</small>
+          </div>
+          @if (speechAvailable) {
+            <button
+              type="button"
+              class="subtle"
+              (click)="listen(done ? s.closing || 'Thank you for sharing.' : welcome())"
+            >
+              {{ listening() ? 'Stop' : 'Listen' }}
+            </button>
+          }
+        </div>
+        @if (!done) {
+          <h1 id="interview-title" tabindex="-1">{{ s.title }}</h1>
+          <p class="welcome">{{ welcome() }}</p>
+          <form (submit)="$event.preventDefault(); start()">
+            @if (!s.unnamed) {
+              <label
+                >What should we call you?<input
+                  name="interviewName"
+                  maxlength="80"
+                  autocomplete="given-name"
+                  [(ngModel)]="name"
+                  (ngModelChange)="nameTouched = true"
+                  [disabled]="busy()"
+                  required
+              /></label>
+            }
+            <p class="notice">{{ notice() }}</p>
+            <label class="check"
+              ><input
+                type="checkbox"
+                name="interviewConsent"
+                [(ngModel)]="consent"
+                [disabled]="busy()"
+              />I agree to save my responses for this interview.</label
+            >
+            <button
+              type="submit"
+              class="primary full"
+              [disabled]="busy() || (!s.unnamed && !name.trim()) || !consent"
+            >
+              Begin interview →
+            </button>
+          </form>
+        } @else if (v) {
+          <h1 id="interview-title" tabindex="-1">
+            {{ s.unnamed ? 'Thank you!' : 'Thank you, ' + v.name + '!' }}
+          </h1>
+          <p class="welcome">{{ s.closing || 'Thank you for sharing your experience.' }}</p>
           <div class="recap-status" role="status">
-            <strong>{{ emailLabel() }}</strong>
-            <p>{{ interview.email }}</p>
-            @if (interview.emailStatus === 'sent') {
-              <p class="hint">Accepted by our email provider. Check your inbox and spam folder.</p>
-            } @else if (
-              interview.emailStatus === 'failed' || interview.emailStatus === 'uncertain'
-            ) {
-              <p class="hint">{{ interview.emailError }}</p>
-              <button type="button" [disabled]="busy()" (click)="retry()">Retry recap email</button>
-            } @else {
-              <p class="hint">
-                Your interview is safe. We’re preparing the recap and complete transcript. You can
-                close this window.
+            <strong>✓ Your interview is submitted</strong>
+            @if (v.emailStatus !== 'not_requested') {
+              <p [class.progress]="['queued', 'retry', 'sending'].includes(v.emailStatus)">
+                {{ emailLabel() }} · {{ v.email }}
               </p>
-              <button type="button" [disabled]="busy()" (click)="refresh()">Check status</button>
+              @if (v.emailStatus === 'failed' || v.emailStatus === 'uncertain') {
+                <p>{{ v.emailError }}</p>
+                @if (v.emailStatus === 'uncertain') {
+                  <p>Check your inbox before requesting another copy.</p>
+                }
+                <button type="button" [disabled]="busy()" (click)="retry()">
+                  Retry recap email
+                </button>
+              } @else if (v.emailStatus === 'sent') {
+                <small>Accepted for delivery. Check your inbox and spam folder.</small>
+              } @else {
+                <small>You can close this window. We’ll finish in the background.</small>
+              }
+            }
+          </div>
+          @if (v.summary; as summary) {
+            <details class="summary">
+              <summary>Your personal summary</summary>
+              <p>{{ summary.text }}</p>
+              @for (a of summary.answers; track $index) {
+                <div class="answer">
+                  <strong>{{ question(a.questionId) }}</strong>
+                  <p>{{ a.text }}</p>
+                </div>
+              }
+            </details>
+          }
+          <button class="primary full" type="button" (click)="dismiss()">Done</button>
+          <button class="subtle full" type="button" (click)="download()">
+            Download my transcript
+          </button>
+        }
+      } @else if (!v) {
+        <h1 id="interview-title">Your saved interview</h1>
+        @if (!busy()) {
+          <button type="button" (click)="refresh()">Retry opening</button>
+        }
+      } @else if (prompt(); as q) {
+        <p class="step">
+          Question {{ (position() || 0) + 1 }} of {{ s.questions.length }} ·
+          {{ q.required ? 'Required' : 'Optional' }}
+        </p>
+        <progress [value]="(position() || 0) + 1" [max]="s.questions.length"></progress>
+        <h1 id="interview-title" tabindex="-1">{{ q.text }}</h1>
+        @if (options().length) {
+          <p class="hint">
+            {{
+              q.kind === 'multiple'
+                ? 'Select all that apply.'
+                : q.kind === 'rating'
+                  ? 'Rate from 1 (lowest) to 5 (highest).'
+                  : 'Select one answer to continue.'
+            }}
+          </p>
+          <div class="picks" [class.score]="q.kind === 'rating'">
+            @for (o of options(); track $index; let i = $index) {
+              <button
+                type="button"
+                [disabled]="busy()"
+                [attr.aria-pressed]="selected().includes(i)"
+                (click)="choose(i)"
+              >
+                {{ o }}
+                @if (selected().includes(i) && q.kind !== 'rating') {
+                  <span>✓</span>
+                }
+              </button>
             }
           </div>
         } @else {
-          <p class="lead">{{ effectiveSettings().closing }}</p>
-          <div class="actions">
-            <button type="button" [disabled]="busy()" (click)="continue()">
-              Continue interview</button
-            ><button
-              type="button"
-              [disabled]="busy() || !interview.turns.length"
-              (click)="prepare()"
-            >
-              {{ interview.summary ? 'Refresh my summary' : 'Prepare my recap' }}
-            </button>
-          </div>
+          <label
+            >Your answer
+            @if (q.kind === 'long') {
+              <textarea
+                rows="5"
+                maxlength="6000"
+                [disabled]="busy()"
+                [(ngModel)]="response"
+              ></textarea>
+            } @else {
+              <input
+                [type]="q.kind === 'date' ? 'date' : 'text'"
+                [disabled]="busy()"
+                maxlength="400"
+                [(ngModel)]="response"
+                (keydown.enter)="response.trim() && saveAnswer()"
+              />
+            }
+          </label>
         }
-        @if (interview.summary; as summary) {
-          <section class="summary">
-            <h2>Here’s what I heard</h2>
-            <p>{{ summary.text }}</p>
-          </section>
-          @for (answer of summary.answers; track answer.questionId) {
-            <article class="answer">
-              <h3>{{ question(answer.questionId) }}</h3>
-              <p>{{ answer.text }}</p>
+        @if (!options().length || q.kind === 'multiple') {
+          <button
+            class="primary full"
+            type="button"
+            [disabled]="busy() || (options().length ? !selected().length : !response.trim())"
+            (click)="saveAnswer()"
+          >
+            {{
+              v.responses?.[q.id]
+                ? 'Save answer'
+                : position() === s.questions.length - 1
+                  ? 'Review answers'
+                  : 'Next question →'
+            }}
+          </button>
+        }
+        <div class="question-actions">
+          @if (position()) {
+            <button
+              type="button"
+              class="subtle"
+              (click)="go((position() || 0) - 1)"
+              [disabled]="busy()"
+            >
+              ← Back
+            </button>
+          }
+          @if (saved() && !busy()) {
+            <span class="hint" role="status">✓ Saved</span>
+          }
+          @if (!q.required) {
+            <button class="subtle" type="button" (click)="saveAnswer(true)" [disabled]="busy()">
+              Skip
+            </button>
+          }
+        </div>
+      } @else {
+        <h1 id="interview-title" tabindex="-1">
+          {{ quick() ? 'Review your answers' : 'Review your conversation' }}
+        </h1>
+        @if (v.transcriptStatus === 'syncing') {
+          <p role="status" class="notice">
+            Saving your complete voice transcript… You can edit once it’s ready.
+          </p>
+        } @else {
+          <p class="welcome">
+            Please check your answers. You can edit anything you said before you confirm.
+          </p>
+        }
+        @if (quick()) {
+          @for (q of s.questions; track q.id; let i = $index) {
+            @if (v.responses?.[q.id]; as a) {
+              <article class="answer">
+                <button class="edit" type="button" [disabled]="busy()" (click)="go(i, true)">
+                  Edit
+                </button>
+                <h3>{{ q.text }}</h3>
+                <p>{{ a.text }}</p>
+              </article>
+            }
+          }
+          @if (v.questionIndex < s.questions.length) {
+            <button class="full" type="button" (click)="go(v.questionIndex)">
+              Continue questions
+            </button>
+          }
+        } @else {
+          @for (t of v.turns; track t.id) {
+            <article class="transcript-message" [class.user]="t.role === 'user'">
+              <header>
+                {{ t.role === 'user' ? 'You' : hostName() }}
+                @if (t.role === 'user' && !editing() && v.transcriptStatus !== 'syncing') {
+                  <button type="button" class="edit" (click)="edit(t)" [disabled]="busy()">
+                    Edit
+                  </button>
+                }
+              </header>
+              @if (editing() === t.id) {
+                <textarea
+                  aria-label="Edit your response"
+                  rows="4"
+                  maxlength="40000"
+                  [(ngModel)]="editText"
+                  [disabled]="busy()"
+                ></textarea>
+                <div class="actions">
+                  <button
+                    class="primary"
+                    type="button"
+                    [disabled]="busy() || !editText.trim()"
+                    (click)="saveAnswer()"
+                  >
+                    Save change
+                  </button>
+                  <button type="button" [disabled]="busy()" (click)="editing.set('')">
+                    Cancel
+                  </button>
+                </div>
+              } @else {
+                <div dir="auto">{{ t.text }}</div>
+              }
             </article>
           }
-        }
-        @if (interview.status === 'draft') {
-          <label
-            >Add a correction or a missing answer<textarea
-              rows="3"
-              maxlength="12000"
-              [(ngModel)]="correction"
-              [disabled]="busy()"
-              placeholder="Tell us which question you are answering or what should be corrected."
-            ></textarea>
-          </label>
-          <button type="button" [disabled]="busy() || !correction.trim()" (click)="addCorrection()">
-            Save correction &amp; update recap
-          </button>
           @if (missing().length) {
             <div class="notice">
               <strong>Still needed</strong>
-              @for (q of missing(); track q.id) {
-                <p>{{ q.text }}</p>
+              @for (m of missing(); track m.id) {
+                <p>{{ m.text }}</p>
               }
             </div>
           }
-          <form (submit)="$event.preventDefault(); submit()">
-            <label
-              >Your name<input
-                name="recapName"
-                required
-                maxlength="80"
-                [(ngModel)]="name"
-                [disabled]="busy()"
-            /></label>
-            <label
-              >Email for your recap<input
-                name="recapEmail"
-                type="email"
-                required
-                maxlength="254"
-                autocomplete="email"
-                [(ngModel)]="email"
-                (ngModelChange)="emailTouched = true"
-                [disabled]="busy()"
-            /></label>
-            <p class="hint">
-              Your name and email will be available to this interview’s authorized reviewers.
-            </p>
-            <label class="check"
-              ><input
-                name="recapConsent"
-                type="checkbox"
-                [(ngModel)]="emailConsent"
-                [disabled]="busy()"
-              />Email my personal recap and complete transcript to this address.</label
+          @if (v.questionIndex < s.questions.length) {
+            <button
+              type="button"
+              class="full"
+              [disabled]="busy() || !!editing() || v.transcriptStatus === 'syncing'"
+              (click)="continue()"
             >
-            <button class="primary" type="submit" [disabled]="!canSubmit()">
-              Finish interview &amp; email my recap
+              Continue interview →
             </button>
-            @if (correction.trim()) {
-              <p class="hint">Save your correction before submitting.</p>
-            }
-          </form>
+          }
         }
-        @if (interview.turns.length) {
-          <details class="notice">
-            <summary>Your saved conversation</summary>
-            @for (turn of interview.turns; track turn.id) {
-              <article class="transcript-message" [class.user]="turn.role === 'user'">
-                <header>{{ turn.role === 'user' ? name : hostName() }}</header>
-                {{ turn.text }}
-              </article>
+        @if (!editing() && v.transcriptStatus !== 'syncing') {
+          <div class="confirm-block">
+            @if (policy() !== 'disabled') {
+              <label
+                >Email for your private recap {{ policy() === 'optional' ? '(optional)' : ''
+                }}<input
+                  name="recapEmail"
+                  type="email"
+                  autocomplete="email"
+                  [(ngModel)]="email"
+                  (ngModelChange)="emailTouched = true"
+                  [disabled]="busy()"
+                  maxlength="254"
+              /></label>
+              <p class="hint">Includes your summary, approved answers and full transcript.</p>
+              <button
+                type="button"
+                class="primary full"
+                [disabled]="!canSubmit(true)"
+                (click)="submit(true)"
+              >
+                Confirm &amp; email my recap
+              </button>
             }
-            <button type="button" (click)="download()">Download full transcript</button>
-          </details>
+            @if (policy() !== 'required') {
+              <button
+                type="button"
+                class="full"
+                [class.primary]="policy() === 'disabled' || !email.trim()"
+                [disabled]="!canSubmit(false)"
+                (click)="submit(false)"
+              >
+                {{ policy() === 'disabled' ? 'Confirm and submit' : 'Submit without email' }}
+              </button>
+            }
+          </div>
         }
       }
       @if (busy()) {
-        <app-card-progress
-          [label]="operation()"
-          detail="Your saved answers remain available if this step needs a retry."
-        />
-      }
-      @if (credential()) {
-        @if (confirmDelete()) {
-          <div class="notice" role="alert">
-            Delete your saved LivingWiki interview, name, email and transcript, and remove it from
-            combined findings?
-            <div class="actions">
-              <button type="button" [disabled]="busy()" (click)="confirmDelete.set(false)">
-                Keep my interview</button
-              ><button class="danger" type="button" [disabled]="busy()" (click)="remove()">
-                Delete my interview
-              </button>
-            </div>
-          </div>
-        } @else {
-          <button
-            type="button"
-            class="danger"
-            [disabled]="busy()"
-            (click)="confirmDelete.set(true)"
-          >
-            Delete my saved interview
-          </button>
-        }
+        <p class="progress" role="status">{{ operation() }}</p>
       }
       @if (error()) {
         <p class="error" role="alert">{{ error() }}</p>
+        @if (v && !editing() && v.status === 'draft') {
+          <button type="button" (click)="refresh()" [disabled]="busy()">
+            Reload saved responses
+          </button>
+        }
+      }
+      @if (v && !prompt()) {
+        <details class="manage">
+          <summary>Manage my interview</summary>
+          @if (confirmDelete()) {
+            <p>Delete your interview and remove it from Findings?</p>
+            <div class="actions">
+              <button type="button" (click)="confirmDelete.set(false)">Cancel</button
+              ><button type="button" class="danger" (click)="remove()" [disabled]="busy()">
+                Delete permanently
+              </button>
+            </div>
+          } @else {
+            <button type="button" class="danger" (click)="confirmDelete.set(true)">
+              Delete my saved interview
+            </button>
+          }
+        </details>
       }
     </section>
   </div>

@@ -19916,7 +19916,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     if (this.isTalkingCard(card)) {
       this.stackTourNarrationConsent.set(false);
       this.stackNarrationNeedsGesture.set(false);
-      if (card.conversation?.event) untracked(() => this.openTalkingCardConversation(card, undefined, 'live'));
+      if (card.conversation?.event || card.conversation?.interview) untracked(() => this.openTalkingCardConversation(card, undefined, 'live'));
       return;
     }
     this.stackTourNarrationConsent.set(true);

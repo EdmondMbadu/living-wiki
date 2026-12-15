@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -8,7 +8,9 @@ import { ThemeToggleComponent } from '../theme-toggle/theme-toggle';
 import { MobileMenuComponent } from '../mobile-menu/mobile-menu';
 import { CardProgress } from '../card-progress/card-progress';
 import { InterviewService, type InterviewReport, type InterviewView } from './interview.service';
-import type { InterviewTurn } from '../../../functions/src/interview-model';
+import { generateQrSvgDataUrl } from '../qr-code';
+import { publicCardUrl } from '../boards/card-share';
+import { choicesFor, type InterviewTurn } from '../../../functions/src/interview-model';
 import { trapCardDialogFocus } from '../boards/card-dialog-focus';
 
 @Component({
@@ -56,9 +58,132 @@ export class InterviewFindings implements OnInit, OnDestroy {
   private loadRun = 0;
   private detailRun = 0;
   private previousFocus: HTMLElement | null = null;
+  readonly section = signal<'Overview' | 'Questions' | 'Participants' | 'Explore'>('Overview');
+  readonly sections = ['Overview', 'Questions', 'Participants', 'Explore'] as const;
+  readonly choices = choicesFor;
+  readonly prompt = signal('');
+  readonly exploring = signal(false);
+  readonly exportBusy = signal(false);
+  readonly answer = signal<{
+    text: string;
+    examined: number;
+    matches: { sessionId: string; name: string }[];
+  } | null>(null);
+  readonly invite = computed(() => publicCardUrl(this.boardId(), this.cardId()));
+  readonly qr = computed(() => generateQrSvgDataUrl(this.invite()));
+  readonly messageLink = computed(() =>
+    encodeURIComponent((this.report()?.title || 'Join this interview') + '\n' + this.invite()),
+  );
+  readonly questionKey = signal('');
+  readonly replies = signal<{ sessionId: string; name: string; text: string; summary: boolean }[]>(
+    [],
+  );
+  readonly replyCursor = signal<string | null>(null);
+  readonly replyBusy = signal(false);
+  private replyRun = 0;
+  private resetReplies() {
+    this.replyRun++;
+    this.questionKey.set('');
+    this.replies.set([]);
+    this.replyCursor.set(null);
+    this.replyBusy.set(false);
+  }
+  async showReplies(version: string, questionId: string, more = false) {
+    const key = version + questionId;
+    if (!more) {
+      const close = this.questionKey() === key;
+      this.resetReplies();
+      if (close) return;
+      this.questionKey.set(key);
+    }
+    const run = ++this.replyRun;
+    this.replyBusy.set(true);
+    this.error.set('');
+    try {
+      const response = await this.api.call<{
+        rows: ReturnType<InterviewFindings['replies']>;
+        cursor: string | null;
+      }>('byQuestion', { ...this.target(), questionId, version, cursor: this.replyCursor() });
+      if (run !== this.replyRun) return;
+      this.replies.set([...this.replies(), ...response.rows]);
+      this.replyCursor.set(response.cursor);
+    } catch (e) {
+      if (run === this.replyRun) this.error.set(this.message(e));
+    } finally {
+      if (run === this.replyRun) this.replyBusy.set(false);
+    }
+  }
+  readonly printMode = signal(false);
+  private exportRun = 0;
+  async copyInvite() {
+    try {
+      await navigator.clipboard.writeText(this.invite());
+      this.feedback.set('Interview link copied.');
+    } catch {
+      this.feedback.set('Select the invitation link to copy it.');
+    }
+  }
+  async explore() {
+    const question = this.prompt().trim();
+    if (!question || this.exploring()) return;
+    const run = this.exportRun;
+    this.answer.set(null);
+    this.exploring.set(true);
+    this.error.set('');
+    try {
+      const result = await this.api.call<NonNullable<ReturnType<typeof this.answer>>>('explore', {
+        ...this.target(),
+        question,
+      });
+      if (run === this.exportRun) this.answer.set(result);
+    } catch (e) {
+      if (run === this.exportRun) this.error.set(this.message(e));
+    } finally {
+      this.exploring.set(false);
+    }
+  }
+  async exportAll(format: 'csv' | 'xlsx') {
+    if (this.exportBusy()) return;
+    const run = this.exportRun;
+    this.exportBusy.set(true);
+    this.error.set('');
+    try {
+      const { saveExport } = await import('./interview-export');
+      type Row = import('./interview-export').ExportRow;
+      const rows: Row[] = [];
+      let cursor: string | null = null;
+      do {
+        const result: { rows: Row[]; cursor: string | null } = await this.api.call('export', {
+          ...this.target(),
+          cursor,
+        });
+        if (this.destroyed || run !== this.exportRun) return;
+        rows.push(...result.rows);
+        cursor = result.cursor;
+      } while (cursor);
+      saveExport(rows, format);
+      this.feedback.set('Exported ' + rows.length + ' confirmed interviews.');
+    } catch (e) {
+      this.error.set(this.message(e));
+    } finally {
+      this.exportBusy.set(false);
+    }
+  }
+  print() {
+    this.printMode.set(true);
+    setTimeout(() => {
+      window.print();
+      this.printMode.set(false);
+    }, 100);
+  }
   ngOnInit() {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       ++this.detailRun;
+      ++this.exportRun;
+      this.resetReplies();
+      this.answer.set(null);
+      this.prompt.set('');
+      this.section.set('Overview');
       this.selected.set(null);
       this.report.set(null);
       this.loading.set(true);
@@ -108,6 +233,8 @@ export class InterviewFindings implements OnInit, OnDestroy {
     }, 300);
   }
   showSupporting(label: string, ids: string[]) {
+    this.search = '';
+    this.section.set('Participants');
     this.supporting.set(ids);
     this.supportingLabel.set(label);
     this.status = 'submitted';
@@ -136,6 +263,27 @@ export class InterviewFindings implements OnInit, OnDestroy {
     clearTimeout(this.pollTimer);
     if (this.report()?.state !== 'pending' || this.destroyed) return;
     this.pollTimer = setTimeout(() => void this.load(), 10000);
+  }
+  async openMatch(sessionId: string) {
+    const run = ++this.detailRun;
+    this.previousFocus = document.activeElement as HTMLElement | null;
+    this.exploring.set(true);
+    this.error.set('');
+    try {
+      const v = await this.api.call<InterviewView>('detail', { ...this.target(), sessionId });
+      if (this.destroyed || run !== this.detailRun) return;
+      this.selected.set(v);
+      this.turns.set(v.turns);
+      this.nextTurn.set(v.nextCursor);
+      this.tab.set('answers');
+      this.confirmAction.set(null);
+      this.detailError.set('');
+      setTimeout(() => document.getElementById('close-interview-detail')?.focus());
+    } catch (e) {
+      this.error.set(this.message(e));
+    } finally {
+      this.exploring.set(false);
+    }
   }
   async open(row: InterviewView) {
     this.previousFocus = document.activeElement as HTMLElement | null;
@@ -242,6 +390,9 @@ export class InterviewFindings implements OnInit, OnDestroy {
       if (action === 'delete') {
         ++this.detailRun;
         this.selected.set(null);
+        this.answer.set(null);
+        ++this.exportRun;
+        this.resetReplies();
         this.feedback.set('Interview deleted. Combined findings are being refreshed.');
       } else {
         this.feedback.set('Recap queued for resend to the participant’s saved email.');

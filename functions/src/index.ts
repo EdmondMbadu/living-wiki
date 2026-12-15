@@ -16767,7 +16767,7 @@ export const createElevenLabsVoiceSession = onCall(
         visitor_id: visitorId,
         review_available: !!reviewInstruction,
         link_delivery_instruction: reviewInstruction ? 'The private review panel handles synthesis and email recap after the discussion. Do not ask for spoken emails or claim anything was sent.' : interviewInstruction
-          ? 'After the interview, invite the participant to finish and enter their email in the private recap form. Do not ask for spoken email addresses or claim a recap has been sent.'
+          ? 'After the interview, invite the participant to review their own transcript, edit their replies and confirm. The private recap form handles email preferences if enabled. Do not ask for spoken email addresses or claim a recap has been sent.'
           : alterEgoInstruction
           ? 'After the approved interview questions, invite the guest to finish. The private delivery form collects their email and sends their fictional character souvenir. Do not request an email address in the conversation.'
           : eventVoice

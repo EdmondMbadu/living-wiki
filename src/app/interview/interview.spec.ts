@@ -1,3 +1,6 @@
+import { csvData, workbook } from './interview-export';
+import { unzipSync, strFromU8 } from 'fflate';
+import type { InterviewSettings } from '../../../functions/src/interview-model';
 import { NO_ERRORS_SCHEMA, provideZonelessChangeDetection, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
@@ -201,35 +204,107 @@ describe('Interview guest identification, review and personal recap', () => {
     expect(f.componentInstance.effectiveSettings().questions.length).toBe(5);
     f.destroy();
   });
-  it('requires a valid email and explicit recap request; keeps unsaved corrections out of submission', async () => {
+  it('edits only participant turns, checks email and submits the exact reviewed revision', async () => {
     const f = await render(),
       c = f.componentInstance;
     c.credential.set(credential);
-    c.view.set(view());
+    const current = { ...view(), revision: 2 };
+    c.view.set(current);
     c.name = 'Maya';
     c.email = 'invalid';
-    c.emailConsent = true;
-    expect(c.canSubmit()).toBeFalse();
-    await c.submit();
+    await c.submit(true);
     expect(api.submit).not.toHaveBeenCalled();
     c.email = 'maya@example.org';
-    c.emailConsent = false;
-    expect(c.canSubmit()).toBeFalse();
-    c.emailConsent = true;
-    c.correction = 'Please correct my answer.';
-    expect(c.canSubmit()).toBeFalse();
-    await c.addCorrection();
-    expect(api.correction).toHaveBeenCalled();
-    expect(api.prepare).toHaveBeenCalledWith(credential);
-    api.readAll.and.resolveTo({
-      ...view(),
-      status: 'submitted',
-      email: c.email,
-      emailStatus: 'sent',
-    });
-    await c.submit();
-    expect(api.submit).toHaveBeenCalledOnceWith(credential, 'Maya', 'maya@example.org');
+    c.edit({ id: 'agent', role: 'agent', text: 'Question' });
+    expect(c.editing()).toBe('');
+    c.edit(current.turns[0]);
+    c.editText = 'My corrected reply';
+    expect(c.canSubmit(true)).toBeFalse();
+    api.call.and.resolveTo({ revision: 3 });
+    await c.saveAnswer();
+    expect(api.call).toHaveBeenCalledWith(
+      'saveResponse',
+      jasmine.objectContaining({ turnId: 'response', text: 'My corrected reply', revision: 2 }),
+    );
+    expect(c.view()?.turns[0].text).toBe('My corrected reply');
+    expect(c.view()?.summary).toBeNull();
+    await c.submit(true);
+    expect(api.submit).toHaveBeenCalledOnceWith(credential, 'Maya', 'maya@example.org', 3);
     expect(c.view()?.status).toBe('submitted');
+    f.destroy();
+  });
+  it('saves a quick answer, reopens the choice and can confirm without requesting mail', async () => {
+    const f = await render(),
+      c = f.componentInstance;
+    c.credential.set(credential);
+    const settings: InterviewSettings = {
+      ...INTERVIEW_DEFAULTS,
+      mode: 'quick',
+      questions: [{ id: 'attend', text: 'Coming?', required: true, kind: 'yes-no' }],
+    };
+    c.view.set({ ...view(), revision: 0, settings, turns: [], summary: null });
+    c.name = 'Maya';
+    c.email = 'account@example.org';
+    c.go(0);
+    await f.whenStable();
+    api.call.and.resolveTo({
+      revision: 1,
+      questionIndex: 1,
+      response: { text: 'Yes', selections: [0], sourceTurnIds: ['answer_attend'] },
+    });
+    f.nativeElement.querySelector('.picks button').click();
+    await new Promise((r) => setTimeout(r, 0));
+    await f.whenStable();
+    expect(f.nativeElement.textContent).toContain('Review your answers');
+    f.nativeElement.querySelector('.answer .edit').click();
+    await f.whenStable();
+    expect(c.selected()).toEqual([0]);
+    api.call.and.resolveTo({
+      revision: 2,
+      questionIndex: 1,
+      response: { text: 'No', selections: [1], sourceTurnIds: ['answer_attend'] },
+    });
+    f.nativeElement.querySelectorAll('.picks button')[1].click();
+    await new Promise((r) => setTimeout(r, 0));
+    await f.whenStable();
+    expect(c.view()?.responses?.['attend'].text).toBe('No');
+    await c.submit(false);
+    expect(api.submit).toHaveBeenCalledOnceWith(credential, 'Maya', '', 2);
+    expect(c.view()?.emailStatus).toBe('not_requested');
+    f.destroy();
+  });
+  it('keeps replies private during voice verification and clears the completed guest key on close', async () => {
+    const f = await render(),
+      c = f.componentInstance;
+    c.name = 'Maya';
+    c.credential.set(credential);
+    c.view.set({ ...view(), transcriptStatus: 'syncing' });
+    await f.whenStable();
+    expect(f.nativeElement.querySelector('.edit')).toBeNull();
+    expect(c.canSubmit(false)).toBeFalse();
+    const key = 'livingwiki:interview:board:card:guest';
+    sessionStorage.setItem(key, JSON.stringify(credential));
+    c.dismiss();
+    expect(sessionStorage.getItem(key)).not.toBeNull();
+    c.view.set({ ...view(), status: 'submitted' });
+    c.dismiss();
+    expect(sessionStorage.getItem(key)).toBeNull();
+    f.destroy();
+  });
+  it('enforces the organizer email setting without silently sending account mail', async () => {
+    const f = await render(),
+      c = f.componentInstance;
+    c.name = 'Guest';
+    c.email = 'maya@example.test';
+    c.credential.set(credential);
+    c.view.set({ ...view(), settings: { ...INTERVIEW_DEFAULTS, emailPolicy: 'disabled' } });
+    await f.whenStable();
+    expect(c.canSubmit(true)).toBeFalse();
+    expect(c.canSubmit(false)).toBeTrue();
+    expect(f.nativeElement.querySelector('input[type=email]')).toBeNull();
+    c.view.set({ ...view(), settings: { ...INTERVIEW_DEFAULTS, emailPolicy: 'required' } });
+    expect(c.canSubmit(false)).toBeFalse();
+    expect(c.canSubmit(true)).toBeTrue();
     f.destroy();
   });
   it('shows a recoverable email failure without losing the submitted interview or transcript', async () => {
@@ -382,5 +457,22 @@ describe('Private Findings UI remains separate from Analytics', () => {
       jasmine.objectContaining({ boardId: 'second-board', cardId: 'second-card' }),
     );
     f.destroy();
+  });
+});
+
+describe('Private interview workbook', () => {
+  it('keeps participant text literal and escapes XML and spreadsheet formulas', () => {
+    const cells = [
+      ['Name', 'Answer'],
+      ['Alex & Bo', '=1+1'],
+      ['A', '<note>'],
+    ];
+    expect(csvData(cells)).toContain("'=1+1");
+    const data = unzipSync(workbook(cells));
+    const sheet = strFromU8(data['xl/worksheets/sheet1.xml']);
+    expect(sheet).toContain('Alex &amp; Bo');
+    expect(sheet).toContain('&lt;note&gt;');
+    expect(sheet).not.toContain('<f>');
+    expect(sheet).toContain('=1+1');
   });
 });

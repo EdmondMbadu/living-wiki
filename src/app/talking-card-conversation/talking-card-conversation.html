@@ -143,13 +143,14 @@
           @if (interviewQuestionIndex() < (interviewSettings()?.questions?.length || 0)) {
             <span>Question {{ interviewQuestionIndex()+1 }} of {{ interviewSettings()?.questions?.length }}</span>
             @if (!interviewSettings()?.questions?.[interviewQuestionIndex()]?.required) { <button type="button" [disabled]="submitting()" (click)="skipInterviewQuestion()">Skip optional question</button> }
-          } @else { <span>All approved questions asked. Choose Finish to review your recap.</span> }
+          } @else { <span>All questions answered.</span> }
         } @else { <span>Guided interview · {{ interviewSettings()?.questions?.length }} approved questions</span> }
+        <button type="button" (click)="finishConversation('ended')" [disabled]="submitting() || finishingConversation() || interviewSaving()">Review answers</button>
         @if(interviewSaving()){<span role="status">Saving your conversation…</span>}
         @if(interviewSaveError()){<p role="alert">{{interviewSaveError()}} <button type="button" [disabled]="interviewSaving()" (click)="flushInterviewTurns()">Retry saving</button></p>}
       </section>
     }
-    @if (!guidedSession() && !eventGuide() && conversationStage() === 'conversation') {<p class="talking-chat__analytics-note" i18n>Conversations may be reviewed by this avatar’s administrators.</p>}
+    @if (!interviewSession() && !guidedSession() && !eventGuide() && conversationStage() === 'conversation') {<p class="talking-chat__analytics-note" i18n>Conversations may be reviewed by this avatar’s administrators.</p>}
 
     @if (conversationStage() === 'closing') {
       <div class="talking-chat__sponsor-closing" aria-live="polite">

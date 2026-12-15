@@ -6,9 +6,13 @@ import type {
   InterviewSettings,
   InterviewSummary,
   InterviewTurn,
+  SavedResponse,
+  QuestionTotals,
 } from '../../../functions/src/interview-model';
 export type InterviewView = {
   sessionId: string;
+  revision?: number;
+  responses?: Record<string, SavedResponse>;
   status: 'draft' | 'submitted';
   name: string;
   email: string;
@@ -41,6 +45,7 @@ export type InterviewReport = {
     themes: Array<{ label: string; count: number; sessionIds: string[] }>;
   };
   stats: { started: number; submitted: number; inProgress: number; recapSent: number };
+  questionTotals?: QuestionTotals[];
   rows: InterviewView[];
   nextCursor: string | null;
 };
@@ -71,6 +76,8 @@ export class InterviewService {
     const turns = [...first.turns];
     while (cursor !== null) {
       const next = await this.read(credential, cursor);
+      if (next.revision !== first.revision)
+        throw new Error('The interview changed while opening. Please refresh.');
       turns.push(...next.turns);
       cursor = next.nextCursor;
     }
@@ -97,8 +104,14 @@ export class InterviewService {
   prepare(credential: InterviewCredential) {
     return this.call<{ summary: InterviewSummary }>('prepare', credential);
   }
-  submit(credential: InterviewCredential, name: string, email: string) {
-    return this.call('submit', { ...credential, name, email, emailConsent: true });
+  submit(credential: InterviewCredential, name: string, email: string, revision?: number) {
+    return this.call<{ submitted: boolean; alreadySubmitted?: boolean }>('submit', {
+      ...credential,
+      name,
+      email,
+      emailConsent: !!email,
+      revision,
+    });
   }
   correction(credential: InterviewCredential, text: string, requestId: string) {
     return this.call('correction', { ...credential, text, requestId });

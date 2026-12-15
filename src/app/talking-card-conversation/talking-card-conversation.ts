@@ -861,6 +861,10 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     if (!question || !atlas || this.submitting() || this.transferring() || this.transferChecking()) return;
     let interviewRequestId = '';
     if (this.interviewSession()) {
+      if (this.interviewQuestionIndex() >= (this.interviewSettings()?.questions.length || Infinity)) {
+        this.errorMessage.set('All questions are complete. Choose Review answers to check your replies.');
+        return;
+      }
       if (this.interviewTextRequest?.answer !== question) this.interviewTextRequest = {answer:question,id:crypto.randomUUID()};
       interviewRequestId = this.interviewTextRequest.id;
     }
@@ -1373,7 +1377,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       catch{this.errorMessage.set('Your voice transcript is waiting to sync. Keep this review open and retry ending the discussion.');throw new Error('The private voice discussion could not be saved yet. Please retry.');}
     }
     if (this.interviewSession() && this.interviewNonce && this.interviewVoiceId) {
-      try { await this.flushInterviewTurns(); await this.interviews.voice(this.interviewSession()!, this.interviewNonce, this.interviewVoiceId, true); }
+      try { await this.flushInterviewTurns(); await this.interviews.voice(this.interviewSession()!, this.interviewNonce, this.interviewVoiceId, true); this.interviewVoiceId=''; }
       catch { this.interviewSaveError.set('Some interview data is waiting to sync. Please retry saving before leaving.'); }
     }
     this.emitVoiceEndIfActive();
@@ -1397,6 +1401,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     try {
       await this.endVoice(!!this.reviewSession());
       if (this.interviewSession()) {
+        if (this.interviewVoiceId || this.submitting()) return;
         try { await this.flushInterviewTurns(); } catch { return; }
       }
       if (this.offerRecap(reason)) return;
@@ -1549,6 +1554,10 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       return true;
     }
     if (this.interviewSession()) {
+      if (this.interviewVoiceId || this.interviewPending.size || this.interviewSavePromise) {
+        if (!this.finishingConversation()) void this.finishConversation(reason);
+        return true;
+      }
       this.recapOffered = true;
       this.interviewFinished.emit({interrupted:reason !== 'ended',language:this.activeLanguage()});
       return true;

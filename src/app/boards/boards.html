@@ -3691,7 +3691,7 @@
                           <button type="button" class="talking-card-cta talking-card-cta--invitation" (click)="openTalkingCardConversation(card, $event, 'board')">
                             <span class="material-symbols-outlined" aria-hidden="true">forum</span>
                             @if (card.conversation?.event || card.conversation?.interview) {
-                              <span><strong>{{ talkingCardButtonLabel(card) }}</strong>@if (card.conversation?.interview) {<small>Share your experience · get a recap</small>}</span>
+                              <span><strong>{{ talkingCardButtonLabel(card) }}</strong>@if (card.conversation?.interview) {<small>{{ card.conversation?.interview?.mode === "quick" ? "Answer a few questions" : "Talk or type privately" }}</small>}</span>
                             } @else {
                               <span><strong i18n>Start a conversation</strong><small i18n>Ask by text or talk live</small></span>
                             }

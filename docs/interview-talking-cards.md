@@ -1,35 +1,42 @@
 # Interview Talking Cards
 
-Choose **Interview Talking Card** from Add card. The existing avatar, voice, image, knowledge and interruption controls are reused. The new interview section defines the title, purpose, 1–12 ordered questions, required/optional flags, one optional neutral clarification per question, closing message, and record retention (until deleted, 30, 90 or 365 days). Questions have stable IDs and each session keeps its own settings snapshot and question version when an author later edits the card.
+Choose **Add card → Interview Talking Card**. The interview editor shares the avatar, voice, image and interruption controls with Talking Cards. Existing interviews open in **Conversation** mode. Each new session keeps a snapshot of the settings, question IDs and question version, even after the organizer changes the card.
 
-## Participant experience
+## Author and share
 
-A signed-in participant's editable name and email are prefilled from their account. Guests enter a name before starting. Participants see and accept the private transcript/findings notice (including the existing voice provider’s audio/transcript retention) before any interview record is created. Responses can be given by text or voice using the existing conversation component. Private session credentials are kept in sessionStorage for resuming in the same tab/account.
+1. Choose **Conversation** for guided voice or text, or **Quick questions** for a structured questionnaire. An interview contains 1–12 ordered questions.
+2. Write a title, purpose and optional avatar welcome. The introduction includes the number of questions and how to answer. The **Listen** control uses the browser's speech synthesis when available. The conversation itself uses the existing avatar voice service.
+3. For quick questions, choose yes/no, one choice, several choices, short text, long text, rating from 1 to 5 or date. Custom choices require 2–20 distinct labels. The server validates selections against the version the guest started. Optional questions can be skipped. For conversations, choose whether to allow one neutral clarification per question. An explicit refusal counts as a response.
+4. Choose **Optional**, **Required**, or **Off** for personal email. Collecting without names uses the label Guest and disables email collection. Avoid asking for identifying details in the prompts if names are unnecessary. A participant can still identify themselves in a response or voice recording.
+5. Set the avatar thank-you and retention period, then preview the interview. The preview does not create a session.
+6. Use **Card actions → Findings → Share interview** to copy a link, download a QR code, or open an email or WhatsApp invitation. Sharing does not grant board access. A top-level, visible card link opens the interview welcome. The sender must send any invitation themselves.
 
-Finish interview saves pending voice messages before opening the review. Participants review their individual summary, add corrections without overwriting original words, and provide a valid email with an explicit recap request. Required questions need an answer or explicit refusal. Submission is durable and recap delivery is asynchronous. Failures leave the original interview available for retry; ambiguous provider acceptance is never automatically resent. Participants can delete their interview from the review or their private recap link.
+## Guest experience
 
-The personal email contains a summary, answers by question, a full written transcript attachment and a private 30-day recap link. It never contains combined findings or other participants' responses. `sent` means the email provider accepted the request, not proof of inbox delivery. A receipt token can read or delete that interview, but cannot change answers or submit or resend mail. Tokens live in URL fragments and private recap routes are excluded from analytics/context URL reporting.
+A guest accepts the privacy notice before a record is created. Name and email can be prefilled from the signed-in account and changed. Account email is only submitted when requesting a recap. Each guest has a private session credential in session storage for the current tab, card and account. Closing a draft retains that key for resuming on the same device and tab. Closing a completed interview clears the key so the next guest starts fresh. A reusable invitation counts submissions and does not verify uniqueness.
 
-## Findings is separate from Analytics
+Quick answers save on selection for single-choice controls or on Next for multiple choice and typed answers. Closing before a typed answer is saved may discard the unfinished input. Conversations save each completed exchange. The voice path verifies the conversation, interview nonce and agent ID before replacing provisional browser text. The guest waits for voice synchronization before confirming. The original provider's audio and transcript retention is independent of LivingWiki.
 
-On an Interview Talking Card, **Card actions → Findings** opens its own private workspace. Existing Analytics routes and menu entries stay available. Combined findings appear above interview counts, followed by searchable individual interviews. Opening a participant shows their summary first, name/email, question version, recap status, answers with transcript citations, complete paginated transcript, full transcript download, explicit recap resend and deletion. A failed summary has its own retry action.
+Guests review their own full transcript or questionnaire. Only guest responses can be changed. Saves check the version and carry a retry identifier. A correction invalidates an old summary. Confirming locks the responses and creates a durable job in the same transaction. The job prepares the summary, sends a requested personal recap, and updates Findings. If generation fails after confirmation, the approved answers provide a fallback. No email is required for processing a submission when the organizer allows submission without email.
 
-Only the board owner, platform administrators and active team administrators can review findings. Being an avatar administrator alone does not grant access to private interview responses. Interview answers are excluded from shared board memory, public Alter Ego collections and card transfers.
+The receipt includes the participant’s summary, answers, complete transcript attachment and a private link valid for up to 30 days, bounded by the interview's retention. A holder can read or delete that interview. They cannot change answers, resend mail or see other guests. The link uses a URL fragment, excludes private recap routes from analytics and turns off provider click/open tracking. Sent means the provider accepted the message. If confirmation is uncertain, check the inbox before explicitly retrying.
 
-Combined themes contain validated supporting session IDs; displayed counts are computed from unique saved source IDs. Drafts are excluded, question versions are disclosed and sessions are not presented as verified unique people. New submissions, summary updates and deletions invalidate old combined findings. The current aggregate worker supports up to 5,000 submitted interviews per card; above that it reports a need for a narrower reporting window instead of silently dropping interviews. All individual interviews remain saved.
+## Findings and privacy
 
-## Backend and recovery
+**Findings** is separate from **Analytics**. Only the board owner, platform administrators and active team administrators may open it. An avatar administrator alone cannot see responses. Drafts contribute to the progress count only. Completed interviews appear in these views.
 
-- `interviewCard`: capability-protected participant operations and authenticated reviewer operations.
-- `runInterviewJob`: document-created worker for private summaries, verified provider transcripts, recap submission and combined findings.
-- `recoverInterviewJobs`: five-minute recovery for pending/expired jobs, uncertain interrupted mail submission and record retention cleanup.
-- `createElevenLabsVoiceSession`: reuses the existing voice factory with a server-issued private interview nonce, isolated interview instructions and existing credit accounting.
-- `talkingCardTransfer`: excludes Interview cards from both sides of transfers.
+- **Overview** shows combined findings, themes with supporting interviews and session totals.
+- **Questions** shows counts per question version and links to the corresponding responses. Selection percentages use answered sessions as the denominator. Skips are counted separately. Multiple selections may sum to more than 100%.
+- **Participants** provides search, personal summaries, transcript citations, transcript downloads, deliberate recap resend for previously requested email and deletion.
+- **Explore** answers organizer questions using ready summaries with validated links back to the supporting interviews. Check AI interpretations against the saved records. Use the structured counts for exact numbers. Explore supports up to 600 ready responses per query. Combined findings support 5,000 submissions per card.
 
-Private collections are `interview_sessions` (with turns, requests and voice bindings), `interview_jobs`, `interview_findings` and `interview_limits`. Existing Firestore default-deny rules block direct client access. There are no rules, IAM or existing ElevenLabs agent configuration changes. API checks enforce board visibility and session binding. Full transcripts are stored as individual turn documents and paginated; they do not use the ordinary short recap window. Provider transcripts replace provisional browser voice messages only after conversation ID, nonce and agent ID are verified. A provider transcript that omits saved user responses is not substituted for the browser record.
+CSV and Excel exports contain private confirmed responses across the card. The client builds files locally. Print findings / Save PDF opens the browser print dialog with combined findings and question results. Keep exports private. Deleting a record revokes access and invalidates aggregate findings. Previously downloaded copies remain outside LivingWiki.
 
-Worker leases and deterministic submission jobs prevent duplicate automatic sends. Unknown network acceptance is marked `uncertain`; explicit participant/reviewer retry may resend a previously accepted email and should be used deliberately. Deleted/expired records cannot be read through old participant or receipt credentials. Deletion invalidates aggregate findings. Retention applies to LivingWiki's saved records; provider processing and retention follow the existing voice provider configuration.
+## Operations and validation
 
-## Validation
+- `interviewCard` handles participant credentials, approved edits, submission and reviewer authorization.
+- `createElevenLabsVoiceSession` binds a private interview nonce and disables shared memory and transfers. `talkingCardTransfer` excludes interview cards.
+- `runInterviewJob` handles provider sync, summaries, requested email and combined findings. `recoverInterviewJobs` handles pending or expired jobs, interrupted mail submission and retention cleanup.
+- Firestore stores private sessions, turns, requests, voices, jobs, rate limits and findings. Existing default-deny rules prevent direct client access. A scheduled cleanup applies the chosen 30, 90 or 365 day retention or keeps records until deletion.
 
-`npm run test:interview` runs the new UI plus shared conversation, editor, serialization and persistence tests. `npm run test:interview:backend` runs emulator integration tests alongside existing Alter Ego, ordinary and event card tests. Provider and mail calls are mocked in automated tests; they do not send real emails or microphone recordings. `npm run test:alter-ego` covers the broader existing card and transfer UI suite. `npm run build:hosting` checks all localized production builds and board bundle performance.
+Run `npm run test:interview`, `npm run test:interview:backend` and `npm run build:hosting`. Tests use mock providers and a local Firestore emulator. A release includes Hosting, interviewCard, runInterviewJob, recoverInterviewJobs and createElevenLabsVoiceSession.

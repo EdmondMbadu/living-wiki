@@ -3,10 +3,26 @@
     <span class="material-symbols-outlined" aria-hidden="true">assignment</span>
     <div>
       <h3>Interview setup</h3>
-      <p>
-        Ask consistent questions, send each participant a recap, and bring the findings together.
-      </p>
+      <p>Collect private responses. Review confirmed interviews in Findings.</p>
     </div>
+  </div>
+  <div class="formats" role="group" aria-label="Interview style">
+    <button
+      type="button"
+      [disabled]="disabled()"
+      [attr.aria-pressed]="settings().mode !== 'quick'"
+      (click)="update('mode', 'conversation')"
+    >
+      <b>Conversation</b><small>Talk or type with the avatar</small>
+    </button>
+    <button
+      type="button"
+      [disabled]="disabled()"
+      [attr.aria-pressed]="settings().mode === 'quick'"
+      (click)="update('mode', 'quick')"
+    >
+      <b>Quick questions</b><small>Tap choices or write answers</small>
+    </button>
   </div>
   <label
     >Interview title<input
@@ -25,6 +41,17 @@
       (ngModelChange)="update('purpose', $event)"
     ></textarea>
   </label>
+  <label
+    >Avatar welcome (optional)<textarea
+      rows="2"
+      maxlength="1000"
+      [disabled]="disabled()"
+      [ngModel]="settings().introduction"
+      (ngModelChange)="update('introduction', $event)"
+      placeholder="Hi! Help us choose a date and activities for our class reunion."
+    ></textarea>
+  </label>
+  <p class="hint">We add the question count and instructions automatically.</p>
   <div class="section-heading">
     <h4>Approved questions</h4>
     <span>{{ settings().questions.length }} / 12</span>
@@ -44,6 +71,53 @@
           (ngModelChange)="question(i, 'text', $event)"
         ></textarea>
       </label>
+      @if (settings().mode === 'quick') {
+        <label
+          >Answer type<select
+            [disabled]="disabled()"
+            [ngModel]="q.kind || 'short'"
+            (ngModelChange)="kind(i, $event)"
+          >
+            <option value="yes-no">Yes / No</option>
+            <option value="single">Choose one</option>
+            <option value="multiple">Choose several</option>
+            <option value="short">Short answer</option>
+            <option value="long">Long answer</option>
+            <option value="rating">Rating · 1 to 5</option>
+            <option value="date">Date</option>
+          </select></label
+        >
+        @if (q.kind === 'single' || q.kind === 'multiple') {
+          @for (o of q.options; track $index; let j = $index) {
+            <div class="option-editor">
+              <input
+                [disabled]="disabled()"
+                [ngModel]="o"
+                (ngModelChange)="option(i, j, $event)"
+                [attr.aria-label]="'Option ' + (j + 1)"
+                [placeholder]="'Option ' + (j + 1)"
+                maxlength="150"
+              />
+              <button
+                type="button"
+                [disabled]="disabled() || (q.options?.length || 0) <= 2"
+                [attr.aria-label]="'Remove option ' + (j + 1)"
+                (click)="option(i, j, null)"
+              >
+                ×
+              </button>
+            </div>
+          }
+          <button
+            type="button"
+            [disabled]="disabled() || (q.options?.length || 0) >= 20"
+            (click)="option(i, q.options?.length || 0, '')"
+          >
+            + Add option
+          </button>
+          <p class="hint">Use at least two distinct, nonempty choices.</p>
+        }
+      }
       <div class="question-actions">
         <label class="check"
           ><input
@@ -51,7 +125,9 @@
             [disabled]="disabled()"
             [ngModel]="q.required"
             (ngModelChange)="question(i, 'required', $event)"
-          />Required response or explicit refusal</label
+          />{{
+            settings().mode === 'quick' ? 'Required' : 'Required response or explicit refusal'
+          }}</label
         >
         <div>
           <button
@@ -86,16 +162,39 @@
   >
     + Add question
   </button>
+  @if (settings().mode !== 'quick') {
+    <label class="check"
+      ><input
+        type="checkbox"
+        [disabled]="disabled()"
+        [ngModel]="settings().followups"
+        (ngModelChange)="update('followups', $event)"
+      />Allow one neutral clarifying follow-up per question when needed</label
+    >
+  }
   <label class="check"
     ><input
       type="checkbox"
       [disabled]="disabled()"
-      [ngModel]="settings().followups"
-      (ngModelChange)="update('followups', $event)"
-    />Allow one neutral clarifying follow-up per question when needed</label
+      [ngModel]="settings().unnamed"
+      (ngModelChange)="update('unnamed', $event)"
+    />Collect without names or email</label
   >
+  @if (!settings().unnamed) {
+    <label
+      >Personal recap email<select
+        [disabled]="disabled()"
+        [ngModel]="settings().emailPolicy || 'optional'"
+        (ngModelChange)="update('emailPolicy', $event)"
+      >
+        <option value="optional">Optional · guest chooses</option>
+        <option value="required">Required to submit</option>
+        <option value="disabled">Off · do not collect email</option>
+      </select></label
+    >
+  }
   <label
-    >Closing message<textarea
+    >Avatar thank-you<textarea
       [disabled]="disabled()"
       rows="2"
       maxlength="1000"
@@ -117,7 +216,7 @@
   >
   <details class="notice">
     <summary>Preview questions and closing</summary>
-    <p class="lead">Hi Alex. Let’s hear about your experience.</p>
+    <p class="lead">{{ welcome(settings()) }}</p>
     @for (q of settings().questions; track q.id; let i = $index) {
       <article class="answer">
         <h3>{{ i + 1 }}. {{ q.text || 'Write your question above' }}</h3>
@@ -129,12 +228,12 @@
       </article>
     }
     <p class="lead">{{ settings().closing }}</p>
-    <p>Name and email → Finish interview &amp; email my recap</p>
+    <p>Review answers → Confirm and submit</p>
     <small>This preview does not create responses or affect Findings.</small>
   </details>
   <p class="notice">
     Findings, names, emails and full transcripts are private to this board’s owner, team
-    administrators and platform administrators. Each participant receives only their own recap. The
-    Findings menu is separate from Analytics.
+    administrators and platform administrators. Guests see only their own answers. The Findings menu
+    is separate from Analytics.
   </p>
 </section>

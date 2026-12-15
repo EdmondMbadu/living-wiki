@@ -507,6 +507,28 @@ test('verified provider transcripts replace provisional text completely and pres
     2,
   );
   assert.equal(all.at(-1).id, 'later_text');
+  const verified = await call('read', c);
+  const change = {
+    ...c,
+    turnId: 'card_test_provider_0000001',
+    text: 'New verified reply',
+    revision: verified.revision,
+    requestId: 'only_own',
+  };
+  await assert.rejects(
+    call('saveResponse', { ...change, turnId: 'card_test_provider_0000000' }),
+    /own replies/,
+  );
+  await call('saveResponse', change);
+  await call('voice', {
+    ...c,
+    nonce: 'card_test_provider',
+    conversationId: 'conv_test',
+    ended: true,
+  });
+  const changed = await call('read', c);
+  assert.equal(changed.turns.find((t) => t.id === change.turnId).text, change.text);
+  assert.equal(changed.summary, null);
   assert.equal(
     (await ref.collection('voices').doc('card_test_provider').get()).get('state'),
     'verified',
@@ -596,4 +618,160 @@ test('the existing voice factory issues a private interview binding and keeps sh
     createElevenLabsVoiceSession.run({ data: { ...data, interviewKey: 'b'.repeat(64) } }),
     /unavailable/,
   );
+});
+
+test('approved edits replace only the guest reply and only the confirmed revision is shared', async () => {
+  const c = await create('Editing');
+  await answers(c);
+  const v = await call('read', c),
+    guest = v.turns[1],
+    first = v.turns[0];
+  const edit = {
+    ...c,
+    revision: v.revision,
+    requestId: 'update_one',
+    turnId: guest.id,
+    text: 'I prefer a picnic.',
+  };
+  await assert.rejects(call('saveResponse', { ...edit, turnId: first.id }), /own replies/);
+  await assert.rejects(
+    call('detail', { ...target, sessionId: c.sessionId }, 'interview-owner'),
+    /confirmed/,
+  );
+  const result = await call('saveResponse', edit);
+  assert.equal((await call('saveResponse', edit)).revision, result.revision);
+  assert.equal((await call('read', c)).turns[1].text, 'I prefer a picnic.');
+  await assert.rejects(
+    call('submit', { ...c, revision: v.revision, name: 'Editing', emailConsent: false }),
+    /Refresh/,
+  );
+  const count = sent.length;
+  await call('submit', { ...c, revision: result.revision, name: 'Editing', emailConsent: false });
+  await assert.rejects(call('saveResponse', edit), /closed/);
+  await assert.rejects(
+    call('retryEmail', { ...target, sessionId: c.sessionId }, 'interview-owner'),
+    /cannot/,
+  );
+  await summarize(c);
+  await f.processInterviewJob('session_' + c.sessionId + '_' + result.revision);
+  assert.equal(sent.length, count);
+  const detail = await call('detail', { ...target, sessionId: c.sessionId }, 'interview-owner');
+  assert.equal(detail.turns[1].text, 'I prefer a picnic.');
+  assert.equal(detail.emailStatus, 'not_requested');
+  assert.equal(detail.email, '');
+  await assert.rejects(call('export', target, 'unrelated-user'), /authorized/);
+  await assert.rejects(call('explore', { ...target, question: 'What did people say?' }), /Sign in/);
+  reply = { text: 'Picnic', ids: [c.sessionId, 'bogus'] };
+  const insight = await call(
+    'explore',
+    { ...target, question: 'What did people say?' },
+    'interview-owner',
+  );
+  assert.deepEqual(insight.matches, [{ name: 'Editing', sessionId: c.sessionId }]);
+});
+
+test('choice interview saves stable option indices, reports exact totals and emails only confirmed responses', async () => {
+  const board = db.doc('boards/' + target.boardId);
+  const original = (await board.get()).get('cards');
+  const qs = [
+    { id: 'rsvp', text: 'Coming?', kind: 'yes-no', required: true },
+    {
+      id: 'activities',
+      text: 'Activities?',
+      kind: 'multiple',
+      options: ['Dance', 'Games', 'Dinner'],
+      required: true,
+    },
+    { id: 'rating', text: 'Rate it', kind: 'rating', required: false },
+    { id: 'date', text: 'When?', kind: 'date', required: true },
+    { id: 'wish', text: 'Any requests?', kind: 'short', required: true },
+    { id: 'venue', text: 'Where?', kind: 'single', options: ['Gym', 'Park'], required: true },
+  ];
+  const config = { ...settings, mode: 'quick', emailPolicy: 'required', questions: qs };
+  assert.equal(
+    interviewSettings({ ...config, questions: [{ ...qs[1], options: ['Same', 'same'] }] }),
+    null,
+  );
+  const set = async (interview) =>
+    board.update({
+      cards: original.map((c) => ({ ...c, conversation: { ...c.conversation, interview } })),
+    });
+  try {
+    await set(config);
+    const c = await create('Classmate'),
+      ref = db.doc('interview_sessions/' + c.sessionId);
+    const save = (revision, questionId, selections = [], text = '', skip = false) =>
+      call('saveResponse', {
+        ...c,
+        revision,
+        requestId: 'q_' + revision,
+        questionId,
+        selections,
+        text,
+        skip,
+      });
+    await assert.rejects(save(0, 'rsvp', [3]), /option/);
+    await assert.rejects(save(0, 'rsvp', [], '', true), /answer/);
+    await assert.rejects(call('ask', { ...c, answer: 'yes', requestId: 'ask' }), /controls/);
+    await save(0, 'rsvp', [1]);
+    await assert.rejects(save(1, 'activities', [1, 1]), /option/);
+    await save(1, 'activities', [0, 2]);
+    await save(2, 'rating', [], '', true);
+    await assert.rejects(save(3, 'date', [], '2027-02-30'), /valid date/);
+    await save(3, 'date', [], '2027-04-14');
+    await save(4, 'wish', [], 'Bring the choir');
+    await save(5, 'venue', [1]);
+    await save(6, 'rsvp', [0]);
+    const draft = await call('read', c);
+    assert.equal(draft.turns.length, 12);
+    assert.equal(draft.turns[1].text, 'Yes');
+    assert.equal(draft.turns[3].text, 'Dance, Dinner');
+    await assert.rejects(
+      call('submit', { ...c, name: 'Classmate', emailConsent: false }),
+      /valid email/,
+    );
+    const before = sent.length;
+    await call('submit', {
+      ...c,
+      name: 'Classmate',
+      email: 'guest@example.org',
+      revision: 7,
+      emailConsent: true,
+    });
+    reply = {}; // invalid model response must leave an accurate summary and send the approved record
+    await f.processInterviewJob('session_' + ref.id + '_7');
+    assert.equal(sent.length, before + 1);
+    assert.match(sent.at(-1).html, /Dance, Dinner/);
+    assert.match(sent.at(-1).text, /Bring the choir/);
+    const report = await call('findings', target, 'interview-admin');
+    const rows = report.questionTotals.filter((g) => g.version === draft.questionVersion);
+    assert.deepEqual(rows[0].counts, [1, 0]);
+    assert.deepEqual(rows[1].counts, [1, 0, 1]);
+    assert.equal(rows[2].skipped, 1);
+    const group = { ...target, version: draft.questionVersion, questionId: 'rsvp' };
+    await assert.rejects(call('byQuestion', group, 'unrelated-user'), /authorized/);
+    const responses = await call('byQuestion', group, 'interview-owner');
+    assert.deepEqual(responses.rows, [
+      { name: 'Classmate', sessionId: ref.id, text: 'Yes', summary: false },
+    ]);
+    const exported = await call('export', target, 'interview-owner');
+    assert.equal(
+      exported.rows.find((row) => row.sessionId === ref.id).answers[1].answer,
+      'Dance, Dinner',
+    );
+    await set({ ...config, unnamed: true });
+    const privateSession = await create('Hidden');
+    assert.equal((await call('read', privateSession)).name, 'Guest');
+    await assert.rejects(
+      call('submit', {
+        ...privateSession,
+        name: 'Hidden',
+        email: 'guest@example.org',
+        emailConsent: true,
+      }),
+      /recap/,
+    );
+  } finally {
+    await board.update({ cards: original });
+  }
 });
