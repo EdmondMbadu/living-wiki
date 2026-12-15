@@ -9,6 +9,7 @@ import { MobileMenuComponent } from '../mobile-menu/mobile-menu';
 import { CardProgress } from '../card-progress/card-progress';
 import { InterviewService, type InterviewReport, type InterviewView } from './interview.service';
 import { generateQrSvgDataUrl } from '../qr-code';
+import { prepareShareLink } from '../share-links';
 import { publicCardUrl } from '../boards/card-share';
 import { choicesFor, type InterviewTurn } from '../../../functions/src/interview-model';
 import { trapCardDialogFocus } from '../boards/card-dialog-focus';
@@ -69,7 +70,19 @@ export class InterviewFindings implements OnInit, OnDestroy {
     examined: number;
     matches: { sessionId: string; name: string }[];
   } | null>(null);
-  readonly invite = computed(() => publicCardUrl(this.boardId(), this.cardId()));
+  readonly invite = signal('');
+  readonly inviteFeedback = signal('');
+  private inviteRun = 0;
+  async shareInterview(dialog: HTMLDialogElement) {
+    const run = ++this.inviteRun;
+    this.invite.set('');
+    this.inviteFeedback.set('');
+    dialog.showModal();
+    const destination = publicCardUrl(this.boardId(), this.cardId());
+    const url = await prepareShareLink(destination);
+    if (this.destroyed || run !== this.inviteRun || !dialog.open) return;
+    this.invite.set(url);
+  }
   readonly qr = computed(() => generateQrSvgDataUrl(this.invite()));
   readonly messageLink = computed(() =>
     encodeURIComponent((this.report()?.title || 'Join this interview') + '\n' + this.invite()),
@@ -116,11 +129,12 @@ export class InterviewFindings implements OnInit, OnDestroy {
   readonly printMode = signal(false);
   private exportRun = 0;
   async copyInvite() {
+    if (!this.invite()) return;
     try {
       await navigator.clipboard.writeText(this.invite());
-      this.feedback.set('Interview link copied.');
+      this.inviteFeedback.set('Interview link copied.');
     } catch {
-      this.feedback.set('Select the invitation link to copy it.');
+      this.inviteFeedback.set('Select the invitation link to copy it.');
     }
   }
   async explore() {
@@ -180,6 +194,9 @@ export class InterviewFindings implements OnInit, OnDestroy {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       ++this.detailRun;
       ++this.exportRun;
+      ++this.inviteRun;
+      this.invite.set('');
+      this.inviteFeedback.set('');
       this.resetReplies();
       this.answer.set(null);
       this.prompt.set('');

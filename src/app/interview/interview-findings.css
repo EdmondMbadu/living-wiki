@@ -1,9 +1,12 @@
 .findings-workspace {
+  display: flex;
   min-height: 100dvh;
   background: var(--bg, #f5f4ed);
 }
 .findings-shell {
-  margin-left: 88px;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .findings-topbar {
   display: flex;
@@ -24,21 +27,21 @@
 .findings-main {
   max-width: 1360px;
   margin: 0 auto;
-  padding: 32px 44px 70px;
+  padding: 20px clamp(20px, 3vw, 44px) 56px;
 }
 .back-link {
   display: inline-block;
   color: var(--interview-green);
   font-size: 13px;
   text-decoration: none;
-  margin-bottom: 22px;
+  margin-bottom: 14px;
 }
 .findings-heading {
   display: flex;
   justify-content: space-between;
   gap: 24px;
   align-items: center;
-  margin-bottom: 28px;
+  margin-bottom: 16px;
 }
 .findings-heading h1 {
   font-size: clamp(27px, 4vw, 40px);
@@ -47,13 +50,14 @@
 }
 .findings-heading > .actions {
   flex-shrink: 0;
+  margin: 0;
 }
 .findings-panel {
-  padding: 25px;
+  padding: 18px 24px;
   border: 1px solid var(--interview-line);
   border-radius: 22px;
   background: var(--interview-surface);
-  margin: 22px 0;
+  margin: 16px 0;
 }
 .findings-panel h2 {
   font-size: 27px;
@@ -79,7 +83,7 @@
   border: 0;
   border-radius: 0;
   border-bottom: 1px solid var(--interview-line);
-  padding: 14px 0;
+  padding: 11px 0;
   text-align: start;
 }
 .theme-list button > span:first-child {
@@ -92,13 +96,13 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 14px;
-  margin: 22px 0 12px;
+  margin: 16px 0 12px;
 }
 .findings-kpis article {
   background: var(--interview-surface);
   border: 1px solid var(--interview-line);
   border-radius: 18px;
-  padding: 20px;
+  padding: 16px;
   display: flex;
   align-items: center;
   gap: 15px;
@@ -198,10 +202,27 @@
 .interview-drawer .recap-status button {
   margin-top: 10px;
 }
-@media (max-width: 1200px) {
-  .findings-heading {
-    display: block;
+/* The sidebar toggle stays fixed when the rail is collapsed. */
+@media (min-width: 1024px) {
+  .findings-topbar {
+    padding-inline-start: 76px;
   }
+}
+.share-trigger .material-symbols-outlined {
+  font-size: 18px;
+}
+.findings-heading > div:first-child,
+.interview-row > *,
+.findings-kpis article {
+  min-width: 0;
+}
+@media (max-width: 1320px) {
+  .findings-heading {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+@media (max-width: 1200px) {
   .interview-row {
     grid-template-columns: 1fr 1.5fr auto;
   }
@@ -220,9 +241,6 @@
   }
 }
 @media (max-width: 760px) {
-  .findings-shell {
-    margin-left: 0;
-  }
   .findings-topbar {
     padding: 15px;
   }
@@ -230,7 +248,8 @@
     padding: 24px 16px;
   }
   .findings-heading > .actions {
-    margin: 15px 0;
+    gap: 8px;
+    flex: 1 1 100%;
   }
   .findings-panel {
     padding: 19px 16px;
@@ -277,26 +296,56 @@
   }
 }
 .share-interview {
-  margin: 18px 0;
+  width: min(596px, calc(100% - 28px));
+  max-height: calc(100dvh - 36px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: 26px;
+  margin: auto;
+  border: 1px solid var(--interview-line);
+  border-radius: 20px;
+  background: var(--interview-surface);
+  color: inherit;
+  box-shadow: 0 16px 68px #0003;
 }
-.share-interview summary {
-  cursor: pointer;
-  font-weight: 650;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+.share-interview::backdrop {
+  background: #0b221b80;
+  backdrop-filter: blur(4px);
+}
+.share-interview h2 {
+  padding-inline-end: 36px;
+  font-size: 26px;
 }
 .invite {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 20px;
   align-items: center;
-  margin-top: 12px;
-  padding: 18px;
-  background: var(--interview-surface);
-  border-radius: 16px;
+  margin-top: 18px;
 }
-.invite > div {
-  min-width: 0;
+.invite img {
+  border-radius: 12px;
+  outline: 1px solid var(--interview-line);
+  justify-self: center;
+}
+.invite input[readonly] {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  direction: ltr;
+}
+.invite .actions {
+  margin: 12px 0;
+  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.invite .actions > * {
+  padding: 10px 4px;
+}
+.invite .hint {
+  margin: 0;
 }
 .report-tabs {
   flex-wrap: wrap;
@@ -338,9 +387,32 @@
   font-size: 14px;
 }
 @media (max-width: 600px) {
-  .invite {
-    grid-template-columns: 1fr;
+  .share-interview {
+    padding: 20px;
   }
+  .invite {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .findings-heading .actions,
+  .report-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .findings-heading .actions > *,
+  .report-tabs button {
+    padding: 10px 4px;
+  }
+  .findings-topbar > span {
+    display: none;
+  }
+  .findings-topbar a {
+    margin-inline-end: auto;
+  }
+  .findings-topbar img {
+    width: min(135px, 38vw);
+  }
+
   .report-tabs button {
     flex: 1;
   }
@@ -363,6 +435,7 @@
     padding: 0;
   }
   .findings-workspace {
+    display: block;
     background: white;
   }
   .bar {

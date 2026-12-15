@@ -1,6 +1,6 @@
 @if (talking() && credential(); as session) {
   <app-talking-card-conversation
-    [atlasId]="atlasId()"
+    [atlasId]="published()?.atlasId || atlasId()"
     [boardId]="boardId()"
     [cardId]="cardId()"
     [cardTitle]="hostName()"
@@ -32,70 +32,102 @@
       >
         ×
       </button>
-      <p class="eyebrow">PRIVATE INTERVIEW · {{ quick() ? 'QUICK QUESTIONS' : 'CONVERSATION' }}</p>
+      <p class="eyebrow">PRIVATE INTERVIEW</p>
       @if (restoring()) {
         <h1 id="interview-title">Opening your interview…</h1>
+      } @else if (!published()) {
+        <h1 id="interview-title">Interview unavailable</h1>
+        <button class="primary full" (click)="openLatest()">Try again</button>
+      } @else if (olderDraft()) {
+        <h1 id="interview-title">The interview has changed</h1>
+        <p class="welcome">
+          You have a saved draft. Start the updated interview with blank answers, or continue your
+          original questions. Once you begin a new interview, this device will resume the new one.
+        </p>
+        <button class="primary full" type="button" (click)="chooseVersion(true)">
+          Open updated interview
+        </button>
+        <button class="subtle full" type="button" (click)="chooseVersion(false)">
+          Continue my saved draft
+        </button>
       } @else if (!credential() || v?.status === 'submitted') {
         @let done = v?.status === 'submitted';
-        <div class="speaker" [class.speaking]="playback() === 'playing'">
-          @if (hostImage()) {
-            <img [src]="hostImage()" alt="" />
-          } @else {
-            <span>{{ hostName().slice(0, 1) }}</span>
-          }
-          <div>
-            <strong>{{ hostName() }}</strong
-            ><small>AI interviewer</small>
-          </div>
-          <button
-            type="button"
-            class="subtle voice-control"
-            [attr.aria-label]="playback() === 'loading' ? 'Cancel audio loading' : null"
-            [disabled]="busy()"
-            (click)="listen(done ? s.closing || 'Thank you for sharing.' : welcome())"
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              width="19"
-              height="19"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              @if (playback() === 'playing' || playback() === 'loading') {
-                <circle cx="12" cy="12" r="10" />
-                <rect x="9" y="9" width="6" height="6" rx="0.5" fill="currentColor" />
-              } @else if (playback() === 'ended') {
-                <path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7" />
-              } @else {
-                <path d="M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12" />
-              }
-            </svg>
-            @switch (playback()) {
-              @case ('loading') {
-                Loading…
-              }
-              @case ('playing') {
-                Stop
-              }
-              @case ('ended') {
-                Replay
-              }
-              @case ('failed') {
-                Retry audio
-              }
-              @default {
-                {{ done ? 'Listen' : 'Play intro' }}
-              }
-            }
-          </button>
-        </div>
+        <h1 id="interview-title" tabindex="-1">
+          {{ done ? (s.unnamed ? 'Thank you!' : 'Thank you, ' + v?.name + '!') : s.title }}
+        </h1>
         @if (!done) {
-          <h1 id="interview-title" tabindex="-1">{{ s.title }}</h1>
-          <p class="welcome">{{ welcome() }}</p>
+          <p class="intro-meta">
+            {{ updated() ? 'Updated · ' : '' }}{{ s.questions.length }}
+            {{ s.questions.length === 1 ? 'question' : 'questions' }} ·
+            {{ quick() ? 'Choose or type your answers' : 'Talk or type at your pace' }}
+          </p>
+          <div class="speaker" [class.speaking]="playback() === 'playing'">
+            @if (hostImage()) {
+              <img [src]="hostImage()" alt="" />
+            } @else {
+              <span>{{ hostName().slice(0, 1) }}</span>
+            }
+            <div>
+              <strong>{{ hostName() }}</strong
+              ><small>{{ playback() === 'playing' ? 'Speaking…' : 'AI interviewer' }}</small>
+            </div>
+            <button
+              type="button"
+              class="subtle voice-control"
+              [attr.aria-label]="playback() === 'loading' ? 'Cancel audio loading' : null"
+              [disabled]="busy()"
+              (click)="listen()"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                width="19"
+                height="19"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                @if (playback() === 'playing' || playback() === 'loading') {
+                  <circle cx="12" cy="12" r="10" />
+                  <rect x="9" y="9" width="6" height="6" rx="0.5" fill="currentColor" />
+                } @else if (playback() === 'ended') {
+                  <path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7" />
+                } @else {
+                  <path d="M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12" />
+                }
+              </svg>
+              @switch (playback()) {
+                @case ('loading') {
+                  Loading…
+                }
+                @case ('playing') {
+                  Stop
+                }
+                @case ('ended') {
+                  Replay
+                }
+                @case ('failed') {
+                  Retry audio
+                }
+                @default {
+                  Play intro
+                }
+              }
+            </button>
+            <button
+              class="read-script"
+              type="button"
+              [attr.aria-expanded]="showScript()"
+              (click)="toggleScript()"
+            >
+              {{ showScript() ? 'Hide text' : 'Read intro' }}
+            </button>
+            @if (showScript() || playback() === 'failed') {
+              <p class="welcome" dir="auto">{{ welcome() }}</p>
+            }
+          </div>
           <form (submit)="$event.preventDefault(); start()">
             @if (!s.unnamed) {
               <label
@@ -109,15 +141,20 @@
                   required
               /></label>
             }
-            <p class="notice">{{ notice() }}</p>
+
             <label class="check"
               ><input
                 type="checkbox"
                 name="interviewConsent"
                 [(ngModel)]="consent"
                 [disabled]="busy()"
-              />I agree to save my responses for this interview.</label
+              />I agree to save my answers and share my confirmed interview with the owner and
+              authorized admins.</label
             >
+            <details class="privacy">
+              <summary>Privacy, retention &amp; recap</summary>
+              <p>{{ notice() }}</p>
+            </details>
             <button
               type="submit"
               class="primary full"
@@ -127,10 +164,6 @@
             </button>
           </form>
         } @else if (v) {
-          <h1 id="interview-title" tabindex="-1">
-            {{ s.unnamed ? 'Thank you!' : 'Thank you, ' + v.name + '!' }}
-          </h1>
-          <p class="welcome">{{ s.closing || 'Thank you for sharing your experience.' }}</p>
           <div class="recap-status" role="status">
             <strong>✓ Your interview is submitted</strong>
             @if (v.emailStatus !== 'not_requested') {
@@ -267,6 +300,42 @@
         <h1 id="interview-title" tabindex="-1">
           {{ quick() ? 'Review your answers' : 'Review your conversation' }}
         </h1>
+        @if (closingOffered() && !editing()) {
+          <div class="closing-voice">
+            <button type="button" class="voice-control" [disabled]="busy()" (click)="listen()">
+              @switch (playback()) {
+                @case ('loading') {
+                  Cancel audio
+                }
+                @case ('playing') {
+                  Stop audio
+                }
+                @case ('ended') {
+                  Replay thank-you
+                }
+                @case ('failed') {
+                  Retry audio
+                }
+                @default {
+                  Play thank-you
+                }
+              }
+            </button>
+            @if (playback() !== 'failed') {
+              <button
+                class="subtle"
+                type="button"
+                [attr.aria-expanded]="showScript()"
+                (click)="toggleScript()"
+              >
+                {{ showScript() ? 'Hide text' : 'Read thank-you' }}
+              </button>
+            }
+            @if (showScript() || playback() === 'failed') {
+              <p class="welcome" dir="auto">{{ closing() }}</p>
+            }
+          </div>
+        }
         @if (v.transcriptStatus === 'syncing') {
           <p role="status" class="notice">
             Saving your complete voice transcript… You can edit once it’s ready.

@@ -349,13 +349,17 @@ a:focus-visible {
   margin: 0;
 }
 .speaker {
-  margin: 24px 0 16px;
+  margin: 20px 0 16px;
+  padding: 16px 14px 10px;
+  background: #2160400a;
+  border: 1px solid var(--interview-line);
+  border-radius: 18px;
   flex-wrap: wrap;
 }
 .speaker img,
 .speaker span {
-  width: 56px;
-  height: 56px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
   object-fit: cover;
   background: #164c37;
@@ -364,7 +368,8 @@ a:focus-visible {
   display: grid;
   place-items: center;
 }
-.speaker .voice-control {
+.speaker .voice-control,
+.closing-voice .voice-control {
   text-decoration: none;
   display: inline-flex;
   align-items: center;
@@ -387,7 +392,7 @@ a:focus-visible {
   flex-shrink: 0;
 }
 .speaker > div {
-  flex: 1 1 75px;
+  flex: 1 1 70px;
 }
 .dialog {
   width: min(100%, 550px);
@@ -531,4 +536,65 @@ a:focus-visible {
   .progress:before {
     animation: none;
   }
+}
+
+.intro-meta {
+  font-size: 14px;
+  color: var(--interview-muted);
+  line-height: 1.5;
+  margin-top: 6px;
+}
+.speaker .read-script {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--interview-line);
+  padding: 10px 4px 2px;
+  width: 100%;
+  color: inherit;
+  font-weight: 600;
+}
+.speaker .welcome {
+  width: 100%;
+  padding: 0 4px 8px;
+  white-space: pre-wrap;
+}
+.privacy {
+  margin: 0 0 4px 24px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--interview-muted);
+}
+.privacy summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.privacy p {
+  margin: 8px 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .speaker.speaking > :is(img, span) {
+    animation: interviewer 1.5s ease-in-out infinite alternate;
+  }
+  @keyframes interviewer {
+    to {
+      box-shadow:
+        0 0 0 4px white,
+        0 0 0 8px #429e7638;
+    }
+  }
+}
+
+.closing-voice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.closing-voice .voice-control {
+  margin-left: 0;
+}
+.closing-voice .welcome {
+  width: 100%;
+  white-space: pre-wrap;
 }

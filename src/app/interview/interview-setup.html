@@ -51,13 +51,17 @@
       placeholder="Hi! Help us choose a date and activities for our class reunion."
     ></textarea>
   </label>
-  <p class="hint">We add the question count and instructions automatically.</p>
+  <p class="hint">
+    Your avatar reads this script exactly. Leave it blank to use the interview purpose. Guests see
+    the question count separately.
+  </p>
   <div class="section-heading">
     <h4>Approved questions</h4>
     <span>{{ settings().questions.length }} / 12</span>
   </div>
   <p class="hint">
-    Questions are asked in order. Existing interviews keep the version they started with.
+    Questions are asked in order. New visits get the latest questions. Guests with saved answers can
+    continue their original draft.
   </p>
   @for (q of settings().questions; track q.id; let i = $index) {
     <article class="question-editor">
@@ -194,7 +198,7 @@
     >
   }
   <label
-    >Avatar thank-you<textarea
+    >Spoken thank-you before review<textarea
       [disabled]="disabled()"
       rows="2"
       maxlength="1000"

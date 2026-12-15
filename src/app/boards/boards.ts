@@ -8390,7 +8390,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
         cards = result.placement === 'start' ? [updated, ...cards] : [...cards, updated];
       }
       const nextBoard = { ...board, cards, ...(result.boardSponsorship !== undefined ? { sponsorship: result.boardSponsorship } : {}), updatedAt: now };
-      await this.persistTalkingCardAndFinish(nextBoard);
+      await this.persistTalkingCardAndFinish(nextBoard, updated.conversation?.interview ? updated.id : undefined);
       return;
     }
     if (listingSetup?.boardId === board.id) {
@@ -8473,15 +8473,22 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     }
     const cards = result.placement === 'start' ? [card, ...board.cards] : [...board.cards, card];
     const nextBoard = { ...board, cards, ...(result.boardSponsorship !== undefined ? { sponsorship: result.boardSponsorship } : {}), updatedAt: now };
-    await this.persistTalkingCardAndFinish(nextBoard);
+    await this.persistTalkingCardAndFinish(nextBoard, result.interview ? card.id : undefined);
   }
 
-  private async persistTalkingCardAndFinish(nextBoard: Board): Promise<void> {
+  private async persistTalkingCardAndFinish(nextBoard: Board, interviewId?: string): Promise<void> {
     if (!await this.persistAndReplaceBoard(nextBoard, 'cards')) {
       await this.failTalkingCardSave(
         this.boardsSyncError() || 'Your Talking Card could not be saved. Please retry.',
       );
       return;
+    }
+    // Warm both recordings only after the new scripts are durably published.
+    // A guest opening during generation joins the same server-side work.
+    if (interviewId && this.functions && !nextBoard.teamDraft) {
+      void httpsCallable(this.functions, 'interviewCard', {timeout: 120000})({
+        action: 'prepareAudio', boardId: nextBoard.id, cardId: interviewId,
+      }).catch(() => { /* Opening the card retries any missing recording. */ });
     }
     await this.talkingCardEditor?.completeSave();
     this.closeTalkingCardEditor();

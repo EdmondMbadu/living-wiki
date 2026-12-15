@@ -24,9 +24,6 @@
           <div>
             <p class="eyebrow">INTERVIEW TALKING CARD · {{ r.boardTitle }}</p>
             <h1>{{ r.title }}</h1>
-            <p class="hint">
-              Findings from this interview card. Access is limited to authorized reviewers.
-            </p>
           </div>
           <div class="actions">
             <a
@@ -39,42 +36,62 @@
               [routerLink]="['/manage/boards', boardId(), 'cards', cardId(), 'analytics']"
               >Analytics</a
             ><button type="button" [disabled]="refreshing()" (click)="load()">Refresh</button>
+            <button
+              type="button"
+              class="primary share-trigger"
+              aria-haspopup="dialog"
+              (click)="shareInterview(shareDialog)"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">share</span>Share interview
+            </button>
           </div>
         </header>
-        <details class="share-interview">
-          <summary>Share interview</summary>
-          <div class="invite">
-            <img [src]="qr()" alt="Interview QR code" width="132" height="132" />
-            <div>
-              <p class="hint">This link opens the interview. Board access settings still apply.</p>
-              <input
-                aria-label="Interview link"
-                readonly
-                [value]="invite()"
-                (focus)="$any($event.target).select()"
-              />
-              <div class="actions">
-                <button type="button" (click)="copyInvite()">Copy link</button>
-                <a class="button" [href]="qr()" download="interview.svg">Download QR</a>
-                <a
-                  class="button"
-                  [href]="'mailto:?subject=Interview%20invitation&body=' + messageLink()"
-                  >Email invitation</a
-                >
-                <a
-                  class="button"
-                  [href]="'https://wa.me/?text=' + messageLink()"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >WhatsApp</a
-                >
+        <dialog #shareDialog class="share-interview" aria-labelledby="invite-title">
+          <button
+            type="button"
+            class="close"
+            aria-label="Close sharing"
+            (click)="shareDialog.close()"
+          >
+            ×
+          </button>
+          <h2 id="invite-title">Share interview</h2>
+          <p class="hint">{{ r.title }}</p>
+          @if (invite(); as link) {
+            <div class="invite">
+              <img [src]="qr()" alt="Interview QR code" width="152" height="152" />
+              <div>
+                <input
+                  aria-label="Interview link"
+                  readonly
+                  [value]="link"
+                  (focus)="$any($event.target).select()"
+                />
+                <div class="actions">
+                  <button class="primary" type="button" (click)="copyInvite()">Copy link</button>
+                  <a class="button" [href]="qr()" download="interview.svg">Download QR</a>
+                  <a
+                    class="button"
+                    [href]="'mailto:?subject=Interview%20invitation&body=' + messageLink()"
+                    >Email</a
+                  >
+                  <a
+                    class="button"
+                    [href]="'https://wa.me/?text=' + messageLink()"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >WhatsApp</a
+                  >
+                </div>
+                <p class="hint" role="status">
+                  {{ inviteFeedback() || 'Board access settings still apply.' }}
+                </p>
               </div>
             </div>
-          </div>
-          @if (feedback()) {
-            <p class="hint" role="status">{{ feedback() }}</p>
+          } @else {
+            <p class="progress" role="status">Preparing interview link…</p>
           }
-        </details>
+        </dialog>
         <nav class="tabs report-tabs" aria-label="Findings views">
           @for (item of sections; track item) {
             <button
@@ -113,7 +130,8 @@
               </p>
             } @else if (r.aggregate; as findings) {
               <p class="hint">
-                Based on {{ findings.interviews }} submitted interviews with ready summaries ·
+                Based on {{ findings.interviews }}
+                {{ findings.interviews === 1 ? 'submitted interview' : 'submitted interviews' }} ·
                 Updated
                 {{ findings.updatedAt | date: 'medium' }}
               </p>
@@ -139,9 +157,11 @@
                 }
               </div>
               <p class="hint">
-                Themes may overlap. Counts are computed from the cited interviews.
-                {{ findings.questionVersions.length }} question version(s) included; inspect each
-                interview’s version before comparing responses.
+                Themes may overlap. Select a theme to see the interviews behind it.
+                @if (findings.questionVersions.length > 1) {
+                  Includes {{ findings.questionVersions.length }} question versions. Check versions
+                  before comparing responses.
+                }
               </p>
             } @else {
               <p class="lead">

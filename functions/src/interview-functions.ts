@@ -8,6 +8,7 @@ import { GoogleGenAI } from '@google/genai';
 import sgMail from '@sendgrid/mail';
 import * as logger from 'firebase-functions/logger';
 import { db } from './firebase';
+import { interviewRecording } from './interview-audio';
 import { geminiApiKey } from './gemini';
 import { loadTalkingCardAtlas, boardGrantsTalkingCardAccess } from './talking-card-access';
 import { recapTranscriptAttachments, sendApplicationEmail } from './email-config';
@@ -15,6 +16,8 @@ import { recapEmailTranscript } from './recap-email-transcript';
 import { contentLanguageDetails, isContentLanguage } from './content-language';
 import {
   interviewSettings,
+  interviewWelcome,
+  interviewClosing,
   interviewText,
   interviewEmail,
   interviewInstruction,
@@ -499,33 +502,84 @@ export function renderInterviewEmail(record: Data, turns: InterviewTurn[]) {
     (s) => s,
     record.hostName || 'Interviewer',
   );
-  const answers = (record.summary?.answers || [])
-    .map((a: Data) => {
-      const q = record.settings.questions.find((q: Data) => q.id === a.questionId);
-      return `<div style="border-top:1px solid #dde7df;padding:16px 0"><strong>${e(q?.text || a.questionId)}</strong><div style="white-space:pre-wrap;color:#395747">${e(a.text)}</div></div>`;
-    })
-    .join('');
-  const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
-    <body style="margin:0;background:#f5f3ed;color:#183c2e;font:16px/1.6 Arial,sans-serif">
-      <div style="max-width:624px;margin:24px auto;background:#fffefa;border-radius:18px;overflow:hidden">
-      <header style="background:#123f32;color:#fffefa;border-top:5px solid #c4a35a;padding:28px">
-        <strong style="color:#ead6a4;font-size:13px;letter-spacing:1px">LivingWiki &nbsp; / &nbsp; PRIVATE INTERVIEW</strong>
-        <h1 style="font:normal 33px/1.2 Georgia,serif;margin:22px 0 10px">${e(record.settings.title)}</h1>
-        <div style="font-size:14px;color:#d7e5dd">With ${e(record.hostName)} · ${e(record.name)}’s personal copy</div>
-      </header>
-      <main style="padding:26px">
-        <p>Hi ${e(record.name)},</p>
-        <p>Thank you for sharing your responses with ${e(record.hostName)}. Your complete, confirmed transcript is attached.</p>
-        <section style="background:#edf3eb;padding:20px;border-radius:14px">
-          <h2 style="font:normal 24px Georgia,serif;margin:0 0 10px">Your summary</h2>
-          <div style="white-space:pre-wrap">${e(record.summary?.text || '')}</div>
-        </section>
-        ${answers ? '<h2 style="font:normal 25px Georgia,serif;margin:24px 0 12px">Your answers</h2>' + answers : ''}
-        <p><a href="${url}" style="display:inline-block;text-decoration:none;border-radius:12px;background:#14573e;padding:13px 22px;color:white;font-weight:bold">Open my private recap →</a></p>
-        <p style="font-size:13px;color:#536859">Keep this link private. Anyone with it can open or delete your interview. It expires in 30 days or when your record is removed.</p>
-        ${record.settings.mode === 'quick' ? '' : transcript.html}
-      </main></div>
-    </body></html>`;
+  const table =
+    'role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;table-layout:fixed"';
+  const body =
+    'font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:25px;color:#234437;word-wrap:break-word;overflow-wrap:anywhere;word-break:break-word';
+  const heading = 'font:normal 25px/31px Georgia,serif;color:#123f32;margin:0';
+  const multiline = (value: unknown) => e(value).replace(/\r?\n/g, '<br>');
+  const host = e(record.hostName || 'your interviewer');
+  const rows = (record.summary?.answers || []).map((a: Data, i: number) => {
+    const q = record.settings.questions.find((q: Data) => q.id === a.questionId);
+    return `<tr>
+      <td width="34" valign="top" style="width:34px;padding:18px 0;border-top:1px solid #dfe6de;color:#856b34;font:bold 13px/24px Arial,sans-serif">${String(i + 1).padStart(2, '0')}</td>
+      <td valign="top" style="${body};padding:18px 0;border-top:1px solid #dfe6de">
+        <strong dir="auto" style="color:#123f32">${e(q?.text || a.questionId)}</strong>
+        <div dir="auto" style="margin-top:5px;color:#426052">${multiline(a.text)}</div>
+      </td></tr>`;
+  });
+  // Keep the private link and footer visible even for very long free-text answers.
+  // The plain-text alternative and attachment retain the entire transcript.
+  let answers = '';
+  for (const row of rows) {
+    if (Buffer.byteLength(answers + row) > 39000) {
+      answers +=
+        '<tr><td colspan="2" style="' +
+        body +
+        ';padding:14px 0">See the attached transcript for the remaining answers.</td></tr>';
+      break;
+    }
+    answers += row;
+  }
+  const summary = multiline(record.summary?.text);
+  const inlineTranscript =
+    record.settings.mode !== 'quick' &&
+    Buffer.byteLength(transcript.html + answers + summary) < 78000
+      ? transcript.html
+      : '';
+  const html = `<!doctype html><html lang="en"><head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>@media only screen and (max-width:520px){
+      .outside{padding:12px 8px!important}
+      .inset{padding-left:20px!important;padding-right:20px!important}
+      .title{font-size:27px!important;line-height:33px!important}
+      .summary{padding:16px!important}
+    }</style></head>
+    <body style="margin:0;padding:0;background-color:#f4f2eb;-webkit-text-size-adjust:100%">
+    <table ${table} bgcolor="#f4f2eb"><tr><td align="center" class="outside" style="padding:28px 14px">
+    <!--[if mso]><table role="presentation" width="620" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:620px;width:100%;table-layout:fixed;border-spacing:0;border-radius:16px;margin:0 auto;text-align:left">
+      <tr><td align="center" bgcolor="#ffffff" style="border-radius:16px 16px 0 0;padding:19px 20px">
+        <a href="https://www.livingwiki.com/" style="text-decoration:none"><img src="https://www.livingwiki.com/assets/image/livingwiki-email-logo.png" alt="LivingWiki" width="154" style="display:block;width:154px;max-width:100%;height:auto;border:0;color:#14573e;font:bold 21px Arial,sans-serif"></a>
+      </td></tr>
+      <tr><td class="inset" bgcolor="#123f32" style="${body};padding:28px 32px;border-top:4px solid #c4a35a">
+        <div style="font:bold 11px/16px Arial,sans-serif;color:#edd295;letter-spacing:2px">PRIVATE INTERVIEW</div>
+        <h1 dir="auto" class="title" style="margin:12px 0 10px;font:normal 32px/38px Georgia,serif;color:#ffffff">${e(record.settings.title)}</h1>
+        <div style="color:#dceae1;font-size:15px;line-height:22px">With ${host}</div>
+      </td></tr>
+      <tr><td class="inset" style="${body};padding:28px 32px 24px">
+        <p style="margin:0 0 10px">Hi ${e(record.name)},</p>
+        <p style="margin:0 0 22px">Thank you for sharing your experience. Your confirmed transcript is attached to this email.</p>
+        ${
+          summary
+            ? `<table ${table}><tr><td bgcolor="#edf4ee" class="summary" style="${body};padding:20px 22px;border-radius:12px">
+          <h2 style="${heading}">Your summary</h2>
+          <div dir="auto" style="margin-top:8px">${summary}</div>
+        </td></tr></table>`
+            : ''
+        }
+        ${answers ? `<h2 style="${heading};margin:26px 0 12px">Your answers</h2><table ${table}>${answers}</table>` : ''}
+        <table ${table}><tr><td align="center" style="padding:16px 0 0">
+          <a href="${e(url)}" style="display:block;background-color:#14573e;color:#ffffff;border-radius:10px;text-decoration:none;font:bold 16px/22px Arial,sans-serif;padding:15px 10px">Open my private recap &rarr;</a>
+        </td></tr></table>
+        ${inlineTranscript}
+      </td></tr>
+      <tr><td class="inset" bgcolor="#faf9f5" style="${body};border-top:1px solid #e4e8df;font-size:13px;line-height:20px;padding:20px 32px;color:#536859;border-radius:0 0 16px 16px">
+        <strong>Keep your link private.</strong> Anyone with the link can open or delete your interview. It expires in 30 days or sooner if your record is removed.
+      </td></tr>
+    </table>
+    <!--[if mso]></td></tr></table><![endif]-->
+    </td></tr></table></body></html>`;
   return {
     to: record.email,
     subject: `${interviewText(record.settings.title, 130).replace(/[\r\n]/g, ' ')} — your LivingWiki interview recap`,
@@ -1065,9 +1119,57 @@ export const interviewCard = onCall(
     const data = request.data as Data,
       uid = request.auth?.uid,
       action = data?.action;
-    if (action === 'create') {
-      const t = await target(data, uid),
-        name = t.settings.unnamed ? 'Guest' : interviewText(data.name, 80);
+    if (['open', 'audio', 'prepareAudio', 'create'].includes(action)) {
+      const t = await target(data, uid);
+      const version = hash(JSON.stringify([t.atlasId, t.settings]));
+      if (action === 'open') return { settings: t.settings, atlasId: t.atlasId, version };
+      if (action === 'prepareAudio') {
+        if (!uid || uid !== t.board.owner_user_id)
+          throw new HttpsError('permission-denied', 'Only the owner can prepare recordings.');
+        await Promise.all(
+          [interviewWelcome(t.settings), interviewClosing(t.settings)].map((text) =>
+            interviewRecording(t.scope, t.atlasId, text, elevenlabs.value()),
+          ),
+        );
+        return { ready: true };
+      }
+      if (action === 'audio' && data.part === 'closing' && data.sessionId) {
+        const { record } = await authorized(data);
+        if (
+          !['draft', 'submitted'].includes(record.status) ||
+          record.scope !== t.scope ||
+          record.atlasId !== t.atlasId
+        )
+          throw new HttpsError('permission-denied', 'This recording is unavailable.');
+        return {
+          audio: await interviewRecording(
+            t.scope,
+            t.atlasId,
+            interviewClosing(record.settings),
+            elevenlabs.value(),
+          ),
+        };
+      }
+      // Older clients may still create sessions. New clients check the exact version they displayed.
+      if ((action === 'audio' || data.version !== undefined) && data.version !== version)
+        throw new HttpsError(
+          'aborted',
+          'The interview changed. Please review the updated welcome.',
+          { updated: true },
+        );
+      if (action === 'audio') {
+        if (data.part !== 'intro')
+          throw new HttpsError('invalid-argument', 'Choose a valid recording.');
+        return {
+          audio: await interviewRecording(
+            t.scope,
+            t.atlasId,
+            interviewWelcome(t.settings),
+            elevenlabs.value(),
+          ),
+        };
+      }
+      const name = t.settings.unnamed ? 'Guest' : interviewText(data.name, 80);
       if (!name || data.consent !== true || data.consentVersion !== INTERVIEW_NOTICE_VERSION)
         throw new HttpsError(
           'failed-precondition',

@@ -61,28 +61,27 @@ export class InterviewService {
       })
     ).data;
   }
-  // Only the card's welcome or closing copy goes to narration, never a guest's answers.
-  async narration(atlasId: string, text: string, contentLanguage: string): Promise<string> {
-    const functions = getFirebaseFunctions();
-    if (!functions) throw new Error('Audio is unavailable.');
-    const speech = httpsCallable<object, { audioUrl: string }>(
-      functions,
-      'synthesizeChatAnswerSpeech',
-      { timeout: 15000 },
-    );
-    const { data } = await speech({
-      mode: 'full',
-      atlasId,
-      text,
-      contentLanguage,
-      anonymousVisitorId: crypto.randomUUID(),
+  open(boardId: string, cardId: string) {
+    return this.call<{ settings: InterviewSettings; atlasId: string; version: string }>('open', {
+      boardId,
+      cardId,
     });
-    return data.audioUrl;
   }
-  create(boardId: string, cardId: string, name: string, language = 'en') {
+  async narration(boardId: string, cardId: string, version: string, closing?: InterviewCredential) {
+    const { audio } = await this.call<{ audio: string }>('audio', {
+      boardId,
+      cardId,
+      version,
+      part: closing ? 'closing' : 'intro',
+      ...closing,
+    });
+    if (!audio) throw new Error('Recording unavailable');
+    return 'data:audio/mpeg;base64,' + audio;
+  }
+  create(boardId: string, cardId: string, name: string, language: string, version: string) {
     return this.call<InterviewCredential & { settings: InterviewSettings; name: string }>(
       'create',
-      { boardId, cardId, name, language, consent: true, consentVersion: 1 },
+      { boardId, cardId, name, language, version, consent: true, consentVersion: 1 },
     );
   }
   read(credential: InterviewCredential, cursor?: number | null) {

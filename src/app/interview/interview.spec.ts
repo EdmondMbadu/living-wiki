@@ -1,3 +1,5 @@
+import { configureQrLinks } from '../qr-links';
+import { generateQrSvgDataUrl } from '../qr-code';
 import { csvData, workbook } from './interview-export';
 import { unzipSync, strFromU8 } from 'fflate';
 import type { InterviewSettings } from '../../../functions/src/interview-model';
@@ -104,6 +106,7 @@ describe('Interview guest identification, review and personal recap', () => {
     name = signal(''),
     email = signal('');
   const api = {
+    open: jasmine.createSpy('open'),
     narration: jasmine.createSpy('narration'),
     create: jasmine.createSpy('create'),
     readAll: jasmine.createSpy('readAll'),
@@ -154,7 +157,8 @@ describe('Interview guest identification, review and personal recap', () => {
       .compileComponents();
   });
   let player: HTMLAudioElement;
-  async function render(settings: InterviewSettings = INTERVIEW_DEFAULTS) {
+  async function render(settings: InterviewSettings = INTERVIEW_DEFAULTS, server = settings) {
+    api.open.and.resolveTo({ settings: server, atlasId: 'avatar', version: 'v1' });
     const f = TestBed.createComponent(InterviewGuest);
     for (const [key, value] of Object.entries({
       boardId: 'board',
@@ -179,11 +183,9 @@ describe('Interview guest identification, review and personal recap', () => {
         introduction: 'Welcome to the reunion!',
       });
       const c = f.componentInstance;
-      expect(api.narration).toHaveBeenCalledOnceWith(
-        'avatar',
-        f.nativeElement.querySelector('.welcome').textContent.trim(),
-        'en',
-      );
+      expect(api.narration).toHaveBeenCalledOnceWith('board', 'card', 'v1', undefined);
+      expect(c.welcome()).toBe('Welcome to the reunion!');
+      expect(f.nativeElement.querySelector('.welcome')).toBeNull();
       expect(player.play).toHaveBeenCalledTimes(1);
       expect(c.playback()).toBe('playing');
       expect(api.create).not.toHaveBeenCalled();
@@ -215,17 +217,56 @@ describe('Interview guest identification, review and personal recap', () => {
     expect(api.narration).toHaveBeenCalledTimes(1);
     expect(player.play).toHaveBeenCalledTimes(3);
   });
-  it('uses device speech if narration fails and stops it before starting', async () => {
+  it('offers the script and retry on an outage without ever substituting device speech', async () => {
     api.narration.and.rejectWith(new Error('offline'));
     const speak = spyOn(speechSynthesis, 'speak');
-    const cancel = spyOn(speechSynthesis, 'cancel');
     const f = await render(),
       c = f.componentInstance;
-    expect(speak.calls.mostRecent().args[0].text).toBe(c.welcome());
-    c.name = 'Maya';
+    expect(speak).not.toHaveBeenCalled();
+    expect(c.playback()).toBe('failed');
+    expect(f.nativeElement.querySelector('.welcome').textContent.trim()).toBe(c.welcome());
+    api.narration.and.resolveTo('audio');
+    await c.listen();
+    expect(c.playback()).toBe('playing');
+  });
+  it('uses the newest published questions instead of an empty stale draft', async () => {
+    sessionStorage.setItem('livingwiki:interview:board:card:guest', JSON.stringify(credential));
+    api.readAll.and.resolveTo({ ...view(), turns: [{ role: 'agent', id: 'old', text: 'old?' }] });
+    const latest = {
+      ...INTERVIEW_DEFAULTS,
+      questions: [{ id: 'current', required: true, text: 'A new question?' }],
+    };
+    const f = await render(INTERVIEW_DEFAULTS, latest),
+      c = f.componentInstance;
+    expect(c.credential()).toBeNull();
+    expect(c.effectiveSettings().questions).toEqual(latest.questions);
+    expect(c.updated()).toBeTrue();
+  });
+  it('offers a choice for a changed interview with saved replies', async () => {
+    sessionStorage.setItem('livingwiki:interview:board:card:guest', JSON.stringify(credential));
+    const f = await render(INTERVIEW_DEFAULTS, { ...INTERVIEW_DEFAULTS, title: 'Newer' }),
+      c = f.componentInstance;
+    expect(f.nativeElement.textContent).toContain('Open updated interview');
+    expect(api.narration).not.toHaveBeenCalled();
+    c.chooseVersion(false);
+    expect(c.credential()).toEqual(credential);
+    expect(c.view()?.turns[0].text).toBe(view().turns[0].text);
+  });
+  it('refreshes and asks for consent again if edited between opening and starting', async () => {
+    const f = await render(),
+      c = f.componentInstance;
+    api.open.and.resolveTo({
+      settings: { ...INTERVIEW_DEFAULTS, title: 'Changed' },
+      atlasId: 'avatar',
+      version: 'v2',
+    });
+    api.create.and.rejectWith({ details: { updated: true } });
+    c.name = 'A';
     c.consent = true;
     await c.start();
-    expect(cancel).toHaveBeenCalled();
+    expect(c.consent).toBeFalse();
+    expect(c.effectiveSettings().title).toBe('Changed');
+    expect(c.credential()).toBeNull();
   });
   it('ignores late voice results after closing or beginning questions', async () => {
     let resolve!: (url: string) => void;
@@ -268,7 +309,7 @@ describe('Interview guest identification, review and personal recap', () => {
     expect(api.create).not.toHaveBeenCalled();
     c.consent = true;
     await c.start();
-    expect(api.create).toHaveBeenCalledOnceWith('board', 'card', 'Maya', 'en');
+    expect(api.create).toHaveBeenCalledOnceWith('board', 'card', 'Maya', 'en', 'v1');
     expect(c.credential()).toEqual(credential);
     expect(c.talking()).toBeTrue();
     f.destroy();
@@ -309,6 +350,37 @@ describe('Interview guest identification, review and personal recap', () => {
     await c.submit(true);
     expect(api.submit).toHaveBeenCalledOnceWith(credential, 'Maya', 'maya@example.org', 3);
     expect(c.view()?.status).toBe('submitted');
+    expect(api.narration).toHaveBeenCalledTimes(1);
+    f.destroy();
+  });
+  it('plays the closing on entering conversation review and cancels late audio on confirmation', async () => {
+    const f = await render(),
+      c = f.componentInstance;
+    c.name = 'Maya';
+    c.consent = true;
+    await c.start();
+    let resolve!: (url: string) => void;
+    api.narration.and.returnValue(new Promise<string>((r) => (resolve = r)));
+    await c.finished({ interrupted: false, language: 'en' });
+    expect(api.narration).toHaveBeenCalledWith('board', 'card', 'v1', credential);
+    expect(api.submit).not.toHaveBeenCalled();
+    await c.submit(false);
+    resolve('https://example.test/late.mp3');
+    await Promise.resolve();
+    expect(player.play).toHaveBeenCalledTimes(1);
+    expect(api.narration).toHaveBeenCalledTimes(2);
+    expect(c.playback()).toBe('idle');
+    f.destroy();
+  });
+  it('does not thank a guest after an interrupted conversation', async () => {
+    const f = await render(),
+      c = f.componentInstance;
+    c.name = 'Maya';
+    c.consent = true;
+    await c.start();
+    await c.finished({ interrupted: true, language: 'en' });
+    expect(api.narration).toHaveBeenCalledTimes(1);
+    expect(c.closingOffered()).toBeFalse();
     f.destroy();
   });
   it('saves a quick answer, reopens the choice and can confirm without requesting mail', async () => {
@@ -334,6 +406,9 @@ describe('Interview guest identification, review and personal recap', () => {
     await new Promise((r) => setTimeout(r, 0));
     await f.whenStable();
     expect(f.nativeElement.textContent).toContain('Review your answers');
+    expect(api.narration).toHaveBeenCalledWith('board', 'card', 'v1', credential);
+    expect(c.playback()).toBe('playing');
+    expect(api.submit).not.toHaveBeenCalled();
     f.nativeElement.querySelector('.answer .edit').click();
     await f.whenStable();
     expect(c.selected()).toEqual([0]);
@@ -348,6 +423,7 @@ describe('Interview guest identification, review and personal recap', () => {
     expect(c.view()?.responses?.['attend'].text).toBe('No');
     await c.submit(false);
     expect(api.submit).toHaveBeenCalledOnceWith(credential, 'Maya', '', 2);
+    expect(api.narration).toHaveBeenCalledTimes(2);
     expect(c.view()?.emailStatus).toBe('not_requested');
     f.destroy();
   });
@@ -457,6 +533,60 @@ describe('Private Findings UI remains separate from Analytics', () => {
     f.detectChanges();
     return f;
   }
+  afterEach(() => configureQrLinks());
+  it('starts the report beside the desktop rail, even when collapsed', async () => {
+    const f = await render();
+    const root: HTMLElement = f.nativeElement;
+    const sidebar = root.querySelector<HTMLElement>('app-workspace-sidebar')!;
+    sidebar.style.cssText = 'display:contents';
+    const rail = document.createElement('aside');
+    rail.style.cssText = 'position:sticky;top:0;height:100vh;flex:none';
+    sidebar.appendChild(rail);
+    const shell = root.querySelector<HTMLElement>('.findings-shell')!;
+    const workspace = root.querySelector<HTMLElement>('.findings-workspace')!;
+    for (const width of [0, 180]) {
+      rail.style.width = width + 'px';
+      expect(shell.getBoundingClientRect().top).toBe(workspace.getBoundingClientRect().top);
+      expect(shell.offsetWidth + width).toBe(workspace.offsetWidth);
+    }
+    f.destroy();
+  });
+  it('shares a single short guest link across copy, QR, email and WhatsApp without moving the report', async () => {
+    const short = 'https://www.livingwiki.com/q/abcdefghijkl';
+    const register = jasmine.createSpy('register').and.resolveTo(short);
+    configureQrLinks(register);
+    const copy = spyOn(navigator.clipboard, 'writeText').and.resolveTo();
+    const f = await render(),
+      root: HTMLElement = f.nativeElement;
+    const top = root.querySelector('.combined')!.getBoundingClientRect().top;
+    const dialog = root.querySelector('dialog')!;
+    expect(register).not.toHaveBeenCalled();
+    await f.componentInstance.shareInterview(dialog);
+    f.detectChanges();
+    expect(register).toHaveBeenCalledOnceWith('https://www.livingwiki.com/boards/board?card=card');
+    expect(dialog.querySelector('input')!.value).toBe(short);
+    const image = dialog.querySelector('img')!;
+    expect(image.src).toBe(generateQrSvgDataUrl(short));
+    expect(dialog.querySelector<HTMLAnchorElement>('a[download]')!.href).toBe(image.src);
+    for (const a of dialog.querySelectorAll<HTMLAnchorElement>('a:not([download])')) {
+      expect(decodeURIComponent(a.href)).toContain(short);
+    }
+    await f.componentInstance.copyInvite();
+    expect(copy).toHaveBeenCalledOnceWith(short);
+    expect(root.querySelector('.combined')!.getBoundingClientRect().top).toBe(top);
+    dialog.close();
+    f.destroy();
+  });
+  it('keeps a working guest URL if the shortener is temporarily unavailable', async () => {
+    configureQrLinks(async () => {
+      throw new Error('offline');
+    });
+    const f = await render(),
+      c = f.componentInstance;
+    await c.shareInterview(f.nativeElement.querySelector('dialog'));
+    expect(c.invite()).toBe('https://www.livingwiki.com/boards/board?card=card');
+    f.destroy();
+  });
   it('places combined findings above interview statistics and links to the unchanged Analytics route', async () => {
     const f = await render();
     const root = f.nativeElement as HTMLElement;

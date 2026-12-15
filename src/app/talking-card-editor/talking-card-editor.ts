@@ -1,5 +1,5 @@
 import { InterviewSetup } from '../interview/interview-setup';
-import { INTERVIEW_DEFAULTS, interviewSettings, type InterviewSettings } from '../../../functions/src/interview-model';
+import { INTERVIEW_DEFAULTS, interviewSettings, interviewWelcome, type InterviewSettings } from '../../../functions/src/interview-model';
 import { AlterEgoDesignEditor } from '../alter-ego/alter-ego-design-editor';
 import { transferSettings, type TalkingCardTransferSettings } from '../../../functions/src/talking-card-transfer-model';
 import { ALTER_EGO_DEFAULTS, alterEgoSettings, type AlterEgoSettings } from '../../../functions/src/alter-ego-model';
@@ -690,7 +690,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     if (!this.draftReady()) return false;
     if (this.saving() || this.sponsorBannerBusy() || this.imageProcessing() || this.voiceConfigLoading() || this.personalVoiceCreating()) return false;
     if (!this.sponsorValid()) return false;
-    if (!this.openingMessage().trim() || !!this.actionFormMessage()) return false;
+    if ((!this.isInterviewSetup() && !this.openingMessage().trim()) || !!this.actionFormMessage()) return false;
     if (this.isEditing() && !this.name().trim()) return false;
     if (this.mode() === 'existing') {
       return !!this.selectedAtlas();
@@ -1576,7 +1576,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
         ...(this.isAlterEgoSetup() ? {alterEgo:alterEgoSettings(this.alterEgoDraft())!} : {}),
         ...(this.isEditing() || this.isRealEstateSetup() ? { personaPrompt: this.personaPrompt().trim().slice(0, 40000) } : {}),
         transfer:this.transferDraft(),
-        openingMessage: this.openingMessage().trim().slice(0, 500),
+        openingMessage: (this.isInterviewSetup() ? interviewWelcome(this.interviewDraft()) : this.openingMessage().trim()).slice(0, 500),
         ctaLabel: this.ctaLabel().trim().slice(0, 48) || 'Talk to me',
         actions,
         sponsorship: this.sponsorChoice(),

@@ -5,13 +5,21 @@ Choose **Add card → Interview Talking Card**. The interview editor shares the 
 ## Author and share
 
 1. Choose **Conversation** for guided voice or text, or **Quick questions** for a structured questionnaire. An interview contains 1–12 ordered questions.
-2. Write a title, purpose and optional avatar welcome. The introduction includes the number of questions and how to answer. Both modes read the welcome aloud through the avatar narration service when a new interview opens. If the service is slow or unavailable, the card tries the device voice. Browsers that block autoplay show **Play intro**. The guest can stop or replay the introduction, and starting the interview stops the audio. Resuming a saved interview skips the welcome.
+2. Write a title, purpose and optional avatar welcome. The avatar reads the welcome exactly as written. If you leave it blank, the script uses the purpose. Guests see the question count and instructions separately. Browsers that block autoplay show **Play intro**. **Read intro** stops playback and reveals the text. Guests can start immediately, even while audio is loading.
 3. For quick questions, choose yes/no, one choice, several choices, short text, long text, rating from 1 to 5 or date. Custom choices require 2–20 distinct labels. The server validates selections against the version the guest started. Optional questions can be skipped. For conversations, choose whether to allow one neutral clarification per question. An explicit refusal counts as a response.
 4. Choose **Optional**, **Required**, or **Off** for personal email. Collecting without names uses the label Guest and disables email collection. Avoid asking for identifying details in the prompts if names are unnecessary. A participant can still identify themselves in a response or voice recording.
 5. Set the avatar thank-you and retention period, then preview the interview. The preview does not create a session.
-6. Use **Card actions → Findings → Share interview** to copy a link, download a QR code, or open an email or WhatsApp invitation. Sharing does not grant board access. A top-level, visible card link opens the interview welcome. The sender must send any invitation themselves.
+6. Use **Card actions → Findings → Share interview** to copy a guest link, download a QR code, or open an email or WhatsApp invitation. These options use one permanent LivingWiki short link. If the short link is unavailable, the original card URL still works. Sharing does not grant board access. A top-level, visible card link opens the interview welcome. The sender must send any invitation themselves.
+
+## Avatar recordings
+
+When an owner saves a published card, LivingWiki requests both ElevenLabs recordings in the background. The welcome plays on a fresh visit and the thank-you plays once as the guest enters review, before confirmation or email delivery. If preparation fails, the guest screen can request a missing recording. If playback fails, the text is available immediately alongside **Retry audio**. There is no browser speech fallback.
+
+The server derives the scripts from the card or authorized interview session. It caches the two recordings separately by card, voice, synthesis model and spoken text. Editing questions or their order reuses the recordings. Changing one script only regenerates that message. Changing the selected voice regenerates both. Private Firestore documents under \`interview_audio\` contain the recording chunks. Access requires a fresh card authorization check. Cached messages do not include participant answers.
 
 ## Guest experience
+
+Each visit checks the latest published settings. Empty drafts with outdated questions open the new welcome. Guests who already answered can start over with the latest version or continue the saved questions. Starting over replaces this tab’s resume key and leaves the original record intact. If the questions change between opening and starting, the guest sees the updated welcome and reviews consent again.
 
 A guest accepts the privacy notice before a record is created. Name and email can be prefilled from the signed-in account and changed. Account email is only submitted when requesting a recap. Each guest has a private session credential in session storage for the current tab, card and account. Closing a draft retains that key for resuming on the same device and tab. Closing a completed interview clears the key so the next guest starts fresh. A reusable invitation counts submissions and does not verify uniqueness.
 

@@ -20,6 +20,8 @@ import { trapCardDialogFocus } from '../boards/card-dialog-focus';
 import {
   interviewEmail,
   interviewWelcome,
+  interviewClosing,
+  interviewSettings,
   choicesFor,
   type InterviewTurn,
   type SavedResponse,
@@ -50,7 +52,20 @@ export class InterviewGuest implements OnInit, OnDestroy {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly credential = signal<InterviewCredential | null>(null);
   readonly view = signal<InterviewView | null>(null);
-  readonly effectiveSettings = computed(() => this.view()?.settings || this.settings());
+  readonly published = signal<{
+    settings: InterviewSettings;
+    atlasId: string;
+    version: string;
+  } | null>(null);
+  readonly effectiveSettings = computed(
+    () => this.view()?.settings || this.published()?.settings || this.settings(),
+  );
+  readonly olderDraft = signal<{ credential: InterviewCredential; view: InterviewView } | null>(
+    null,
+  );
+  readonly closing = computed(() => interviewClosing(this.effectiveSettings()));
+  readonly updated = signal(false);
+  readonly showScript = signal(false);
   readonly notice = computed(() => interviewNotice(this.effectiveSettings()));
   readonly restoring = signal(true);
   readonly talking = signal(false);
@@ -89,40 +104,76 @@ export class InterviewGuest implements OnInit, OnDestroy {
   async ngOnInit() {
     await this.auth.waitForReady();
     if (this.destroyed) return;
+    await this.openLatest();
+  }
+  async openLatest() {
+    this.restoring.set(true);
+    this.stopAudio();
+    this.error.set('');
+    this.consent = false;
+    this.showScript.set(false);
+    this.published.set(null);
     try {
-      const raw = sessionStorage.getItem(this.storageKey());
-      if (raw) {
-        const credential = JSON.parse(raw) as InterviewCredential;
-        this.credential.set(credential);
-        const view = await this.api.readAll(credential);
-        if (this.destroyed) return;
-        this.credential.set(credential);
-        this.accept(view);
-        if (
-          view.status === 'draft' &&
-          this.quick() &&
-          view.questionIndex < view.settings.questions.length
-        )
-          this.go(view.questionIndex);
-        this.schedulePoll();
-      }
-    } catch (e) {
-      if (
-        !/not-found|permission-denied/.test(String((e as { code?: string }).code)) &&
-        this.credential()
-      ) {
-        this.error.set('Couldn’t open the saved interview. Retry to continue.');
-        return;
-      }
-      this.credential.set(null);
+      const latest = await this.api.open(this.boardId(), this.cardId());
+      if (this.destroyed) return;
+      this.published.set(latest);
+      let saved: InterviewCredential | null = null;
       try {
-        sessionStorage.removeItem(this.storageKey());
+        saved = JSON.parse(sessionStorage.getItem(this.storageKey()) || 'null');
       } catch {}
+      if (saved?.sessionId && saved.key) {
+        let view: InterviewView;
+        try {
+          view = await this.api.readAll(saved);
+        } catch (e) {
+          if (!/not-found|permission-denied/.test(String((e as { code?: string }).code))) throw e;
+          try {
+            sessionStorage.removeItem(this.storageKey());
+          } catch {}
+          return;
+        }
+        if (this.destroyed) return;
+        const changed =
+          JSON.stringify(interviewSettings(view.settings)) !==
+          JSON.stringify(interviewSettings(latest.settings));
+        if (changed) {
+          this.updated.set(true);
+          if (
+            view.status === 'draft' &&
+            (Object.keys(view.responses || {}).length ||
+              view.turns.some((t) => t.role === 'user') ||
+              view.transcriptStatus === 'syncing')
+          ) {
+            this.olderDraft.set({ credential: saved, view });
+          }
+        } else this.restore(saved, view);
+      }
+    } catch {
+      this.published.set(null);
+      this.error.set('Couldn’t load the current interview. Please try again.');
     } finally {
       this.restoring.set(false);
-      if (!this.destroyed && !this.credential() && typeof window !== 'undefined')
-        this.listen(this.welcome());
+      if (!this.destroyed && this.published() && !this.credential() && !this.olderDraft())
+        void this.listen();
     }
+  }
+  chooseVersion(latest: boolean) {
+    const older = this.olderDraft();
+    if (!older) return;
+    this.olderDraft.set(null);
+    if (latest) void this.listen();
+    else this.restore(older.credential, older.view);
+  }
+  private restore(credential: InterviewCredential, view: InterviewView) {
+    this.credential.set(credential);
+    this.accept(view);
+    if (
+      view.status === 'draft' &&
+      this.quick() &&
+      view.questionIndex < view.settings.questions.length
+    )
+      this.go(view.questionIndex);
+    this.schedulePoll();
   }
   private accept(view: InterviewView) {
     this.view.set(view);
@@ -130,7 +181,9 @@ export class InterviewGuest implements OnInit, OnDestroy {
     if (view.email) this.email = view.email;
   }
   async start() {
-    if (this.settings().unnamed) this.name = 'Guest';
+    const current = this.published();
+    if (!current || this.olderDraft()) return;
+    if (current.settings.unnamed) this.name = 'Guest';
     if (this.busy() || !this.name.trim() || !this.consent || this.credential()) return;
     this.stopAudio();
     this.busy.set(true);
@@ -143,6 +196,7 @@ export class InterviewGuest implements OnInit, OnDestroy {
         this.cardId(),
         this.name.trim(),
         this.contentLanguage(),
+        current.version,
       );
       this.credential.set({ sessionId: credential.sessionId, key: credential.key });
       try {
@@ -153,13 +207,18 @@ export class InterviewGuest implements OnInit, OnDestroy {
       if (this.quick()) this.go(0);
       else this.talking.set(true);
     } catch (e) {
-      this.error.set(this.message(e));
+      if ((e as { details?: { updated?: boolean } }).details?.updated) {
+        this.busy.set(false);
+        this.updated.set(true);
+        await this.openLatest();
+      } else this.error.set(this.message(e));
     } finally {
       this.busy.set(false);
     }
   }
   continue() {
     if (this.view()?.status === 'draft' && !this.busy()) {
+      this.stopAudio();
       this.error.set('');
       clearTimeout(this.timer);
       this.talking.set(true);
@@ -183,83 +242,77 @@ export class InterviewGuest implements OnInit, OnDestroy {
   );
   private editToken?: { payload: string; id: string };
   private player?: HTMLAudioElement;
-  private utterance?: SpeechSynthesisUtterance;
   private voiceRun = 0;
   private voiceTimer?: ReturnType<typeof setTimeout>;
   private narration?: { key: string; url: Promise<string> };
   private revisiting = false;
+  readonly closingOffered = signal(false);
+  private offerClosing() {
+    if (this.destroyed || this.closingOffered() || this.view()?.status !== 'draft') return;
+    this.closingOffered.set(true);
+    this.stopAudio();
+    void this.listen();
+  }
   response = '';
   editText = '';
-  async listen(text: string) {
-    if (this.busy() || this.destroyed) return;
+  async listen() {
+    const published = this.published();
+    if (!published || this.busy() || this.destroyed || typeof window === 'undefined') return;
     if (this.playback() === 'loading' || this.playback() === 'playing') {
       this.stopAudio();
       return;
     }
+    this.showScript.set(false);
     const run = ++this.voiceRun;
-    const lang = this.contentLanguage();
-    const key = JSON.stringify([this.atlasId(), lang, text]);
+    const closing = this.credential() || undefined;
+    const key = closing?.sessionId || published.version;
     this.playback.set('loading');
-    // The welcome never holds up the form. Use the device voice on a slow or unavailable connection.
-    const fallback = () => {
-      if (run !== this.voiceRun) return;
-      this.stopAudio();
-      this.speakLocally(text, lang);
-    };
-    this.voiceTimer = setTimeout(fallback, 4500);
+    this.voiceTimer = setTimeout(() => {
+      if (run === this.voiceRun) this.stopAudio('failed');
+    }, 60000);
     try {
       if (this.narration?.key !== key) {
-        const url = this.api.narration(this.atlasId(), text, lang);
-        this.narration = { key, url };
-        void url.catch(() => {
-          if (this.narration?.url === url) this.narration = undefined;
-        });
+        this.narration = {
+          key,
+          url: this.api.narration(this.boardId(), this.cardId(), published.version, closing),
+        };
       }
       const url = await this.narration.url;
       if (run !== this.voiceRun) return;
-      if (!url) return fallback();
       const player = (this.player = new Audio(url));
       player.onended = () => {
         if (run === this.voiceRun) this.stopAudio('ended');
       };
       player.onerror = () => {
-        if (run !== this.voiceRun) return;
-        this.narration = undefined;
-        if (this.playback() === 'playing') this.stopAudio('failed');
-        else fallback();
+        if (run === this.voiceRun) {
+          this.narration = undefined;
+          this.stopAudio('failed');
+        }
       };
       await player.play();
       if (run !== this.voiceRun) return;
       clearTimeout(this.voiceTimer);
       this.playback.set('playing');
-    } catch (error) {
+    } catch (e) {
       if (run !== this.voiceRun) return;
-      if ((error as Error)?.name === 'NotAllowedError') this.stopAudio('blocked');
-      else fallback();
+      if ((e as Error)?.name === 'NotAllowedError') this.stopAudio('blocked');
+      else {
+        this.narration = undefined;
+        this.stopAudio('failed');
+        if (
+          !closing &&
+          (e as { details?: { updated?: boolean } })?.details?.updated &&
+          !this.updated()
+        ) {
+          this.updated.set(true);
+          await this.openLatest();
+        }
+      }
     }
   }
-  private speakLocally(text: string, lang: string) {
-    try {
-      const speech = (this.utterance = new SpeechSynthesisUtterance(text));
-      speech.lang = lang;
-      this.playback.set('loading');
-      this.voiceTimer = setTimeout(() => this.stopAudio('blocked'), 3000);
-      speech.onstart = () => {
-        if (this.utterance !== speech) return;
-        clearTimeout(this.voiceTimer);
-        this.playback.set('playing');
-      };
-      speech.onend = () => {
-        if (this.utterance === speech) this.stopAudio('ended');
-      };
-      speech.onerror = (event) => {
-        if (this.utterance === speech)
-          this.stopAudio(event.error === 'not-allowed' ? 'blocked' : 'failed');
-      };
-      window.speechSynthesis.speak(speech);
-    } catch {
-      this.stopAudio('failed');
-    }
+  toggleScript() {
+    this.showScript.update((v) => !v);
+    if (this.showScript() && ['playing', 'loading'].includes(this.playback())) this.stopAudio();
   }
   private stopAudio(state: 'idle' | 'blocked' | 'ended' | 'failed' = 'idle') {
     ++this.voiceRun;
@@ -268,10 +321,6 @@ export class InterviewGuest implements OnInit, OnDestroy {
       this.player.onended = this.player.onerror = null;
       this.player.pause();
       this.player = undefined;
-    }
-    if (this.utterance) {
-      this.utterance = undefined;
-      if (state === 'idle' || state === 'blocked') window.speechSynthesis?.cancel();
     }
     this.playback.set(state);
   }
@@ -290,6 +339,7 @@ export class InterviewGuest implements OnInit, OnDestroy {
     const q = this.effectiveSettings().questions[index];
     if (!q) return;
     const prior = this.view()?.responses?.[q.id];
+    this.stopAudio();
     this.revisiting = review;
     this.response = prior && !prior.skipped ? prior.text : '';
     this.selected.set(prior?.selections || []);
@@ -310,6 +360,7 @@ export class InterviewGuest implements OnInit, OnDestroy {
   }
   edit(turn: InterviewTurn) {
     if (turn.role !== 'user' || this.view()?.status !== 'draft' || this.busy()) return;
+    this.stopAudio();
     this.editText = turn.text;
     this.editing.set(turn.id);
     this.error.set('');
@@ -377,6 +428,7 @@ export class InterviewGuest implements OnInit, OnDestroy {
       this.revealError();
     } finally {
       this.busy.set(false);
+      if (q && !this.revisiting && next === v.settings.questions.length) this.offerClosing();
     }
   }
   async finished(value: { interrupted: boolean; language: string }) {
@@ -396,6 +448,8 @@ export class InterviewGuest implements OnInit, OnDestroy {
     } finally {
       this.busy.set(false);
       this.top();
+      if (!value.interrupted && !this.error() && this.view()?.turns.some((t) => t.role === 'user'))
+        this.offerClosing();
     }
   }
   canSubmit(withEmail: boolean) {
@@ -419,6 +473,7 @@ export class InterviewGuest implements OnInit, OnDestroy {
     const c = this.credential(),
       v = this.view();
     if (!c || !v || !this.canSubmit(withEmail)) return;
+    this.stopAudio();
     this.busy.set(true);
     this.error.set('');
     this.missing.set([]);

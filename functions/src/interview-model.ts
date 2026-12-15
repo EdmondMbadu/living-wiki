@@ -156,15 +156,13 @@ export function interviewSettings(value: unknown, incomplete = false): Interview
   };
 }
 export function interviewWelcome(s: InterviewSettings) {
-  const n = s.questions.length;
   return (
-    (s.introduction || 'Hi! ' + s.purpose) +
-    ' I’ll ask ' +
-    n +
-    (n === 1 ? ' question. ' : ' questions. ') +
-    (s.mode === 'quick' ? 'Choose or type your answers.' : 'Talk or type at your own pace.') +
-    ' You can review everything before you submit.'
+    s.introduction?.trim() ||
+    'Hi, welcome! ' + s.purpose + ' Take your time. You can review your answers before you submit.'
   );
+}
+export function interviewClosing(s: InterviewSettings) {
+  return s.closing?.trim() || 'Thank you for sharing your experience.';
 }
 export function interviewNotice(s: InterviewSettings): string {
   return [

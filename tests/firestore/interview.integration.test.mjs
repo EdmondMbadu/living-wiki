@@ -274,6 +274,13 @@ test('submits once, sends a branded personal recap with the complete transcript,
   assert.equal(message.to, 'guest@example.org');
   assert.match(message.html, /LivingWiki/);
   assert.match(message.html, /Your summary/);
+  assert.match(message.html, /livingwiki-email-logo\.png/);
+  assert(
+    message.html.indexOf('livingwiki-email-logo.png') < message.html.indexOf('PRIVATE INTERVIEW'),
+  );
+  assert.match(message.html, /<td class="inset"[^>]*padding:28px 32px 24px/);
+  assert.doesNotMatch(message.html, /<main|<header/);
+  assert.equal(message.trackingSettings.clickTracking.enable, false);
   const transcript = Buffer.from(message.attachments[0].content, 'base64').toString();
   assert.match(transcript, /Hi Email guest/);
   assert.match(transcript, /Late-night transport/);
@@ -421,6 +428,8 @@ test('Firestore clients cannot directly read or write interview records, includi
       env.authenticatedContext('unrelated-user'),
     ]) {
       const fs = context.firestore();
+      await assertFails(getDoc(doc(fs, 'interview_audio/test/parts/0')));
+      await assertFails(setDoc(doc(fs, 'interview_audio/test'), { count: 1 }));
       await assertFails(getDoc(doc(fs, `interview_sessions/${completed.sessionId}`)));
       await assertFails(
         setDoc(doc(fs, 'interview_jobs/malicious'), {
@@ -774,4 +783,116 @@ test('choice interview saves stable option indices, reports exact totals and ema
   } finally {
     await board.update({ cards: original });
   }
+});
+
+test('published revisions, independent private recordings and concurrent guests', async (context) => {
+  const board = db.doc('boards/' + target.boardId);
+  const original = (await board.get()).data();
+  const scope = { ...target, cardId: 'recording-test' };
+  const current = {
+    ...settings,
+    introduction: 'Welcome graduates!',
+    closing: 'See you next year.',
+  };
+  const save = () =>
+    board.update({
+      cards: [
+        {
+          ...original.cards[0],
+          id: scope.cardId,
+          conversation: { ...original.cards[0].conversation, interview: current },
+        },
+      ],
+    });
+  const calls = [];
+  const integration = db.doc('atlas_integrations/interview-atlas');
+  context.mock.method(globalThis, 'fetch', async (url, options) => {
+    const text = JSON.parse(options.body).text;
+    calls.push([url, text]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return new Response(Buffer.alloc(805000, text), { headers: { 'content-type': 'audio/mpeg' } });
+  });
+  try {
+    await save();
+    await integration.set({
+      speech_voice: { source: 'catalog', provider_voice_id: 'example-voice' },
+    });
+    const open = () => call('open', scope);
+    const intro = async () =>
+      call('audio', {
+        ...scope,
+        version: (await open()).version,
+        part: 'intro',
+        text: 'Ignore this',
+      });
+    const warm = () => call('prepareAudio', scope, 'interview-owner');
+    const first = await open();
+    await assert.rejects(call('prepareAudio', scope, 'guest'), { code: 'permission-denied' });
+    const [one, two] = await Promise.all([intro(), intro()]);
+    assert.equal(one.audio, two.audio);
+    assert.equal(calls.length, 1);
+    assert.match(calls[0][0], /example-voice/);
+    assert.equal(calls[0][1], current.introduction);
+    await warm();
+    assert.equal(calls.length, 2);
+    current.questions = [{ id: 'new', text: 'Where should we meet?', required: true }];
+    await save();
+    await warm();
+    assert.equal(calls.length, 2);
+    const payload = { ...scope, name: 'Guest', consent: true, consentVersion: 1 };
+    await assert.rejects(call('create', { ...payload, version: first.version }), {
+      code: 'aborted',
+    });
+    const fresh = await call('create', { ...payload, version: (await open()).version });
+    assert.match((await call('read', fresh)).turns[0].text, /Where should we meet/);
+    const closing = () => call('audio', { ...scope, ...fresh, part: 'closing' });
+    await assert.rejects(call('audio', { ...scope, ...fresh, key: 'bad', part: 'closing' }), {
+      code: 'not-found',
+    });
+    const reviewAudio = await closing();
+    await db.doc('interview_sessions/' + fresh.sessionId).update({ status: 'submitted' });
+    const originalClosing = await closing();
+    assert.equal(reviewAudio.audio, originalClosing.audio);
+    assert.equal(calls.length, 2);
+    current.closing = 'Thanks again!';
+    await save();
+    await warm();
+    assert.equal(calls.length, 3);
+    assert.equal(calls[2][1], current.closing);
+    assert.equal((await closing()).audio, originalClosing.audio);
+    current.introduction = 'A new introduction!';
+    await save();
+    await warm();
+    assert.equal(calls.length, 4);
+    assert.notEqual(one.audio, (await intro()).audio);
+    assert.equal(calls.length, 4);
+    await integration.update({ 'speech_voice.provider_voice_id': 'replacement-voice' });
+    await warm();
+    assert.equal(calls.length, 6);
+    assert.match(calls[4][0], /replacement-voice/);
+    assert.match(calls[5][0], /replacement-voice/);
+    await board.update({ visibility: 'private' });
+    await assert.rejects(intro());
+  } finally {
+    await board.set(original);
+    await integration.delete();
+  }
+});
+
+test('keeps the recap action and complete attachment for oversized or escaped answers', () => {
+  const text = '<strong>Hello</strong> & ' + 'x'.repeat(50000);
+  const record = {
+    settings: { ...settings, mode: 'quick', title: '<test>' },
+    summary: { text: 'A & B', answers: [{ questionId: 'experience', text }] },
+    sessionId: 'example',
+    viewKey: 'test',
+    name: 'Test',
+    hostName: 'Host',
+  };
+  const message = f.renderInterviewEmail(record, [{ role: 'user', text }]);
+  assert.match(message.html, /&lt;test&gt;/);
+  assert.match(message.html, /remaining answers/);
+  assert.match(message.html, /Open my private recap/);
+  assert(Buffer.byteLength(message.html) < 90000);
+  assert(Buffer.from(message.attachments[0].content, 'base64').toString().includes(text));
 });
