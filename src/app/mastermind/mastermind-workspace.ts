@@ -91,6 +91,8 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
   private destroyed = false;
   private timer?: ReturnType<typeof setTimeout>;
   private uploadUrl = '';
+  private uploadCompleted = false;
+  private waitingForHost = false;
   private previousFocus: HTMLElement | null = null;
   private focusPanel() {
     if (
@@ -161,15 +163,22 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
       this.focusPanel();
     }
   }
-  private message(e: unknown) {
+  private uncertainResult(e: unknown) {
     const code = (e as { code?: string })?.code;
-    if (
+    return (
       code === 'functions/deadline-exceeded' ||
       code === 'functions/unavailable' ||
       code === 'functions/internal'
-    ) {
+    );
+  }
+  private message(e: unknown) {
+    if (this.uncertainResult(e)) {
       if (this.step() === 3)
         return 'Your document is saved. The advisor could not connect. Try opening the chat again.';
+      if (this.step() === 2)
+        return 'Your content was saved. We could not confirm whether it was read. Check the saved review to continue.';
+      if ((e as { code?: string }).code === 'functions/internal')
+        return 'The review service had a problem. Please try again.';
       if (this.credential())
         return 'The connection was interrupted. Check your review below before retrying.';
       return 'Could not reach the review service. Check your connection and try again.';
@@ -277,20 +286,32 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
         this.abort.signal,
       );
       this.uploadUrl = '';
+      this.uploadCompleted = true;
     }
     this.percent.set(null);
     this.step.set(2);
     this.status.set(
       this.file || this.view()?.bytes ? 'Reading your document…' : 'Reading your idea…',
     );
-    const v = await this.api.advance(this.credential()!);
+    const c = this.credential()!;
+    let v: ReviewView;
+    try {
+      v = await this.api.advance(c);
+    } catch (error) {
+      if (!this.uncertainResult(error) || this.destroyed) throw error;
+      // The reader can persist the source even if the callable response fails.
+      // Check that same review before retrying any work or replacing its file.
+      this.status.set('Checking your saved review…');
+      v = await this.api.read(c);
+    }
     if (this.destroyed) return;
     this.applyView(v);
+    this.waitingForHost = !!v.reading;
     if (v.state === 'ready') await this.enter(v.hostCardId);
   }
   async retryRead() {
     await this.run('Preparing your document…', async () => {
-      if (this.view()?.state === 'uploading') {
+      if (this.needsUpload) {
         if (!this.file) throw new Error('Choose your original file again to retry the upload.');
         this.step.set(1);
         const ticket = await this.api.call<{ uploadUrl: string }>(
@@ -311,7 +332,18 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
     const c = this.credential();
     if (!c) return;
     const v = await this.api.read(c);
-    if (!this.destroyed && this.credential() === c) this.applyView(v);
+    if (this.destroyed || this.credential() !== c) return;
+    this.applyView(v);
+    if (this.waitingForHost && !v.reading) {
+      this.waitingForHost = false;
+      if (v.state === 'ready') {
+        if (this.busy()) await this.enter(v.hostCardId);
+        else await this.discuss(v.hostCardId);
+      }
+    }
+  }
+  get needsUpload() {
+    return this.view()?.state === 'uploading' && !this.uploadCompleted;
   }
   private applyView(v: ReviewView) {
     if (
@@ -431,6 +463,8 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
     this.sources.set([]);
     this.file = null;
     this.uploadUrl = '';
+    this.uploadCompleted = false;
+    this.waitingForHost = false;
     this.pasted = '';
     this.consent = false;
     this.goal = '';

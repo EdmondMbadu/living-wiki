@@ -29,6 +29,12 @@ The public board stores only `{mastermind: {enabled, hostCardId}}`. Its existing
 
 Reviews expire after 30 days. The scheduled worker deletes expired originals and the entire nested review tree and removes expired jobs/rate limits. A visitor with the participant capability can delete earlier. Source content remains private to the review; AI and voice processing follows existing provider policies. This feature does not promise provider-side erasure beyond those policies.
 
+## Recovering a document review
+
+After a successful upload, a server error or timeout during reading can arrive even when the document was saved. The form checks that same private review and opens the host chat when the source is ready. If processing is still active, the form checks progress automatically. If reading stops, **Retry reading document** uses the stored file. A visitor who closed the form can use **Continue review** in the original tab.
+
+Mastermind reads PDFs with the serverless build of PDF.js and browser font loading disabled. The embedded-font regression test generates a two-page PDF using the project's Newsreader font and simulates an interrupted review. A PDF using only standard fonts does not exercise this case.
+
 ## Email and background recovery
 
 `mastermindReview` handles authenticated/capability-bound actions. `runMastermindJob` processes durable email/voice jobs; `maintainMastermindReviews` recovers jobs each minute and cleans expiry. Email statuses are `queued`, `sending`, `accepted` (SendGrid accepted, not a delivered-inbox guarantee), `failed` (definitive 4xx), or `uncertain`. Ambiguous outcomes are not automatically resent. A stale sending lease becomes uncertain. Explicit retry is rate-limited.

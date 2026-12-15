@@ -360,8 +360,10 @@ test('the actual displayed opening and visitor transfer request remain in the pr
 test('a real text PDF opens the host in one model call and proves access in text and voice', async () => {
   const { PDFDocument } = require('pdf-lib');
   const pdf = await PDFDocument.create();
-  pdf.addPage().drawText('Willow pilot. Our budget is $248 for 16 gardeners.');
-  pdf.addPage().drawText('A workshop will take place every Wednesday at Pine Hall.');
+  // At pdf-lib's default 24pt the last word extends past the visible page.
+  const layout = { x: 40, y: 700, size: 14 };
+  pdf.addPage().drawText('Willow pilot. Our budget is $248 for 16 gardeners.', layout);
+  pdf.addPage().drawText('A workshop will take place every Wednesday at Pine Hall.', layout);
   const bytes = Buffer.from(await pdf.save());
   const originalBucket = storage.bucket;
   const file = {
@@ -414,6 +416,48 @@ test('a real text PDF opens the host in one model call and proves access in text
     assert.equal((await call('read', c)).turns.length, 9);
   } finally {
     customReply = null;
+    storage.bucket = originalBucket;
+  }
+});
+
+test('a saved PDF with embedded fonts can resume after a reader crash in Node', async () => {
+  const { PDFDocument } = require('pdf-lib');
+  const pdf = await PDFDocument.create();
+  pdf.registerFontkit(require('@pdf-lib/fontkit'));
+  const font = await pdf.embedFont(
+    await readFile(new URL('../../public/assets/talkthrus/newsreader-regular.ttf', import.meta.url)),
+    { subset: true },
+  );
+  const layout = { font, x: 40, y: 700, size: 14 };
+  pdf.addPage().drawText('The materials budget is $248 for 16 gardeners.', layout);
+  pdf.addPage().drawText('Registration closes on March 8 at Pine Hall.', layout);
+  const bytes = Buffer.from(await pdf.save());
+  const originalBucket = storage.bucket;
+  let uploads = 0;
+  const file = {
+    createResumableUpload: async () => [`https://example.test/upload/${++uploads}`],
+    getMetadata: async () => [{ size: bytes.length }],
+    download: async () => [bytes],
+  };
+  storage.bucket = () => ({ file: () => file });
+  try {
+    const c = await create({ text: '', filename: 'Embedded.pdf', bytes: bytes.length });
+    const ref = db.doc('mastermind_reviews/' + c.sessionId);
+    await ref.update({ state: 'reading', ingestLease: { token: 'interrupted', until: Date.now() - 1 } });
+    const before = prompts.length;
+    const { view } = await call('ingest', { ...c, returnView: true });
+    // The previous parser threw in an asynchronous font callback after returning text.
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(view.state, 'ready');
+    assert.equal(view.warning, '');
+    assert.equal(view.reading, false);
+    assert.equal(uploads, 1);
+    assert.equal(prompts.length, before);
+    const passages = await f.reviewPassages(ref);
+    assert.deepEqual(passages.map(p => p.location), ['Page 1', 'Page 2']);
+    assert.match(passages[0].text, /\$248/);
+    assert.match(passages[1].text, /March 8 at Pine Hall/);
+  } finally {
     storage.bucket = originalBucket;
   }
 });

@@ -1,4 +1,3 @@
-import pdf from 'pdf-parse';
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { ReviewPassage } from './mastermind-model';
 
@@ -18,47 +17,64 @@ const visualPrompt = [
   'Leave unreadable or blank pages empty. Do not summarize or invent content. For over 60 pages return an empty pages array.',
 ].join(' ');
 
-type TextItem = { str: string; transform: number[] };
-type Page = {
-  pageNumber: number;
-  getTextContent(): Promise<{ items: TextItem[] }>;
-  getOperatorList(): Promise<{ fnArray: number[] }>;
-};
-
-// pdf-parse wraps PDF.js. Its bundled version uses Buffer.slice as a copy when
-// decoding compressed streams. Give it a plain Uint8Array so it really is one.
+// Use the serverless PDF.js build. The old browser font loader throws outside
+// the page promise for embedded fonts, aborting the whole callable in Node.
 async function textPages(buffer: Buffer, pages: Map<number, string>) {
-  const result = await pdf(Uint8Array.from(buffer) as Buffer, {
-    max: pageLimit,
-    pagerender: async (page: Page) => {
-      const { items } = await page.getTextContent();
-      const value = items
-        .map(
-          (item, i) =>
-            (i && items[i - 1].transform[5] !== item.transform[5] ? '\n' : ' ') + item.str,
-        )
-        .join('')
-        .trim();
-      if (
-        value.length < 20 ||
-        /[\u0000-\u0008\ufffd]/.test(value) ||
-        !/[\p{L}\p{N}]{2}/u.test(value)
-      )
-        return '';
-      // PDF.js OPS: stroke/fill, shading, XObjects and image paints. Keep
-      // illustrated pages on the visual reader even if they have a text layer.
-      const { fnArray } = await page.getOperatorList();
-      if (
-        !fnArray.some(
-          (op) => (op >= 20 && op <= 27) || op === 62 || op === 66 || (op >= 82 && op <= 90),
-        )
-      ) {
-        pages.set(page.pageNumber, value);
-      }
-      return '';
-    },
+  const { getResolvedPDFJS } = require('unpdf') as {
+    getResolvedPDFJS(): Promise<typeof import('unpdf/dist/pdfjs.mjs')>;
+  };
+  const { getDocument, OPS } = await getResolvedPDFJS();
+  const task = getDocument({
+    // PDF.js can take ownership. Preserve the original for the visual reader.
+    data: Uint8Array.from(buffer),
+    disableFontFace: true,
+    useSystemFonts: false,
+    useWorkerFetch: false,
+    verbosity: 0,
   });
-  return result.numpages;
+  try {
+    const pdf = await task.promise;
+    if (pdf.numPages > pageLimit) return pdf.numPages;
+    for (let number = 1; number <= pdf.numPages; number++) {
+      const page = await pdf.getPage(number).catch(() => null);
+      if (!page) continue;
+      try {
+        const { items } = await page.getTextContent();
+        const value = items
+          .map((item) => ('str' in item ? item.str + (item.hasEOL ? '\n' : '') : ''))
+          .join('')
+          .trim();
+        if (
+          value.length < 20 ||
+          /[\u0000-\u0008\ufffd]/.test(value) ||
+          !/[\p{L}\p{N}]{2}/u.test(value)
+        ) {
+          continue;
+        }
+
+        // PDF.js may fold a fill/stroke into the first argument of constructPath.
+        const { fnArray, argsArray } = await page.getOperatorList();
+        const illustrated = fnArray.some((op, i) => {
+          const paint = op === OPS.constructPath ? argsArray[i]?.[0] : op;
+          return (
+            (paint >= OPS.stroke && paint <= OPS.closeEOFillStroke) ||
+            paint === OPS.rawFillPath ||
+            op === OPS.shadingFill ||
+            op === OPS.paintXObject ||
+            (op >= OPS.paintImageMaskXObject && op <= OPS.paintSolidColorImageMask)
+          );
+        });
+        if (!illustrated) pages.set(number, value);
+      } catch {
+        // A damaged page goes to visual reading without losing its neighbors.
+      } finally {
+        page.cleanup();
+      }
+    }
+    return pdf.numPages;
+  } finally {
+    await task.destroy();
+  }
 }
 
 export async function readReviewDocument(buffer: Buffer, type: string, read: VisualReader) {

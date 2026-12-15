@@ -259,13 +259,13 @@
           @if (v.reading) {
             <app-card-progress
               label="Reading your document…"
-              detail="This review will update automatically."
+              detail="Your content is saved. This review will update automatically."
             />
             @if (error()) {
               <button type="button" (click)="checkStatus()">Refresh</button>
             }
           } @else if (!v.readOnly) {
-            @if (v.state === 'uploading') {
+            @if (needsUpload) {
               @if (!file) {
                 <label
                   >Choose the original file to retry<input
@@ -277,16 +277,16 @@
               }
             } @else if (!error()) {
               <p role="alert">
-                {{ v.error || 'Reading was interrupted. You can try again without re-uploading.' }}
+                {{ v.error || 'Your content is saved. Retry reading it here without uploading again.' }}
               </p>
             }
             <button
               type="button"
               class="primary"
               (click)="retryRead()"
-              [disabled]="busy() || (v.state === 'uploading' && !file)"
+              [disabled]="busy() || (needsUpload && !file)"
             >
-              {{ v.state === 'uploading' ? 'Retry upload' : 'Retry reading document' }}
+              {{ needsUpload ? 'Retry upload' : 'Retry reading document' }}
             </button>
           }
         } @else {

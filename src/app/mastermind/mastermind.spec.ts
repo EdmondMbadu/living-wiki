@@ -206,6 +206,50 @@ describe('Private Mastermind workspace', () => {
     expect(f.componentInstance.talking()).toBeTrue();
     f.destroy();
   });
+  for (const initiallyReading of [false, true]) {
+    it(`recovers a 500 when the saved PDF is ${initiallyReading ? 'still processing' : 'already ready'}`, async () => {
+      const { f, c } = await fixture();
+      c.file = new File(['example'], 'pricing.pdf');
+      c.consent = true;
+      api.call.and.resolveTo({ ...credential, uploadUrl: 'first' });
+      const ready = { ...view(), filename: c.file.name, bytes: c.file.size };
+      api.read.and.resolveTo(initiallyReading ? { ...ready, state: 'reading', reading: true } : ready);
+      api.advance.and.callFake(async (_c: unknown, cardId?: string) => {
+        if (!cardId) throw { code: 'functions/internal' };
+        return { ...ready, feedback: [{ cardId, perspective: 'The budget is clear.' }] };
+      });
+      await c.start();
+      expect(api.read).toHaveBeenCalledOnceWith(credential);
+      if (initiallyReading) {
+        expect(c.talking()).toBeFalse();
+        api.read.and.resolveTo(ready);
+        await c.refresh();
+      }
+      expect(c.error()).toBe('');
+      expect(c.talking()).toBeTrue();
+      expect(api.advance.calls.allArgs()).toEqual([[credential], [credential, 'hill']]);
+      expect(api.upload).toHaveBeenCalledTimes(1);
+      f.destroy();
+    });
+  }
+  it('retries reading a confirmed upload when the server did not start processing', async () => {
+    const { f, c } = await fixture();
+    c.file = new File(['example'], 'pricing.pdf');
+    c.consent = true;
+    api.call.and.resolveTo({ ...credential, uploadUrl: 'first' });
+    api.read.and.resolveTo({ ...view(), state: 'uploading', filename: c.file.name, bytes: c.file.size });
+    api.advance.and.rejectWith({ code: 'functions/internal' });
+    await c.start();
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Retry reading document');
+    expect(f.nativeElement.textContent).not.toContain('connection was interrupted');
+    api.advance.and.resolveTo({ ...view(), feedback: [{ cardId: 'hill', perspective: 'Ready.' }] });
+    await c.retryRead();
+    expect(api.upload).toHaveBeenCalledTimes(1);
+    expect(api.call.calls.allArgs().map(args => args[0])).toEqual(['create']);
+    expect(c.talking()).toBeTrue();
+    f.destroy();
+  });
   it('recovers a failed upload with the original file and does not recreate the review', async () => {
     const { f, c } = await fixture();
     const file = new File(['example'], 'pricing.pdf');
