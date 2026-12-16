@@ -283,7 +283,8 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   readonly draftStatus = signal<'restored' | 'saved' | null>(null);
   private readonly designEditor = viewChild(AlterEgoDesignEditor);
   readonly interviewStep = signal<'questions' | 'avatar'>('questions');
-  readonly interviewQuestionsValid = computed(() => !!interviewSettings(this.interviewDraft()));
+  readonly interviewWizard = signal(false);
+  readonly interviewQuestionsValid = computed(() => !this.interviewWizard() && !!interviewSettings(this.interviewDraft()));
   readonly interviewDraft = signal<InterviewSettings>(structuredClone(INTERVIEW_DEFAULTS));
   readonly isInterviewSetup = computed(() => this.prefill()?.experience === 'interview' || !!this.editingCard()?.conversation.interview);
   readonly alterEgoDraft = signal<AlterEgoSettings>(structuredClone(ALTER_EGO_DEFAULTS));

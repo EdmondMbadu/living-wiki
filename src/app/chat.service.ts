@@ -691,6 +691,7 @@ export class ChatService {
     reviewKey?: string;
     reviewVersion?: number;
     reviewHandoff?: unknown;
+    discussionId?: string;
     interviewSessionId?: string;
     interviewKey?: string;
     eventVoiceHistoryVersion?: number;
@@ -724,6 +725,7 @@ export class ChatService {
     reviewKey?: string;
     reviewVersion?: number;
     reviewHandoff?: unknown;
+    discussionId?: string;
     interviewSessionId?: string;
     interviewKey?: string;
         eventVoiceHistoryVersion?: number;
@@ -751,7 +753,7 @@ export class ChatService {
       analyticsVisitorId: options.analyticsVisitorId,
       experience: options.experience,
       ...(options.experience === 'mastermind' ? {reviewSessionId:options.reviewSessionId,reviewKey:options.reviewKey,reviewVersion:options.reviewVersion,reviewHandoff:options.reviewHandoff} : {}),
-      ...(options.experience === 'interview' ? {interviewSessionId:options.interviewSessionId,interviewKey:options.interviewKey} : {}),
+      ...(options.experience === 'interview' ? {interviewSessionId:options.interviewSessionId,interviewKey:options.interviewKey,discussionId:options.discussionId} : {}),
       ...(options.experience === 'alter-ego' ? {
         alterEgoSessionId: options.alterEgoSessionId,
         alterEgoKey: options.alterEgoKey,

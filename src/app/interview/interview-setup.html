@@ -6,6 +6,135 @@
       <p>Collect private responses. Review confirmed interviews in Findings.</p>
     </div>
   </div>
+  @if (!wizard()) {
+    <button type="button" class="full" [disabled]="disabled()" (click)="wizard.set(true)">
+      <span aria-hidden="true" class="material-symbols-outlined">upload_file</span> Import questions
+      with AI
+    </button>
+  } @else {
+    <section class="question-editor wizard" aria-label="Question Wizard">
+      <div class="section-heading">
+        <h4>Question Wizard</h4>
+        <button type="button" [disabled]="importing()" (click)="closeWizard()">Cancel</button>
+      </div>
+      @if (preview(); as draft) {
+        <p class="hint">
+          Check the wording and choices. Select up to 12 of {{ draft.questions.length }} questions.
+          You can edit everything before saving.
+        </p>
+        @for (q of draft.questions; track q.id) {
+          <label class="check">
+            <input
+              type="checkbox"
+              [checked]="selected().includes(q.id)"
+              (change)="toggle(q.id)"
+              [disabled]="!selected().includes(q.id) && selected().length >= 12"
+            />
+            <span
+              >{{ q.text
+              }}<small
+                >{{ labels[q.kind || 'short'] }} · {{ q.required ? 'Required' : 'Optional' }}</small
+              >
+              @if (q.options) {
+                <small>{{ q.options.join(' · ') }}</small>
+              }
+              @if (q.warning) {
+                <small class="error">{{ q.warning }}</small>
+              }
+            </span>
+          </label>
+        }
+        @let copy = draft.suggestions;
+        @if (copy.title || copy.purpose || copy.introduction || copy.closing) {
+          <label class="check"
+            ><input type="checkbox" [(ngModel)]="useSuggestions" /> Use the suggested interview
+            details</label
+          >
+          <div class="notice">
+            @if (copy.title) {
+              <strong>{{ copy.title }}</strong>
+            }
+            @if (copy.purpose) {
+              <p>{{ copy.purpose }}</p>
+            }
+            @if (copy.introduction) {
+              <p><b>Welcome</b> · {{ copy.introduction }}</p>
+            }
+            @if (copy.closing) {
+              <p><b>Thank-you</b> · {{ copy.closing }}</p>
+            }
+          </div>
+        }
+        <p class="hint">
+          Applies {{ selected().length }} questions in Quick questions mode. Avatar and privacy
+          settings stay the same.
+        </p>
+        <div class="actions">
+          <button type="button" (click)="preview.set(null); file = undefined">Start over</button>
+          @if (settings().questions.length + selected().length <= 12) {
+            <button
+              type="button"
+              [disabled]="!selected().length || disabled()"
+              (click)="applyDraft(true)"
+            >
+              Append selected
+            </button>
+          }
+          <button
+            type="button"
+            class="primary"
+            [disabled]="!selected().length || disabled()"
+            (click)="applyDraft(false)"
+          >
+            Replace current questions
+          </button>
+        </div>
+      } @else {
+        <p class="hint">
+          Upload a text-based PDF, Word document (.docx) or TXT file up to 3 MB, or paste a list.
+          The AI will prepare a draft for you to review.
+        </p>
+        <label
+          >Question document<input
+            #upload
+            type="file"
+            accept=".pdf,.docx,.txt"
+            [disabled]="importing()"
+            (change)="file = upload.files?.[0]"
+        /></label>
+        @if (file) {
+          <button
+            type="button"
+            [disabled]="importing()"
+            (click)="file = undefined; upload.value = ''"
+          >
+            Remove file
+          </button>
+        } @else {
+          <label
+            >Or paste questions<textarea
+              rows="5"
+              [disabled]="importing()"
+              maxlength="40000"
+              [(ngModel)]="source"
+              placeholder="1. Would you visit again? Yes / No"
+            ></textarea>
+          </label>
+        }
+        <button
+          type="button"
+          class="primary full"
+          (click)="buildDraft()"
+          [disabled]="disabled() || importing() || (!file && !source.trim())"
+        >
+          {{ importing() ? 'Building your draft…' : 'Preview imported questions' }}
+        </button>
+        @if (importError()) {
+          <p role="alert" class="error">{{ importError() }}</p>
+        }
+      }
+    </section>
+  }
   <div class="formats" role="group" aria-label="Interview style">
     <button
       type="button"
@@ -87,10 +216,40 @@
             <option value="multiple">Choose several</option>
             <option value="short">Short answer</option>
             <option value="long">Long answer</option>
+            <option value="discussion">Open Field Conversation</option>
             <option value="rating">Rating · 1 to 5</option>
             <option value="date">Date</option>
           </select></label
         >
+        @if (q.kind === 'discussion') {
+          <p class="hint">
+            Your avatar reads this question. Guests can talk or type, then finish at any time.
+          </p>
+          <div class="formats">
+            <label
+              >Discussion time<select
+                [disabled]="disabled()"
+                [ngModel]="q.minutes ?? 2"
+                (ngModelChange)="question(i, 'minutes', $event)"
+              >
+                @for (n of minutes; track n) {
+                  <option [ngValue]="n">{{ n }} {{ n === 1 ? 'minute' : 'minutes' }}</option>
+                }
+              </select></label
+            >
+            <label
+              >Maximum follow-ups<select
+                [disabled]="disabled()"
+                [ngModel]="q.maxFollowups ?? 3"
+                (ngModelChange)="question(i, 'maxFollowups', $event)"
+              >
+                @for (n of [0, 1, 2, 3]; track n) {
+                  <option [ngValue]="n">{{ n === 0 ? 'Off' : n }}</option>
+                }
+              </select></label
+            >
+          </div>
+        }
         @if (q.kind === 'single' || q.kind === 'multiple') {
           @for (o of q.options; track $index; let j = $index) {
             <div class="option-editor">
@@ -224,6 +383,17 @@
     @for (q of settings().questions; track q.id; let i = $index) {
       <article class="answer">
         <h3>{{ i + 1 }}. {{ q.text || 'Write your question above' }}</h3>
+        @if (settings().mode === 'quick') {
+          <p class="hint">
+            {{ labels[q.kind || 'short'] }}
+            @if (q.kind === 'discussion') {
+              · {{ q.minutes ?? 2 }} min · Up to {{ q.maxFollowups ?? 3 }} follow-ups
+            }
+            @if (q.kind === 'single' || q.kind === 'multiple') {
+              · {{ q.options?.join(' · ') }}
+            }
+          </p>
+        }
         <p class="hint">
           {{
             q.required ? 'Response or explicit refusal required' : 'Optional · participant can skip'

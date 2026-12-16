@@ -42,7 +42,7 @@
           <button type="button" [attr.aria-current]="interviewStep() === 'questions' ? 'step' : null" [disabled]="saving()" (click)="interviewStep.set('questions')"><span>1. Questions</span></button>
           <button type="button" [attr.aria-current]="interviewStep() === 'avatar' ? 'step' : null" [disabled]="saving() || !draftReady() || !interviewQuestionsValid()" (click)="interviewStep.set('avatar')"><span>2. Avatar &amp; card</span></button>
         </nav>
-        @if (interviewStep() === 'questions') { <div class="talking-editor__body"><app-interview-setup [(settings)]="interviewDraft" [disabled]="saving() || !draftReady()" /></div> }
+        @if (interviewStep() === 'questions') { <div class="talking-editor__body"><app-interview-setup [(wizard)]="interviewWizard" [boardId]="boardId()" [(settings)]="interviewDraft" [disabled]="saving() || !draftReady()" /></div> }
       }
       @if (!isInterviewSetup() || interviewStep() === 'avatar') { <ng-container [ngTemplateOutlet]="avatarNavigation" /> }
     }

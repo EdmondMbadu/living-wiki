@@ -896,3 +896,291 @@ test('keeps the recap action and complete attachment for oversized or escaped an
   assert(Buffer.byteLength(message.html) < 90000);
   assert(Buffer.from(message.attachments[0].content, 'base64').toString().includes(text));
 });
+
+async function mixedSurvey(context, questions) {
+  const board = db.doc('boards/' + target.boardId);
+  const original = (await board.get()).get('cards');
+  const survey = { ...target, cardId: 'mixed-' + context.name.slice(0, 5) };
+  const first = original.find((c) => c.id === target.cardId);
+  const interview = { ...settings, mode: 'quick', questions };
+  await board.update({
+    cards: [
+      ...original,
+      { ...first, id: survey.cardId, conversation: { ...first.conversation, interview } },
+    ],
+  });
+  context.after(() => board.update({ cards: original }));
+  const c = await call('create', { ...survey, consent: true, consentVersion: 1, name: 'Visitor' });
+  const voice = {
+    ...survey,
+    atlasId: 'interview-atlas',
+    experience: 'interview',
+    interviewSessionId: c.sessionId,
+    interviewKey: c.key,
+    discussionId: 'talk',
+  };
+  return { survey, c, voice, ref: db.collection('interview_sessions').doc(c.sessionId) };
+}
+const topic = {
+  id: 'talk',
+  kind: 'discussion',
+  text: 'What could be improved?',
+  required: false,
+  minutes: 2,
+  maxFollowups: 1,
+};
+
+test('mixed survey preserves text turns, follow-up limits, revisions, skips, edits and exports', async (context) => {
+  const { survey, c, voice } = await mixedSurvey(context, [
+    { id: 'rating', text: 'Rate it', kind: 'rating', required: true },
+    topic,
+    { id: 'rsvp', text: 'Will you come back?', kind: 'yes-no', required: true },
+    { ...topic, id: 'second', text: 'More ideas?' },
+  ]);
+  const start = { ...c, questionId: 'talk' };
+  await assert.rejects(call('beginDiscussion', start), /current/);
+  await assert.rejects(f.interviewVoiceContext(voice, null), /current/);
+  await call('saveResponse', {
+    ...c,
+    revision: 0,
+    questionId: 'rating',
+    selections: [4],
+    requestId: 'r',
+  });
+  const { discussion } = await call('beginDiscussion', start);
+  assert.equal(discussion.deadline - discussion.startedAt, 120000);
+  assert.deepEqual((await call('beginDiscussion', start)).discussion, discussion);
+  await assert.rejects(
+    call('saveResponse', { ...start, revision: 1, requestId: 'bypass', text: 'x' }),
+    /discussion/,
+  );
+  await assert.rejects(
+    call('append', { ...c, turns: [{ id: 'fake', role: 'user', text: 'invalid' }] }),
+    /active discussion/,
+  );
+  await assert.rejects(
+    f.interviewVoiceContext({ ...voice, discussionId: 'second' }, null),
+    /current/,
+  );
+  const instruction = await f.interviewVoiceContext(voice, null);
+  assert.match(instruction, /What could be improved/);
+  assert.doesNotMatch(instruction, /Rate it|Will you come back/);
+  reply = { followup: 'What would make that easier?' };
+  const request = { ...start, answer: 'Finding people.', requestId: 'a' };
+  const result = await call('ask', request);
+  assert.equal(result.complete, false);
+  assert.equal(result.answer, reply.followup);
+  assert.deepEqual(await call('ask', request), result);
+  const next = await call('ask', { ...start, answer: 'A map.', requestId: 'b' });
+  assert.equal(next.complete, true);
+  await assert.rejects(call('ask', { ...request, requestId: 'c' }), /ended/);
+  await call('finishDiscussion', start);
+  await call('finishDiscussion', start);
+  let v = await call('read', c);
+  assert.equal(v.questionIndex, 2);
+  assert.equal(v.responses.talk.text, 'Finding people.\nA map.');
+  assert.deepEqual(
+    v.turns.map((t) => t.text),
+    ['Rate it', '5', topic.text, 'Finding people.', reply.followup, 'A map.'],
+  );
+  await assert.rejects(
+    call('saveResponse', {
+      ...c,
+      revision: v.revision,
+      turnId: result.agentTurnId,
+      text: 'changed',
+      requestId: 'badedit',
+    }),
+    /own replies/,
+  );
+  await call('saveResponse', {
+    ...c,
+    revision: v.revision,
+    questionId: 'rsvp',
+    selections: [0],
+    requestId: 'rsvp',
+  });
+  await call('saveResponse', {
+    ...c,
+    revision: v.revision + 1,
+    questionId: 'second',
+    requestId: 'skip',
+    skip: true,
+  });
+  await call('saveResponse', {
+    ...c,
+    revision: v.revision + 2,
+    turnId: next.userTurnId,
+    text: 'A larger map.',
+    requestId: 'edit',
+  });
+  await call('saveResponse', {
+    ...c,
+    revision: v.revision + 3,
+    questionId: 'rating',
+    selections: [3],
+    requestId: 'rating',
+  });
+  v = await call('read', c);
+  assert.equal(v.responses.talk.text, 'Finding people.\nA larger map.');
+  assert.equal(v.turns[1].text, '4');
+  assert.equal(v.turns[5].text, 'A larger map.');
+  assert.equal(v.turns.at(-1).text, 'Skipped');
+  await call('submit', {
+    ...c,
+    revision: v.revision,
+    name: 'Visitor',
+    emailConsent: true,
+    email: 'pilot@example.org',
+  });
+  reply = {};
+  await f.processInterviewJob('session_' + c.sessionId + '_' + v.revision);
+  assert.match(sent.at(-1).text, /A larger map/);
+  const state = (await db.collection('interview_findings').get()).docs.find(
+    (d) => d.get('cardId') === survey.cardId,
+  );
+  reply = {
+    text: 'Wayfinding',
+    discussionThemes: [
+      {
+        version: v.questionVersion,
+        questionId: 'talk',
+        label: 'Maps',
+        sessionIds: [c.sessionId, c.sessionId, 'fake'],
+      },
+      {
+        version: v.questionVersion,
+        questionId: 'second',
+        label: 'Ignored',
+        sessionIds: [c.sessionId],
+      },
+    ],
+  };
+  await f.processInterviewJob('findings_' + state.id + '_' + state.get('revision'));
+  const report = await call('findings', survey, 'interview-owner');
+  assert.deepEqual(report.questionTotals[1].themes, [
+    { label: 'Maps', count: 1, sessionIds: [c.sessionId] },
+  ]);
+  assert.equal(report.questionTotals[3].themes, undefined);
+  assert.equal(report.questionTotals[1].answered, 1);
+  assert.equal(report.questionTotals[3].skipped, 1);
+  const exported = await call('export', survey, 'interview-owner');
+  assert.match(exported.rows[0].answers[1].discussion, /Interviewer: What would make that easier/);
+  assert.match(exported.rows[0].answers[1].discussion, /Guest: A larger map/);
+  assert.equal(exported.rows[0].answers[1].answer, 'Finding people.\nA larger map.');
+});
+
+test('voice discussion waits for provider verification, supports edits and blocks reuse on later questions', async (context) => {
+  const { c, voice } = await mixedSurvey(context, [topic, { ...topic, id: 'extra' }]);
+  const data = { ...c, questionId: 'talk' },
+    nonce = 'card_discussion_voice';
+  await call('beginDiscussion', data);
+  await f.registerInterviewVoice(voice, nonce, 'agent1');
+  await call('voice', { ...c, nonce, conversationId: 'conv1', ended: true });
+  await call('append', { ...c, nonce, turns: [{ id: 'partial', role: 'user', text: 'Draft' }] });
+  await assert.rejects(call('finishDiscussion', data), /saving/);
+  context.mock.method(globalThis, 'fetch', async () =>
+    Response.json({
+      user_id: nonce,
+      agent_id: 'agent1',
+      conversation_id: 'conv1',
+      status: 'done',
+      transcript: [
+        { role: 'agent', message: topic.text },
+        { role: 'user', message: 'Accessible paths.' },
+        { role: 'agent', message: 'Where?' },
+        { role: 'user', message: 'North entrance.' },
+      ],
+    }),
+  );
+  await call('sync', c);
+  await call('finishDiscussion', data);
+  const v = await call('read', c);
+  assert.equal(v.turns.length, 4);
+  assert.equal(v.responses.talk.text, 'Accessible paths.\nNorth entrance.');
+  assert(!v.turns.some((t) => t.text === 'Draft'));
+  await call('saveResponse', {
+    ...c,
+    revision: v.revision,
+    requestId: 'edit',
+    turnId: v.turns[3].id,
+    text: 'South entrance.',
+  });
+  assert.equal((await call('read', c)).responses.talk.text, 'Accessible paths.\nSouth entrance.');
+  await call('beginDiscussion', { ...c, questionId: 'extra' });
+  await assert.rejects(f.registerInterviewVoice(voice, 'wrong_nonce', 'agent1'), /current/);
+  await assert.rejects(f.interviewVoiceContext(voice, null), /current/);
+});
+
+test('timer survives resume, rejects new exchanges and allows a required written fallback', async (context) => {
+  const { c, voice, ref } = await mixedSurvey(context, [{ ...topic, required: true }]);
+  const data = { ...c, questionId: 'talk' };
+  await call('beginDiscussion', data);
+  await ref.update({ 'discussion.deadline': Date.now() - 100 });
+  assert((await call('beginDiscussion', data)).discussion.deadline < Date.now());
+  await assert.rejects(f.interviewVoiceContext(voice, null), /ended/);
+  await assert.rejects(call('ask', { ...data, answer: 'late', requestId: 'late' }), /ended/);
+  await assert.rejects(call('finishDiscussion', data), /response/);
+  await call('finishDiscussion', { ...data, text: 'No further comments.' });
+  const v = await call('read', c);
+  assert.equal(v.questionIndex, 1);
+  assert.equal(v.responses.talk.text, 'No further comments.');
+  assert.equal(v.turns.length, 2);
+});
+
+test('wizard checks edit access, accepts pasted and uploaded text, preserves choices and flags uncertain drafts', async () => {
+  const input = { boardId: target.boardId, text: 'Choose one: Red, Green' };
+  await assert.rejects(call('importQuestions', input), /Sign in/);
+  await assert.rejects(call('importQuestions', input, 'unrelated-user'), /permission/);
+  const run = (data) =>
+    call('importQuestions', { boardId: target.boardId, ...data }, 'interview-owner');
+  await assert.rejects(run({ file: { type: 'pdf', base64: 'YWJj' } }), /read/);
+  await assert.rejects(
+    run({ file: { type: 'txt', base64: Buffer.from('   ').toString('base64') } }),
+    /readable/,
+  );
+  reply = {
+    title: 'Favorite colors',
+    questions: [
+      {
+        kind: 'single',
+        text: 'Choose one',
+        options: ['Red', 'Green'],
+        id: 'ignore',
+        required: true,
+      },
+      { kind: 'single', text: 'Bad choices', options: ['Red', 'red'] },
+      ...Array.from({ length: 11 }, () => topic),
+    ],
+  };
+  const a = await run(input);
+  const b = await run({
+    file: { type: 'txt', base64: Buffer.from(input.text).toString('base64') },
+  });
+  assert.equal(a.questions.length, 13);
+  assert.equal(b.suggestions.title, reply.title);
+  assert.deepEqual(b.questions[0].options, ['Red', 'Green']);
+  assert.notEqual(a.questions[0].id, 'ignore');
+  assert.notEqual(a.questions[0].id, b.questions[0].id);
+  assert.match(a.questions[1].warning, /choices/);
+  assert.equal(a.questions[2].minutes, 2);
+  assert.equal(a.questions[2].maxFollowups, 3);
+  const { PDFDocument } = require('pdf-lib');
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText('What about a PDF survey?');
+  await run({
+    file: {
+      type: 'pdf',
+      base64: Buffer.from(await pdf.save({ useObjectStreams: false })).toString('base64'),
+    },
+  });
+  assert.match(prompts.at(-1), /PDF survey/);
+  const Zip = require('jszip');
+  const zip = new Zip();
+  zip.file(
+    'word/document.xml',
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>What about a Word survey?</w:t></w:r></w:p></w:body></w:document>',
+  );
+  await run({ file: { type: 'docx', base64: await zip.generateAsync({ type: 'base64' }) } });
+  assert.match(prompts.at(-1), /Word survey/);
+});

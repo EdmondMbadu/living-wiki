@@ -1,4 +1,5 @@
 import { MastermindService } from '../mastermind/mastermind.service';
+import { InterviewGuest } from '../interview/interview-guest';
 import { InterviewService } from '../interview/interview.service';
 import { INTERVIEW_DEFAULTS } from '../../../functions/src/interview-model';
 import { TalkingCardTransferService } from '../talking-card-conversation/talking-card-transfer.service';
@@ -79,6 +80,8 @@ describe('TalkingCardConversationComponent', () => {
     quote: jasmine.createSpy('quoteVoiceCredits'),
   };
   const authService = {
+    uid: () => authUser()?.uid || '',
+    waitForReady: async () => {},
     initialized: authInitialized,
     user: authUser,
     isAuthenticated: signedIn,
@@ -117,7 +120,7 @@ describe('TalkingCardConversationComponent', () => {
     voiceCredits.quote.calls.reset();
     voiceCredits.quote.and.resolveTo({ seconds: 75 });
     await TestBed.configureTestingModule({
-      imports: [TalkingCardConversationComponent],
+      imports: [TalkingCardConversationComponent, InterviewGuest],
       providers: [
         {provide:TalkingCardTransferService,useValue:{receive:()=>null,directory:async()=>[],clear:()=>{},cancel:()=>{},decline:()=>{},earlier:()=>[],recap:(_b:unknown,_c:unknown,_n:unknown,t:unknown)=>t}},
         provideZonelessChangeDetection(),
@@ -348,16 +351,156 @@ describe('TalkingCardConversationComponent', () => {
     f.destroy();
   });
 
-  async function interviewFixture() {
+  it('keeps one private session from the questionnaire through a live text discussion and explicit confirmation', async () => {
+    const api = TestBed.inject(InterviewService);
+    const settings = {
+      ...INTERVIEW_DEFAULTS, mode: 'quick' as const, unnamed:true, emailPolicy:'disabled' as const,
+      questions: [
+        {id:'first',kind:'yes-no' as const,text:'Enjoy your visit?',required:true},
+        {id:'last',kind:'discussion' as const,text:'Any ideas?',required:false,minutes:2,maxFollowups:1},
+      ],
+    };
+    const credentials = {sessionId:'mixed-guest',key:'a'.repeat(64)};
+    const base = {sessionId:credentials.sessionId,settings,name:'Guest',status:'draft',revision:0,turns:[],language:'en',questionIndex:0};
+    const choice = {text:'Yes',sourceTurnIds:['answer_first'],selections:[0]};
+    const state = {...base,revision:2,questionIndex:1,responses:{first:choice},turns:[
+      {id:'prompt_first',role:'agent',text:'Enjoy your visit?'},
+      {id:'answer_first',role:'user',text:'Yes'},
+      {id:'prompt_last',role:'agent',text:'Any ideas?',questionId:'last'},
+      {id:'reply',role:'user',text:'Better maps.',questionId:'last'},
+    ]};
+    spyOn(api,'open').and.resolveTo({settings,atlasId:atlas.id,version:'v1'});
+    spyOn(api,'narration').and.rejectWith(new Error('No audio available'));
+    const create = spyOn(api,'create').and.resolveTo({...credentials,settings,name:'Guest'});
+    const read = spyOn(api,'readAll').and.resolveTo(base as never);
+    spyOn(api,'call').and.callFake(async(action:string)=>{
+      if(action==='saveResponse') return {response:choice,revision:1,questionIndex:1} as never;
+      if(action==='beginDiscussion') return {discussion:{questionId:'last',deadline:Date.now()+120000},serverTime:Date.now()} as never;
+      if(action==='finishDiscussion') {
+        read.and.resolveTo({...state,revision:3,questionIndex:2,responses:{first:choice,last:{text:'Better maps.',sourceTurnIds:['reply']}}} as never);
+        return {saved:true} as never;
+      }
+      throw new Error('Unexpected call '+action);
+    });
+    const ask = spyOn(api,'ask').and.callFake(async()=>{
+      read.and.resolveTo(state as never);
+      return {answer:'',questionIndex:1,userTurnId:'reply',agentTurnId:'',complete:true};
+    });
+    const submit = spyOn(api,'submit').and.resolveTo({submitted:true});
+    const f = TestBed.createComponent(InterviewGuest);
+    const root = f.nativeElement as HTMLElement;
+    const settle = async () => {
+      await new Promise(resolve=>setTimeout(resolve,0));
+      f.detectChanges();
+      await f.whenStable();
+    };
+    for (const [name,value] of Object.entries({boardId:'mixed-board',cardId:'mixed-card',hostName:'Interviewer',atlasId:atlas.id,settings}))
+      f.componentRef.setInput(name,value);
+    f.detectChanges();
+    await settle();
+    f.componentInstance.consent=true;
+    await f.componentInstance.start();
+    await settle();
+    root.querySelector<HTMLButtonElement>('.picks button')!.click();
+    await settle();
+    expect(root.textContent).toContain('Any ideas?');
+    root.querySelector<HTMLButtonElement>('.formats button:last-child')!.click();
+    await settle();
+    expect(root.textContent).toContain('Finish discussion');
+    expect(root.textContent).not.toContain('Enjoy your visit?');
+    const box = root.querySelector<HTMLTextAreaElement>('.talking-chat__composer textarea')!;
+    box.value='Better maps.';
+    box.dispatchEvent(new Event('input'));
+    await settle();
+    root.querySelector<HTMLButtonElement>('.talking-chat__composer button')!.click();
+    await settle();
+    expect(ask).toHaveBeenCalledWith(credentials,'Better maps.',jasmine.any(String),false,'last');
+    expect(root.textContent).toContain('Review your answers');
+    expect(root.textContent).toContain('Yes');
+    expect(root.textContent).toContain('Better maps.');
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled();
+    root.querySelector<HTMLButtonElement>('.confirm-block button')!.click();
+    await settle();
+    expect(submit).toHaveBeenCalledOnceWith(credentials,'Guest','',3);
+    expect(root.textContent).toContain('Your interview is submitted');
+    f.componentInstance.dismiss();
+    f.destroy();
+  });
+
+  async function interviewFixture(discussion = false) {
     const f=TestBed.createComponent(TalkingCardConversationComponent);
     f.componentRef.setInput('atlasId',atlas.id);f.componentRef.setInput('boardId','board');f.componentRef.setInput('cardId','interview');
     f.componentRef.setInput('interviewSession',{sessionId:'private-session',key:'a'.repeat(64)});
-    f.componentRef.setInput('interviewSettings',INTERVIEW_DEFAULTS);
+    f.componentRef.setInput('interviewSettings',discussion ? {...INTERVIEW_DEFAULTS,mode:'quick',
+      questions:[{id:'topic',kind:'discussion',text:'What was your experience?',minutes:2,maxFollowups:1,required:false}]} : INTERVIEW_DEFAULTS);
+    if(discussion) f.componentRef.setInput('discussionDeadline',Date.now()+120000);
     f.componentRef.setInput('initialInterviewTurns',[{id:'opening',role:'agent',text:'What was your experience?'}]);
     f.componentInstance.conversationMode.set('text');spyOn(f.componentInstance,'startVoice').and.resolveTo();
     f.detectChanges();await f.whenStable();
     return {f,c:f.componentInstance,api:TestBed.inject(InterviewService)};
   }
+  it('sends only the current discussion ID and finishes when the follow-up budget is spent',async()=>{
+    const {f,c,api}=await interviewFixture(true);
+    const finished=jasmine.createSpy('finished');
+    c.interviewFinished.subscribe(finished);
+    const ask=spyOn(api,'ask').and.resolveTo({answer:'Where?',questionIndex:0,complete:false,agentTurnId:'agent',userTurnId:'user'});
+    expect(c.discussionSeconds()).toBeGreaterThan(110);
+    expect(f.nativeElement.textContent).toContain('Finish discussion');
+    c.draft.set('We could use more signs.');
+    await c.send();
+    expect(ask.calls.mostRecent().args[4]).toBe('topic');
+    expect(finished).not.toHaveBeenCalled();
+    ask.and.resolveTo({answer:'',questionIndex:0,complete:true,agentTurnId:'agent2',userTurnId:'user2'});
+    c.draft.set('At the bus stop.');
+    await c.send(); await f.whenStable();
+    await new Promise(r=>setTimeout(r,0));
+    expect(finished).toHaveBeenCalledOnceWith(jasmine.objectContaining({interrupted:false}));
+    f.destroy();
+  });
+  it('ends a timed discussion once and returns unsent text to the questionnaire',async()=>{
+    const {f,c}=await interviewFixture(true);
+    c.draft.set('I am still typing');
+    const finished=jasmine.createSpy('finished');
+    c.interviewFinished.subscribe(finished);
+    f.componentRef.setInput('discussionDeadline',Date.now()-100);
+    f.detectChanges();
+    await new Promise(r=>setTimeout(r,650));
+    expect(finished).toHaveBeenCalledOnceWith(jasmine.objectContaining({interrupted:false,unsent:'I am still typing'}));
+    f.destroy();
+  });
+  it('opens a bound discussion in voice, avoids a second opening, and switches back to verified text',async()=>{
+    const {f,c,api}=await interviewFixture(true);
+    const client=await import('@elevenlabs/client');
+    const endSession=jasmine.createSpy('end').and.resolveTo();
+    const connect=spyOn(client.Conversation,'startSession').and.resolveTo({
+      endSession,getInputVolume:()=>0,getOutputVolume:()=>0,sendContextualUpdate:()=>{},
+    } as never);
+    spyOn(api,'language').and.resolveTo({});
+    const voice=spyOn(api,'voice').and.resolveTo({});
+    spyOn(api,'call').and.resolveTo({});
+    spyOn(api,'readAll').and.resolveTo({transcriptStatus:'verified',turns:[
+      {id:'prev',role:'user',questionId:'previous',text:'Unrelated'},
+      {id:'current',role:'user',questionId:'topic',text:'Verified'}
+    ]} as never);
+    chatService.createElevenLabsVoiceSession.and.resolveTo({
+      signedUrl:'wss://example.test',userId:'card_bound',firstMessageOverrideEnabled:true,
+      dynamicVariables:{atlas_persona_instruction:'Only this question'},
+    });
+    f.componentRef.setInput('discussionHeard',true);
+    (c.startVoice as jasmine.Spy).and.callThrough();
+    await c.setConversationMode('voice');
+    expect(chatService.createElevenLabsVoiceSession).toHaveBeenCalledWith(jasmine.objectContaining({experience:'interview',discussionId:'topic'}));
+    const options=connect.calls.mostRecent().args[0];
+    expect(options.overrides?.agent?.firstMessage).toBe('');
+    options.onConnect?.({conversationId:'conv_test'} as never);
+    await c.setConversationMode('text');
+    expect(voice).toHaveBeenCalledWith(jasmine.any(Object),'card_bound','conv_test',true);
+    expect(c.messages().map(t=>t.text)).toEqual(['Verified']);
+    expect(c.savingDiscussionVoice()).toBeFalse();
+    expect(endSession).toHaveBeenCalled();
+    f.destroy();
+  });
   it('routes interview answers through private storage without shared memory or ordinary recap endpoints',async()=>{
     const {f,c,api}=await interviewFixture();
     const ask=spyOn(api,'ask').and.resolveTo({answer:'What stood out?',questionIndex:1,complete:false,agentTurnId:'agent',userTurnId:'user'});

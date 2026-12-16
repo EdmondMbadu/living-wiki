@@ -3517,6 +3517,8 @@
                             <span class="material-symbols-outlined" [style.color]="cue.tint || '#d6e5f3'" aria-hidden="true">{{ cue.icon }}</span>
                             {{ cue.label }}
                           </span>
+                        } @else if (card.conversation?.interview) {
+                          <span class="talking-card-badge" i18n><span class="material-symbols-outlined">assignment</span> Interview Card</span>
                         } @else if (isTalkingCard(card)) {
                           <span class="talking-card-badge" i18n><span class="material-symbols-outlined">graphic_eq</span> Talking Card</span>
                         } @else if (isListingIntroCardPlaceholder(card)) {

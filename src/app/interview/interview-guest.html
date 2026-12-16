@@ -5,14 +5,19 @@
     [cardId]="cardId()"
     [cardTitle]="hostName()"
     [imageUrl]="hostImage()"
+    [discussionDeadline]="quick() ? discussionDeadline() : 0"
+    [discussionMode]="discussionMode()"
+    [discussionHeard]="discussionHeard()"
     [openingMessage]="
-      (view()?.turns?.length || 0) <= 1
-        ? view()?.turns?.[0]?.text || 'Welcome, ' + name
-        : 'Welcome back, ' + name + '. Let’s continue your interview.'
+      quick()
+        ? prompt()?.text || ''
+        : (view()?.turns?.length || 0) <= 1
+          ? view()?.turns?.[0]?.text || 'Welcome, ' + name
+          : 'Welcome back, ' + name + '. Let’s continue your interview.'
     "
     [interviewSession]="session"
     [interviewSettings]="effectiveSettings()"
-    [initialInterviewTurns]="view()?.turns || []"
+    [initialInterviewTurns]="quick() ? discussionTurns() : view()?.turns || []"
     [initialInterviewQuestionIndex]="view()?.questionIndex || 0"
     [publicVoiceCredits]="publicVoiceCredits()"
     [contentLanguage]="contentLanguage()"
@@ -59,7 +64,13 @@
           <p class="intro-meta">
             {{ updated() ? 'Updated · ' : '' }}{{ s.questions.length }}
             {{ s.questions.length === 1 ? 'question' : 'questions' }} ·
-            {{ quick() ? 'Choose or type your answers' : 'Talk or type at your pace' }}
+            {{
+              hasDiscussion()
+                ? 'Choose, type or talk with your interviewer'
+                : quick()
+                  ? 'Choose or type your answers'
+                  : 'Talk or type at your pace'
+            }}
           </p>
           <div class="speaker" [class.speaking]="playback() === 'playing'">
             @if (hostImage()) {
@@ -151,6 +162,12 @@
               />I agree to save my answers and share my confirmed interview with the owner and
               authorized admins.</label
             >
+            @if (hasDiscussion()) {
+              <p class="hint">
+                Voice is optional. If you speak, the voice provider retains recordings and
+                transcripts.
+              </p>
+            }
             <details class="privacy">
               <summary>Privacy, retention &amp; recap</summary>
               <p>{{ notice() }}</p>
@@ -214,7 +231,95 @@
         </p>
         <progress [value]="(position() || 0) + 1" [max]="s.questions.length"></progress>
         <h1 id="interview-title" tabindex="-1">{{ q.text }}</h1>
-        @if (options().length) {
+        @if (q.kind === 'discussion') {
+          <div class="speaker" [class.speaking]="playback() === 'playing'">
+            @if (hostImage()) {
+              <img [src]="hostImage()" alt="" />
+            } @else {
+              <span>{{ hostName().slice(0, 1) }}</span>
+            }
+            <div>
+              <strong>{{ hostName() }}</strong
+              ><small>Up to {{ q.minutes ?? 2 }} min · Talk or type</small>
+            </div>
+            <button type="button" class="voice-control" (click)="listen()" [disabled]="busy()">
+              {{
+                playback() === 'playing' || playback() === 'loading'
+                  ? 'Stop audio'
+                  : playback() === 'failed'
+                    ? 'Retry audio'
+                    : 'Hear question'
+              }}
+            </button>
+          </div>
+          @if (v.transcriptStatus === 'syncing') {
+            <p role="status" class="notice">
+              Saving your voice transcript… Your answers are saved in this tab.
+            </p>
+            <button type="button" class="full" (click)="refresh()" [disabled]="busy()">
+              Check again
+            </button>
+          } @else {
+            @if (!discussionEnded()) {
+              <p class="hint">
+                {{
+                  v.discussion
+                    ? 'Your discussion timer is running.'
+                    : 'The timer starts when you choose how to answer.'
+                }}
+                You can finish at any time.
+              </p>
+              <div class="formats">
+                <button
+                  type="button"
+                  class="primary"
+                  (click)="openDiscussion('voice')"
+                  [disabled]="busy()"
+                >
+                  <b>Talk with {{ hostName() }}</b>
+                </button>
+                <button type="button" (click)="openDiscussion('text')" [disabled]="busy()">
+                  <b>Type a reply</b>
+                </button>
+              </div>
+            } @else {
+              <p class="notice">
+                This discussion has ended.
+                {{
+                  hasReplies()
+                    ? 'Your sent replies are saved.'
+                    : 'You can still add a written reply.'
+                }}
+              </p>
+              @if (!hasReplies() || unsent) {
+                <label
+                  >Your reply<textarea
+                    rows="4"
+                    maxlength="6000"
+                    [(ngModel)]="response"
+                    [disabled]="busy()"
+                  ></textarea>
+                </label>
+              }
+            }
+            @if (v.discussion && (hasReplies() || discussionEnded() || !q.required)) {
+              <button
+                type="button"
+                class="full"
+                [disabled]="busy() || (q.required && !hasReplies() && !response.trim())"
+                (click)="endDiscussion()"
+              >
+                {{
+                  hasReplies() || response.trim()
+                    ? 'Finish discussion'
+                    : q.required
+                      ? 'Save reply'
+                      : 'Skip question'
+                }}
+              </button>
+            }
+          }
+        } @else if (options().length) {
           <p class="hint">
             {{
               q.kind === 'multiple'
@@ -260,7 +365,7 @@
             }
           </label>
         }
-        @if (!options().length || q.kind === 'multiple') {
+        @if (q.kind !== 'discussion' && (!options().length || q.kind === 'multiple')) {
           <button
             class="primary full"
             type="button"
@@ -277,20 +382,15 @@
           </button>
         }
         <div class="question-actions">
-          @if (position()) {
-            <button
-              type="button"
-              class="subtle"
-              (click)="go((position() || 0) - 1)"
-              [disabled]="busy()"
-            >
+          @if (previous() >= 0 && !v.discussion) {
+            <button type="button" class="subtle" (click)="go(previous())" [disabled]="busy()">
               ← Back
             </button>
           }
           @if (saved() && !busy()) {
             <span class="hint" role="status">✓ Saved</span>
           }
-          @if (!q.required) {
+          @if (!q.required && !v.discussion) {
             <button class="subtle" type="button" (click)="saveAnswer(true)" [disabled]="busy()">
               Skip
             </button>
@@ -345,15 +445,70 @@
             Please check your answers. You can edit anything you said before you confirm.
           </p>
         }
+        <ng-template #message let-t>
+          <article class="transcript-message" [class.user]="t.role === 'user'">
+            <header>
+              {{ t.role === 'user' ? 'You' : hostName() }}
+              @if (t.role === 'user' && !editing() && v.transcriptStatus !== 'syncing') {
+                <button type="button" class="edit" (click)="edit(t)" [disabled]="busy()">
+                  Edit
+                </button>
+              }
+            </header>
+            @if (editing() === t.id) {
+              <textarea
+                aria-label="Edit your response"
+                rows="4"
+                maxlength="40000"
+                [(ngModel)]="editText"
+                [disabled]="busy()"
+              ></textarea>
+              <div class="actions">
+                <button
+                  class="primary"
+                  type="button"
+                  [disabled]="busy() || !editText.trim()"
+                  (click)="saveAnswer()"
+                >
+                  Save change
+                </button>
+                <button type="button" [disabled]="busy()" (click)="editing.set('')">Cancel</button>
+              </div>
+            } @else {
+              <div dir="auto">{{ t.text }}</div>
+            }
+          </article>
+        </ng-template>
         @if (quick()) {
           @for (q of s.questions; track q.id; let i = $index) {
             @if (v.responses?.[q.id]; as a) {
               <article class="answer">
-                <button class="edit" type="button" [disabled]="busy()" (click)="go(i, true)">
-                  Edit
-                </button>
-                <h3>{{ q.text }}</h3>
-                <p>{{ a.text }}</p>
+                @if (q.kind === 'discussion') {
+                  <h3>{{ q.text }}</h3>
+                  @if (a.skipped) {
+                    <p>Skipped</p>
+                  } @else {
+                    @for (turn of turnsFor(q.id); track turn.id) {
+                      @if (turn.id !== 'prompt_' + q.id) {
+                        <ng-container
+                          [ngTemplateOutlet]="message"
+                          [ngTemplateOutletContext]="{ $implicit: turn }"
+                        />
+                      }
+                    }
+                  }
+                } @else {
+                  <button
+                    class="edit"
+                    type="button"
+                    [disabled]="busy() || !!editing()"
+                    (click)="go(i, true)"
+                  >
+                    Edit
+                  </button>
+                  <h3>{{ q.text }}</h3>
+                  <p>{{ a.text }}</p>
+                }
               </article>
             }
           }
@@ -364,40 +519,10 @@
           }
         } @else {
           @for (t of v.turns; track t.id) {
-            <article class="transcript-message" [class.user]="t.role === 'user'">
-              <header>
-                {{ t.role === 'user' ? 'You' : hostName() }}
-                @if (t.role === 'user' && !editing() && v.transcriptStatus !== 'syncing') {
-                  <button type="button" class="edit" (click)="edit(t)" [disabled]="busy()">
-                    Edit
-                  </button>
-                }
-              </header>
-              @if (editing() === t.id) {
-                <textarea
-                  aria-label="Edit your response"
-                  rows="4"
-                  maxlength="40000"
-                  [(ngModel)]="editText"
-                  [disabled]="busy()"
-                ></textarea>
-                <div class="actions">
-                  <button
-                    class="primary"
-                    type="button"
-                    [disabled]="busy() || !editText.trim()"
-                    (click)="saveAnswer()"
-                  >
-                    Save change
-                  </button>
-                  <button type="button" [disabled]="busy()" (click)="editing.set('')">
-                    Cancel
-                  </button>
-                </div>
-              } @else {
-                <div dir="auto">{{ t.text }}</div>
-              }
-            </article>
+            <ng-container
+              [ngTemplateOutlet]="message"
+              [ngTemplateOutletContext]="{ $implicit: t }"
+            />
           }
           @if (missing().length) {
             <div class="notice">

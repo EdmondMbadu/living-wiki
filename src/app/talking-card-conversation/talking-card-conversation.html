@@ -2,6 +2,7 @@
   <section
     class="talking-chat"
     [class.is-voice-mode]="conversationStage() === 'conversation' && conversationMode() === 'voice'"
+    [class.has-discussion]="!!discussion()"
     [class.has-event-guide]="!!eventGuide()"
     [class.has-recap]="conversationStage() !== 'conversation'"
     role="dialog"
@@ -138,14 +139,18 @@
       </div>
     }
     @if (interviewSession(); as interview) {
-      <section class="talking-chat__analytics-note" aria-live="polite">
-        @if (conversationMode() === 'text') {
+      <section class="talking-chat__analytics-note" [class.discussion-controls]="!!discussion()">
+        @if (discussion()) {
+          <span>Question {{ initialInterviewQuestionIndex()+1 }} of {{ interviewSettings()?.questions?.length }}</span>
+          <strong role="timer" aria-label="Time remaining" [class.ending]="discussionSeconds() <= 15">{{ formatVoiceTime(discussionSeconds()) }}</strong>
+        } @else if (conversationMode() === 'text') {
           @if (interviewQuestionIndex() < (interviewSettings()?.questions?.length || 0)) {
             <span>Question {{ interviewQuestionIndex()+1 }} of {{ interviewSettings()?.questions?.length }}</span>
             @if (!interviewSettings()?.questions?.[interviewQuestionIndex()]?.required) { <button type="button" [disabled]="submitting()" (click)="skipInterviewQuestion()">Skip optional question</button> }
           } @else { <span>All questions answered.</span> }
         } @else { <span>Guided interview · {{ interviewSettings()?.questions?.length }} approved questions</span> }
-        <button type="button" (click)="finishConversation('ended')" [disabled]="submitting() || finishingConversation() || interviewSaving()">Review answers</button>
+        <button type="button" (click)="finishConversation('ended')" [disabled]="submitting() || finishingConversation() || interviewSaving()">{{ discussion() ? 'Finish discussion' : 'Review answers' }}</button>
+        @if (savingDiscussionVoice()) { <span role="status">Saving your voice replies…</span> }
         @if(interviewSaving()){<span role="status">Saving your conversation…</span>}
         @if(interviewSaveError()){<p role="alert">{{interviewSaveError()}} <button type="button" [disabled]="interviewSaving()" (click)="flushInterviewTurns()">Retry saving</button></p>}
       </section>
@@ -305,14 +310,14 @@
           role="tab"
           [attr.aria-selected]="conversationMode() === 'voice'"
           [class.is-active]="conversationMode() === 'voice'"
-          [disabled]="loadingAtlas() || unavailable() || transferChecking() || transferring()" (click)="setConversationMode('voice')"
+          [disabled]="loadingAtlas() || unavailable() || transferChecking() || transferring() || savingDiscussionVoice() || (discussion() && submitting())" (click)="setConversationMode('voice')"
          i18n><span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span>Voice</button>
         <button
           type="button"
           role="tab"
           [attr.aria-selected]="conversationMode() === 'text'"
           [class.is-active]="conversationMode() === 'text'"
-          [disabled]="loadingAtlas() || unavailable() || transferChecking() || transferring()" (click)="setConversationMode('text')"
+          [disabled]="loadingAtlas() || unavailable() || transferChecking() || transferring() || savingDiscussionVoice() || (discussion() && submitting())" (click)="setConversationMode('text')"
          i18n><span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>Text</button>
       </div>
       }
@@ -481,7 +486,7 @@
           @if (submitting()) { <app-card-progress label="Preparing a reply…" detail="Your message was received. The character is preparing an answer." /> }
         </div>
 
-        @if (showStarters()) {
+        @if (!discussion() && showStarters()) {
           <div class="talking-chat__starters" [attr.dir]="contentDirection()" [attr.lang]="contentLocale()" aria-label="Suggested questions" i18n-aria-label>
             <span i18n>Try asking</span>
             <div>
@@ -494,8 +499,8 @@
 
         @if (errorMessage()) { <p class="talking-chat__error" role="alert">{{ errorMessage() }}</p> }
         <form class="talking-chat__composer" (submit)="$event.preventDefault(); send()">
-          <textarea [attr.dir]="contentDirection()" [attr.lang]="contentLocale()" rows="2" maxlength="2000" aria-label="Message" placeholder="Ask a question…" [ngModel]="draft()" (ngModelChange)="draft.set($event)" name="message" i18n-aria-label i18n-placeholder></textarea>
-          <button type="submit" [disabled]="!draft().trim() || submitting() || transferChecking() || transferring()" aria-label="Send message" i18n-aria-label><span class="material-symbols-outlined">arrow_upward</span></button>
+          <textarea [attr.dir]="contentDirection()" [attr.lang]="contentLocale()" rows="2" maxlength="2000" aria-label="Message" [placeholder]="discussion() ? 'Type your reply…' : replyPlaceholder"  [ngModel]="draft()" (ngModelChange)="draft.set($event)" name="message" i18n-aria-label></textarea>
+          <button type="submit" [disabled]="!draft().trim() || savingDiscussionVoice() || submitting() || transferChecking() || transferring()" aria-label="Send message" i18n-aria-label><span class="material-symbols-outlined">arrow_upward</span></button>
         </form>
         <p class="talking-chat__disclaimer" i18n>AI can make mistakes. Verify important information.</p>
         </div>

@@ -29639,16 +29639,16 @@
     "source": "Event",
     "file": "src/app/boards/card-creation.ts"
   },
-  "3529096864890526510": {
-    "source": "Interview · Quick",
+  "2919523844472770544": {
+    "source": "Interview Card",
     "file": "src/app/boards/card-creation.ts"
   },
   "6634231960955145278": {
     "source": "Song",
     "file": "src/app/boards/boards.ts"
   },
-  "7977573457487434067": {
-    "source": "Interview · Chat",
-    "file": "src/app/boards/card-creation.ts"
+  "4830155644263940201": {
+    "source": "{$START_TAG_SPAN}assignment{$CLOSE_TAG_SPAN} Interview Card",
+    "file": "src/app/boards/boards.html"
   }
 }

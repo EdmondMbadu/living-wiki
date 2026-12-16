@@ -598,3 +598,26 @@ a:focus-visible {
   width: 100%;
   white-space: pre-wrap;
 }
+
+.wizard {
+  background: color-mix(in srgb, var(--interview-green) 4%, var(--interview-surface));
+  overflow-wrap: anywhere;
+}
+.wizard .check {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--interview-line);
+}
+.wizard small {
+  display: block;
+  color: var(--interview-muted);
+  font-size: 12px;
+}
+.wizard .actions {
+  flex-wrap: wrap;
+}
+.wizard .notice p {
+  margin-block: 6px;
+}
+.formats > label {
+  min-width: 0;
+}

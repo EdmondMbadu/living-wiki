@@ -31,8 +31,8 @@ describe('admin card labels', () => {
   it('distinguishes every voice experience, including legacy conversation interviews', () => {
     const cards = [{}, {event:{}}, {alterEgo:{}}, {interview:{}}, {interview:{mode:'quick'}}];
     const labels = cards.map(extra => specialCardCue({conversation: {atlasId:'host', ...extra}, tags:['intro-card']}));
-    expect(labels.map(cue => cue?.label)).toEqual(['Talking Card','Event','Alter Ego','Interview · Chat','Interview · Quick']);
-    expect(new Set(labels.map(cue => cue?.icon)).size).toBe(cards.length);
+    expect(labels.map(cue => cue?.label)).toEqual(['Talking Card','Event','Alter Ego','Interview Card','Interview Card']);
+    expect(new Set(labels.map(cue => cue?.icon)).size).toBe(cards.length - 1);
   });
   it('recognizes existing special cards and leaves general cards to their own category', () => {
     expect(['story-intro','contact-card','qr-code-card','note'].map(tag => specialCardCue({tags:[tag]})?.label))

@@ -1,21 +1,35 @@
 # Interview Talking Cards
 
-Choose **Add card → Interview Talking Card**. The interview editor shares the avatar, voice, image and interruption controls with Talking Cards. Existing interviews open in **Conversation** mode. Each new session keeps a snapshot of the settings, question IDs and question version, even after the organizer changes the card.
+Choose **Add card → Interview Talking Card**. The interview editor shares the avatar, voice, image and interruption controls with Talking Cards. The board badge reads **Interview Card** in both formats. Cards created before the format selector default to **Conversation** mode. Each new session keeps a snapshot of the settings, question IDs and question version, even after the organizer changes the card.
 
 ## Author and share
 
 1. Choose **Conversation** for guided voice or text, or **Quick questions** for a structured questionnaire. An interview contains 1–12 ordered questions.
 2. Write a title, purpose and optional avatar welcome. The avatar reads the welcome exactly as written. If you leave it blank, the script uses the purpose. Guests see the question count and instructions separately. Browsers that block autoplay show **Play intro**. **Read intro** stops playback and reveals the text. Guests can start immediately, even while audio is loading.
-3. For quick questions, choose yes/no, one choice, several choices, short text, long text, rating from 1 to 5 or date. Custom choices require 2–20 distinct labels. The server validates selections against the version the guest started. Optional questions can be skipped. For conversations, choose whether to allow one neutral clarification per question. An explicit refusal counts as a response.
+3. For quick questions, choose yes/no, one choice, several choices, short text, long text, rating from 1 to 5, date or **Open Field Conversation**. Custom choices require 2–20 distinct labels. The server validates selections against the version the guest started. Optional questions can be skipped. For conversations, choose whether to allow one neutral clarification per question. An explicit refusal counts as a response.
 4. Choose **Optional**, **Required**, or **Off** for personal email. Collecting without names uses the label Guest and disables email collection. Avoid asking for identifying details in the prompts if names are unnecessary. A participant can still identify themselves in a response or voice recording.
 5. Set the avatar thank-you and retention period, then preview the interview. The preview does not create a session.
 6. Use **Card actions → Findings → Share interview** to copy a guest link, download a QR code, or open an email or WhatsApp invitation. These options use one permanent LivingWiki short link. If the short link is unavailable, the original card URL still works. Sharing does not grant board access. A top-level, visible card link opens the interview welcome. The sender must send any invitation themselves.
+
+## Open Field Conversation
+
+In **Quick questions**, add a question, select **Open Field Conversation** and write the exact opening you want the interviewer to speak. For example, “Thanks for your feedback. Is there anything else you’d like to discuss before we wrap up?” The default is optional with two minutes and up to three neutral follow-ups. Choose 1, 2, 3 or 5 minutes and zero to three follow-ups. The discussion can appear anywhere in the sequence and can be used more than once.
+
+Guests hear or read the question before choosing voice or text. The timer starts on that choice. The server keeps a deadline for the session and question so a reload or a change of input method does not grant another discussion period. The timer includes connection time. Voice availability and voice credit limits still apply. A guest can use text without granting microphone permission. The interviewer receives only the current discussion as context. During the last 15 seconds the interviewer is asked to wrap up.
+
+**Finish discussion** returns to the next question or the review screen after any voice verification completes. Closing the conversation window returns to the question, where guests can resume with the time remaining. A timeout preserves unsent text for the guest to check. A required discussion with no saved reply offers a written response after expiry. Guests can edit their own individual replies before they confirm the whole survey. No timer submits the survey.
+
+## Question Wizard
+
+Choose **Import questions with AI**. Paste a list or select a text-based PDF, DOCX or TXT file up to 3 MB. The importer accepts up to 40,000 characters and 60 proposed questions. It extracts text on the server and sends that text to the AI for a draft. The importer does not save the source document to the board or knowledge library.
+
+Check the proposed questions, answer types, choices and warnings. Select up to 12. Choose whether to use the suggested title, purpose, welcome and closing. **Append selected** appears when the combined list fits. **Replace current questions** replaces the list in the editor. Applying either option selects Quick questions. Review and edit the result before saving the card. Cancel leaves the survey unchanged. Avatar, voice, retention and identity settings stay unchanged.
 
 ## Avatar recordings
 
 When an owner saves a published card, LivingWiki requests both ElevenLabs recordings in the background. The welcome plays on a fresh visit and the thank-you plays once as the guest enters review, before confirmation or email delivery. If preparation fails, the guest screen can request a missing recording. If playback fails, the text is available immediately alongside **Retry audio**. There is no browser speech fallback.
 
-The server derives the scripts from the card or authorized interview session. It caches the two recordings separately by card, voice, synthesis model and spoken text. Editing questions or their order reuses the recordings. Changing one script only regenerates that message. Changing the selected voice regenerates both. Private Firestore documents under \`interview_audio\` contain the recording chunks. Access requires a fresh card authorization check. Cached messages do not include participant answers.
+The server derives the scripts from the card or authorized interview session. It caches recordings separately by card, voice, synthesis model and spoken text. Discussion openings are requested on demand for the current question using the private session snapshot. Editing questions or their order reuses the recordings. Changing one script only regenerates that message. Changing the selected voice regenerates both. Private Firestore documents under \`interview_audio\` contain the recording chunks. Access requires a fresh card authorization check. Cached messages do not include participant answers.
 
 ## Guest experience
 
@@ -34,11 +48,11 @@ The receipt includes the participant’s summary, answers, complete transcript a
 **Findings** is separate from **Analytics**. Only the board owner, platform administrators and active team administrators may open it. An avatar administrator alone cannot see responses. Drafts contribute to the progress count only. Completed interviews appear in these views.
 
 - **Overview** shows combined findings, themes with supporting interviews and session totals.
-- **Questions** shows counts per question version and links to the corresponding responses. Selection percentages use answered sessions as the denominator. Skips are counted separately. Multiple selections may sum to more than 100%.
+- **Questions** shows counts per question version and links to the corresponding responses. Selection percentages use answered sessions as the denominator. Skips are counted separately. Multiple selections may sum to more than 100%. Discussion results include total elapsed minutes and, when available, AI themes linked to supporting confirmed answers for that question version.
 - **Participants** provides search, personal summaries, transcript citations, transcript downloads, deliberate recap resend for previously requested email and deletion.
 - **Explore** answers organizer questions using ready summaries with validated links back to the supporting interviews. Check AI interpretations against the saved records. Use the structured counts for exact numbers. Explore supports up to 600 ready responses per query. Combined findings support 5,000 submissions per card.
 
-CSV and Excel exports contain private confirmed responses across the card. The client builds files locally. Print findings / Save PDF opens the browser print dialog with combined findings and question results. Keep exports private. Deleting a record revokes access and invalidates aggregate findings. Previously downloaded copies remain outside LivingWiki.
+CSV and Excel exports contain private confirmed responses across the card. Surveys with discussion exchanges include a **Discussion transcript** column. The per-question answer preview is capped at 6,000 characters. Full exchanges are retained in transcript downloads and exports. The client builds files locally. Print findings / Save PDF opens the browser print dialog with combined findings and question results. Keep exports private. Deleting a record revokes access and invalidates aggregate findings. Previously downloaded copies remain outside LivingWiki.
 
 ## Operations and validation
 

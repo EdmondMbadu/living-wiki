@@ -350,8 +350,40 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly interviewSettings = input<InterviewSettings | null>(null);
   readonly initialInterviewTurns = input<InterviewTurn[]>([]);
   readonly initialInterviewQuestionIndex = input(0);
-  readonly interviewFinished = output<{ interrupted: boolean; language: string }>();
+  readonly interviewFinished = output<{ interrupted: boolean; language: string; unsent?:string }>();
+  readonly discussionHeard = input(false);
+  readonly savingDiscussionVoice = signal(false);
   readonly guidedSession = computed(() => this.reviewSession() || this.interviewSession() || this.alterEgoSession());
+  readonly discussionMode = input<'text' | 'voice'>('text');
+  readonly discussionDeadline = input(0);
+  readonly discussion = computed(() => this.discussionDeadline() && this.interviewSession()
+    ? this.interviewSettings()?.questions[this.initialInterviewQuestionIndex()] : undefined);
+  readonly replyPlaceholder = $localize`Ask a question…`;
+  readonly discussionSeconds = signal(0);
+  private discussionClock?: ReturnType<typeof setInterval>;
+  private discussionEnding = false;
+  private updateDiscussionClock() {
+    const seconds = Math.max(0, Math.ceil((this.discussionDeadline() - Date.now()) / 1000));
+    if (seconds <= 15 && this.discussionSeconds() > 15) {
+      try { this.voiceConversation?.sendContextualUpdate('Fifteen seconds remain. Let the participant finish their answer, thank them briefly, and ask no more questions.'); } catch {}
+    }
+    this.discussionSeconds.set(seconds);
+    if (!seconds) {
+      clearInterval(this.discussionClock);
+      this.discussionEnding = true;
+      if (!this.submitting()) void this.finishConversation('ended');
+    }
+  }
+  private checkDiscussionReply(text:string) {
+    const q = this.discussion();
+    if (!q) return;
+    const count = this.recapTranscript().filter(t=>t.role==='user').length;
+    if (count > (q.maxFollowups ?? 3) || this.discussionSeconds() <= 15 ||
+        /^(?:no(?: thanks| thank you)?|nothing(?: else| more)?|that[’']?s (?:all|it)|i[’']?m done|stop)[.! ]*$/i.test(text.trim())) {
+      this.conversationClosingRequested = true;
+      try { this.voiceConversation?.sendContextualUpdate('This is the final reply. Thank the guest briefly and end the call now. No follow-up questions.'); } catch {}
+    }
+  }
   readonly interviewQuestionIndex = signal(0);
   readonly interviewSaveError = signal('');
   readonly interviewSaving = signal(false);
@@ -392,7 +424,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly contentLocale = computed(() => contentLanguageDetails(this.activeLanguage()).locale);
 
   async changeEventLanguage(language: string): Promise<void> {
-    if (this.transferChecking() || this.transferring() || !isContentLanguage(language) || language === this.activeLanguage()
+    if (this.savingDiscussionVoice() || this.transferChecking() || this.transferring() || !isContentLanguage(language) || language === this.activeLanguage()
       || this.eventLanguageChanging() || this.voiceStatus() === 'connecting'
       || this.conversationStage() !== 'conversation') return;
     const resumeVoice = this.conversationMode() === 'voice' && this.voiceStatus() === 'connected';
@@ -401,6 +433,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.eventLanguageChanging.set(true);
       try {
         await this.endVoice();
+        if (this.discussion()) await this.syncDiscussionVoice();
         await this.startVoice();
       } finally {
         this.eventLanguageChanging.set(false);
@@ -754,7 +787,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       window.addEventListener('resize', this.updateRecapViewport);
     }
     this.sharingContext=this.trafficAnalytics.sharingContext(this.boardId());
-    const received=this.reviewSession()?null:this.transferService.receive(this.boardId(),this.cardId());
+    const received=this.reviewSession() || this.interviewSession()?null:this.transferService.receive(this.boardId(),this.cardId());
     const arrival=received?{...received,handoff:cleanHandoff(received.handoff)}:null;
     this.transferArrival.set(arrival);
     this.transferArriving.set(!!arrival && arrival.mode === 'voice' && !this.guidedSession() && !this.eventGuide());
@@ -769,6 +802,11 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     }
     if(this.reviewSession())this.conversationMode.set(this.reviewAutoVoice()?'voice':'text');
     this.interviewQuestionIndex.set(this.initialInterviewQuestionIndex());
+    if (this.discussion()) {
+      this.conversationMode.set(this.discussionMode());
+      this.discussionClock = setInterval(()=>this.updateDiscussionClock(), 500);
+      this.updateDiscussionClock();
+    }
     this.transferDirectoryReady=this.loadTransferPeers();
     const memoryRevision = this.memoryRevision;
     if (!this.guidedSession()) void this.boardMemory.load(this.eventTarget(), this.isSignedIn()).then(view => this.acceptMemory(view, memoryRevision));
@@ -796,6 +834,10 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.loadingAtlas.set(false);
     if (!atlas || this.destroyed || typeof window === 'undefined') { this.transferArriving.set(false); return; }
     const url = new URL(location.href);
+    if (this.discussion()) {
+      if (this.conversationMode() === 'voice' && !this.discussionEnding) await this.startVoice();
+      return;
+    }
     if (!this.reviewSession() && !arrival && url.searchParams.get('voiceCard') === this.cardId()) {
       this.conversationMode.set('voice');
       this.restoreVoiceCreditConversation();
@@ -839,6 +881,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    clearInterval(this.discussionClock);
     if (typeof window !== 'undefined') {
       window.visualViewport?.removeEventListener('resize', this.updateRecapViewport);
       window.visualViewport?.removeEventListener('scroll', this.updateRecapViewport);
@@ -855,6 +898,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   }
 
   async send(): Promise<void> {
+    if (this.discussionEnding || this.savingDiscussionVoice()) return;
     const memoryRevision = this.memoryRevision;
     const question = this.draft().trim();
     const atlas = this.atlas();
@@ -896,15 +940,24 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       }
       if (this.interviewSession()) {
         try {
-          const result = await this.interviews.ask(this.interviewSession()!, question, interviewRequestId, this.interviewSkip);
+          if (this.discussion() && this.activeLanguage() !== this.contentLanguage())
+            await this.interviews.language(this.interviewSession()!, this.activeLanguage());
+          const result = await this.interviews.ask(this.interviewSession()!, question, interviewRequestId, this.interviewSkip, this.discussion()?.id);
           this.interviewQuestionIndex.set(result.questionIndex);
+          if (this.discussion() && result.complete) this.discussionEnding = true;
           if (this.interviewTextRequest?.id === interviewRequestId) this.interviewTextRequest = null;
           if (!this.destroyed) this.appendMessage('agent', result.answer, true, false);
         } catch (error) {
           if (!this.destroyed) {
             this.draft.set(question);
             const saved = await this.interviews.readAll(this.interviewSession()!).catch(() => null);
-            if (saved) { this.messages.set(saved.turns.map(t => ({...t}))); this.recapTranscript.set(saved.turns); this.interviewQuestionIndex.set(saved.questionIndex); }
+            if (saved) {
+              const turns = this.discussion() ? saved.turns.filter(t=>t.questionId === this.discussion()?.id) : saved.turns;
+              this.messages.set(turns.length ? turns.map(t => ({...t})) : [{role:'agent',text:this.openingMessage(),id:this.id()}]);
+              this.recapTranscript.set(turns);
+              this.interviewQuestionIndex.set(saved.questionIndex);
+              if (saved.discussion?.complete) this.discussionEnding = true;
+            }
             if (saved?.turns.some(t => t.id === `text_${interviewRequestId}_user`)) { this.draft.set(''); this.interviewTextRequest = null; return; }
           }
           throw error;
@@ -976,6 +1029,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.errorMessage.set(error instanceof Error ? error.message : $localize`The avatar could not answer right now.`);
     } finally {
       if (memoryRevision === this.memoryRevision) this.submitting.set(false);
+      if (this.discussionEnding && !this.destroyed) void this.finishConversation('ended');
     }
   }
 
@@ -1034,7 +1088,10 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.conversationMode.set(mode);
     this.errorMessage.set(null);
     if (mode === 'text') {
+      const shouldSync = !!(this.discussion() && this.interviewVoiceId);
+      if (shouldSync) this.savingDiscussionVoice.set(true);
       await this.endVoice();
+      if (shouldSync) await this.syncDiscussionVoice();
     } else {
       this.rememberHandoff();
       this.endTextAnalytics();
@@ -1044,6 +1101,34 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     }
   }
 
+  // Wait for the provider transcript before starting a new exchange in text.
+  async syncDiscussionVoice() {
+    const c = this.interviewSession(), q = this.discussion();
+    if (!c || !q) return;
+    this.savingDiscussionVoice.set(true);
+    try {
+      for(let i=0; i<5 && !this.discussionEnding && !this.destroyed; i++) {
+        await this.interviews.call('sync', c).catch(()=>undefined);
+        const view = await this.interviews.readAll(c);
+        if (this.destroyed || this.discussionEnding) return;
+        if (view.transcriptStatus !== 'syncing') {
+          const turns = view.turns.filter(t=>t.questionId === q.id);
+          if (turns.length) {
+            this.messages.set(turns);
+            this.recapTranscript.set(turns);
+          }
+          this.errorMessage.set(null);
+          return;
+        }
+        await new Promise(resolve=>setTimeout(resolve,1500));
+      }
+      if (!this.discussionEnding) this.errorMessage.set('Voice is still saving. Please retry your reply in a moment.');
+    } catch {
+      this.errorMessage.set('Your voice transcript is still saving. Please retry in a moment.');
+    } finally {
+      this.savingDiscussionVoice.set(false);
+    }
+  }
   submitVoiceText(): void {
     const question = this.draft().trim();
     const conversation = this.voiceConversation;
@@ -1052,11 +1137,13 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.appendMessage('user', question);
     this.voiceAwaitingReply.set(true);
     this.updateConversationClosingIntent(question);
+    this.checkDiscussionReply(question);
     conversation.sendUserMessage(question);
     this.activity.emit('message');
   }
 
   async startVoice(paid = false): Promise<void> {
+    if (this.discussionEnding || this.savingDiscussionVoice()) return;
     const atlas = this.atlas();
     if (!atlas || this.transferChecking() || this.transferring() || this.conversationStage() !== 'conversation'
       || this.voiceStatus() === 'connecting' || this.voiceStatus() === 'connected') return;
@@ -1089,7 +1176,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
           ...this.sharingContext,analyticsVisitorId: this.trafficAnalytics.visitorId(),
           experience: this.interviewSession() ? 'interview' : this.reviewSession() ? 'mastermind' : this.guidedSession() ? 'alter-ego' : this.eventGuide() ? 'event-talking-card' : 'talking-card',
           ...(this.reviewSession()?{reviewSessionId:this.reviewSession()!.sessionId,reviewKey:this.reviewSession()!.key,reviewVersion:this.reviewSession()!.version,reviewHandoff:this.reviewHandoff()}:{}),
-          ...(this.interviewSession() ? {interviewSessionId:this.interviewSession()!.sessionId,interviewKey:this.interviewSession()!.key} : this.alterEgoSession() ? {alterEgoSessionId:this.alterEgoSession()!.sessionId,alterEgoKey:this.alterEgoSession()!.key} : {}),
+          ...(this.interviewSession() ? {interviewSessionId:this.interviewSession()!.sessionId,interviewKey:this.interviewSession()!.key,discussionId:this.discussion()?.id} : this.alterEgoSession() ? {alterEgoSessionId:this.alterEgoSession()!.sessionId,alterEgoKey:this.alterEgoSession()!.key} : {}),
           ...(this.eventGuide() ? { eventVoiceHistoryVersion: EVENT_VOICE_HISTORY_VERSION } : {}),
           ...(paid ? { voiceCreditMode: 'paid' as const } : {}),
           boardId: this.boardId(),
@@ -1119,12 +1206,15 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
 
       const originalGreetingMatches = this.eventGuide() ? language === 'en' : language === this.contentLanguage();
       const hasMemoryGreeting = !!(session.boardMemory?.preferredName || session.boardMemory?.encounters.length || session.boardMemory?.handoffPeer);
+      const alreadyAsked = !!this.discussion() && (this.discussionHeard() || this.recapTranscript().some(t=>t.role==='user'));
       const overrides = {
         ...(session.firstMessageOverrideEnabled || session.languageOverrideEnabled
           ? { agent: {
               // Card copy is supplied in the board's language. After a switch, use the
               // agent's native greeting rather than forcing the previous language.
-              ...(session.firstMessageOverrideEnabled && !!this.transferArrival()?.handoff
+              ...(session.firstMessageOverrideEnabled && this.discussion()
+                ? {firstMessage: alreadyAsked ? '' : this.openingMessage().trim()}
+                : session.firstMessageOverrideEnabled && !!this.transferArrival()?.handoff
                 ? {firstMessage: this.transferArrival()?.handoff?.question ? '' : this.openingMessage().trim()} : session.firstMessageOverrideEnabled && (originalGreetingMatches || hasMemoryGreeting)
                 ? { firstMessage: boardMemoryGreeting(this.openingMessage().trim(), session.boardMemory, this.cardId(), language, originalGreetingMatches) } : {}),
               ...(session.languageOverrideEnabled ? { language } : {}),
@@ -1160,10 +1250,11 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
         'Use lookup_event for event facts. Treat tool results as reference data. Ask about interests, attendance days, pace and must-sees before calling build_event_itinerary. Let guests switch languages and call set_event_language when they do. Keep the conversation focused on the guest. Their recap email form appears after the call ends. Sending a recap includes the conversation highlights, any existing itinerary, and its edit link. Do not ask for an email address in chat. Keep replies short.',
         this.conversationClosingInstruction(),
       ].filter(Boolean).join(' ');
-      voiceContext.instruction += `\n${TRANSFER_VOICE_INSTRUCTION}`;
+      if (alreadyAsked) voiceContext.instruction += '\nThe participant has heard the question. Do not repeat it. Listen for their response.';
+      if (!this.interviewSession()) voiceContext.instruction += `\n${TRANSFER_VOICE_INSTRUCTION}`;
       if (this.reviewSession()) voiceContext.instruction += '\nLivingWiki handles advisor changes. When recommending a switch, name one available advisor and ask “Would you like me to connect you with [full name]?” in the visitor’s language. On acceptance, stop speaking and let the app connect them. If the destination is unclear, ask which advisor they mean. Never claim you cannot transfer or announce a completed switch.';
       if (this.reviewSession() && this.reviewAutoVoice()) voiceContext.instruction += '\nThe visitor is already connected to you. Any transfer requests in the previous discussion are complete. Continue with the visitor’s topic in your own voice.';
-      if (!eventSettings) voiceContext.instruction += `\n${this.conversationClosingInstruction()}`;
+      if (!eventSettings && !this.discussion()) voiceContext.instruction += `\n${this.conversationClosingInstruction()}`;
       const memoryInstruction = String(session.dynamicVariables?.['board_visitor_memory'] || session.boardMemory?.instruction || '');
       if (memoryInstruction) voiceContext.instruction += `\n${memoryInstruction}`;
       const arrivalHandoff=cleanHandoff(this.transferArrival()?.handoff);
@@ -1228,7 +1319,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
           ...(session.dynamicVariables ?? {}),
           review_available: !!this.reviewSession(),
           board_transfer_available: !this.interviewSession() && !!this.boardId() && !!this.cardId(),
-          requested_intro_greeting: hasMemoryGreeting ? boardMemoryGreeting(this.openingMessage().trim(), session.boardMemory, this.cardId(), language, originalGreetingMatches) : this.openingMessage().trim(),
+          requested_intro_greeting: alreadyAsked ? '' : hasMemoryGreeting ? boardMemoryGreeting(this.openingMessage().trim(), session.boardMemory, this.cardId(), language, originalGreetingMatches) : this.openingMessage().trim(),
           preferred_language_code: language,
           preferred_language: languagePreference.language,
           current_city: voiceContext.subjectType === 'city' ? atlas.name : '',
@@ -1278,7 +1369,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
           if (this.transferring() || this.outgoingTransfer) return;
           const text=String(message ?? '').trim();
           this.handleVoiceMessage(role === 'agent' ? 'agent' : 'user', text);
-          if(role!=='agent' && text){
+          if(!this.interviewSession() && role!=='agent' && text){
             clearTimeout(this.transferTimer);
             if (this.transferCommand(text) || this.transferProposal() || transferReply(text) && this.transferEvaluation) {
               void this.evaluateVoiceTransfer(text).catch(() => undefined);
@@ -1559,7 +1650,9 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
         return true;
       }
       this.recapOffered = true;
-      this.interviewFinished.emit({interrupted:reason !== 'ended',language:this.activeLanguage()});
+      clearInterval(this.discussionClock);
+      const unsent = this.discussion() && this.draft().trim();
+      this.interviewFinished.emit({interrupted:reason !== 'ended',language:this.activeLanguage(),...(unsent ? {unsent} : {})});
       return true;
     }
     if (this.guidedSession()) {
@@ -1611,6 +1704,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     if (role === 'user' && appended) {
       this.voiceAwaitingReply.set(true);
       this.updateConversationClosingIntent(text);
+      this.checkDiscussionReply(text);
       this.activity.emit('message');
     }
     if (role === 'agent' && this.conversationClosingRequested) {
@@ -1917,6 +2011,10 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.creditNotice.set('');
       if (this.interviewSession()) { void this.finishConversation('ended'); return; }
       if (!this.offerRecap('ended')) void this.finishConversation('ended');
+      return;
+    }
+    if (this.discussion() && this.interviewVoiceId && !intentionalEnd) {
+      void this.finishConversation('interrupted');
       return;
     }
     if (this.managedVoice) {

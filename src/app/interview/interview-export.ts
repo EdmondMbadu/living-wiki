@@ -7,9 +7,10 @@ export type ExportRow = {
   email: string;
   submittedAt: string;
   summary: string;
-  answers: Array<{ question: string; answer: string }>;
+  answers: Array<{ question: string; answer: string; discussion?: string }>;
 };
 export function exportCells(rows: ExportRow[]) {
+  const discussions = rows.some((row) => row.answers.some((a) => a.discussion));
   return [
     [
       'Interview',
@@ -20,6 +21,7 @@ export function exportCells(rows: ExportRow[]) {
       'Summary',
       'Question',
       'Response',
+      ...(discussions ? ['Discussion transcript'] : []),
     ],
     ...rows.flatMap((row) =>
       row.answers.map((a) => [
@@ -31,6 +33,7 @@ export function exportCells(rows: ExportRow[]) {
         row.summary,
         a.question,
         a.answer,
+        ...(discussions ? [a.discussion || ''] : []),
       ]),
     ),
   ];
@@ -89,7 +92,7 @@ export function workbook(cells: string[][]) {
     ),
     'xl/_rels/workbook.xml.rels': link('worksheet', 'worksheets/sheet1.xml'),
     'xl/worksheets/sheet1.xml': strToU8(
-      `<worksheet xmlns="${sheet}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="5" width="25" customWidth="1"/><col min="6" max="8" width="56" customWidth="1"/></cols><sheetData>${data}</sheetData><autoFilter ref="A1:H${cells.length}"/></worksheet>`,
+      `<worksheet xmlns="${sheet}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="5" width="25" customWidth="1"/><col min="6" max="9" width="56" customWidth="1"/></cols><sheetData>${data}</sheetData><autoFilter ref="A1:${cells[0]?.length > 8 ? 'I' : 'H'}${cells.length}"/></worksheet>`,
     ),
   });
 }

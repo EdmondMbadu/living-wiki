@@ -3,6 +3,7 @@ import { httpsCallable } from 'firebase/functions';
 import { getFirebaseFunctions } from '../firebase.client';
 import type {
   InterviewCredential,
+  Discussion,
   InterviewSettings,
   InterviewSummary,
   InterviewTurn,
@@ -12,6 +13,8 @@ import type {
 export type InterviewView = {
   sessionId: string;
   revision?: number;
+  discussion?: Discussion;
+  serverTime?: number;
   responses?: Record<string, SavedResponse>;
   status: 'draft' | 'submitted';
   name: string;
@@ -67,12 +70,19 @@ export class InterviewService {
       cardId,
     });
   }
-  async narration(boardId: string, cardId: string, version: string, closing?: InterviewCredential) {
+  async narration(
+    boardId: string,
+    cardId: string,
+    version: string,
+    closing?: InterviewCredential,
+    questionId?: string,
+  ) {
     const { audio } = await this.call<{ audio: string }>('audio', {
       boardId,
       cardId,
       version,
-      part: closing ? 'closing' : 'intro',
+      part: questionId ? 'discussion' : closing ? 'closing' : 'intro',
+      ...(questionId ? { questionId } : {}),
       ...closing,
     });
     if (!audio) throw new Error('Recording unavailable');
@@ -100,14 +110,20 @@ export class InterviewService {
     }
     return { ...first, turns, nextCursor: null };
   }
-  ask(credential: InterviewCredential, answer: string, requestId: string, skip = false) {
+  ask(
+    credential: InterviewCredential,
+    answer: string,
+    requestId: string,
+    skip = false,
+    questionId?: string,
+  ) {
     return this.call<{
       answer: string;
       agentTurnId: string;
       userTurnId: string;
       questionIndex: number;
       complete: boolean;
-    }>('ask', { ...credential, answer, requestId, skip });
+    }>('ask', { ...credential, answer, requestId, skip, ...(questionId ? { questionId } : {}) });
   }
   append(credential: InterviewCredential, turns: InterviewTurn[], nonce = '') {
     return this.call('append', { ...credential, turns, nonce });

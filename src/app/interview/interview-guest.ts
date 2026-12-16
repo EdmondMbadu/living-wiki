@@ -11,18 +11,21 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../auth.service';
-import { CardProgress } from '../card-progress/card-progress';
 import { TalkingCardConversationComponent } from '../talking-card-conversation/talking-card-conversation';
 import type { BoardTranslationLanguage } from '../boards/board-translation';
 import { trapCardDialogFocus } from '../boards/card-dialog-focus';
 import {
+  type Discussion,
+  questionnaireTurns,
   interviewEmail,
   interviewWelcome,
   interviewClosing,
   interviewSettings,
   choicesFor,
+  type InterviewQuestion,
   type InterviewTurn,
   type SavedResponse,
   interviewNotice,
@@ -33,7 +36,7 @@ import { InterviewService, type InterviewView } from './interview.service';
 
 @Component({
   selector: 'app-interview-guest',
-  imports: [FormsModule, CardProgress, TalkingCardConversationComponent],
+  imports: [NgTemplateOutlet, FormsModule, TalkingCardConversationComponent],
   templateUrl: './interview-guest.html',
   styleUrl: './interview.css',
 })
@@ -232,8 +235,33 @@ export class InterviewGuest implements OnInit, OnDestroy {
   );
   readonly welcome = computed(() => interviewWelcome(this.effectiveSettings()));
   readonly position = signal<number | null>(null);
-  readonly prompt = computed(() => this.effectiveSettings().questions[this.position() ?? -1]);
-  readonly options = computed(() => (this.prompt() ? choicesFor(this.prompt()) : []));
+  readonly prompt = computed<InterviewQuestion | undefined>(
+    () => this.effectiveSettings().questions[this.position() ?? -1],
+  );
+  readonly options = computed(() => {
+    const q = this.prompt();
+    return q ? choicesFor(q) : [];
+  });
+  readonly hasDiscussion = computed(
+    () => this.quick() && this.effectiveSettings().questions.some((q) => q.kind === 'discussion'),
+  );
+  readonly discussionMode = signal<'voice' | 'text'>('text');
+  readonly discussionDeadline = signal(0);
+  readonly discussionHeard = signal(false);
+  unsent = '';
+  readonly discussionEnded = signal(false);
+  readonly discussionTurns = computed(() => this.turnsFor(this.prompt()?.id || ''));
+  readonly hasReplies = computed(() => this.discussionTurns().some((t) => t.role === 'user'));
+  readonly previous = computed(() => {
+    let i = (this.position() ?? 0) - 1;
+    while (i >= 0 && this.effectiveSettings().questions[i].kind === 'discussion') i--;
+    return i;
+  });
+  private deadlineTimer?: ReturnType<typeof setTimeout>;
+  private finishAfterSync = false;
+  turnsFor(id: string) {
+    return this.view()?.turns.filter((t) => t.questionId === id) || [];
+  }
   readonly selected = signal<number[]>([]);
   readonly editing = signal('');
   readonly saved = signal(false);
@@ -265,7 +293,10 @@ export class InterviewGuest implements OnInit, OnDestroy {
     this.showScript.set(false);
     const run = ++this.voiceRun;
     const closing = this.credential() || undefined;
-    const key = closing?.sessionId || published.version;
+    const questionId = this.prompt()?.kind === 'discussion' ? this.prompt()?.id : undefined;
+    const key = questionId
+      ? closing?.sessionId + ':' + questionId
+      : closing?.sessionId || published.version;
     this.playback.set('loading');
     this.voiceTimer = setTimeout(() => {
       if (run === this.voiceRun) this.stopAudio('failed');
@@ -274,7 +305,15 @@ export class InterviewGuest implements OnInit, OnDestroy {
       if (this.narration?.key !== key) {
         this.narration = {
           key,
-          url: this.api.narration(this.boardId(), this.cardId(), published.version, closing),
+          url: questionId
+            ? this.api.narration(
+                this.boardId(),
+                this.cardId(),
+                published.version,
+                closing,
+                questionId,
+              )
+            : this.api.narration(this.boardId(), this.cardId(), published.version, closing),
         };
       }
       const url = await this.narration.url;
@@ -342,10 +381,92 @@ export class InterviewGuest implements OnInit, OnDestroy {
     this.stopAudio();
     this.revisiting = review;
     this.response = prior && !prior.skipped ? prior.text : '';
+    if (q.kind === 'discussion' && this.unsent) this.response = this.unsent;
     this.selected.set(prior?.selections || []);
     this.position.set(index);
+    clearTimeout(this.deadlineTimer);
+    this.discussionEnded.set(false);
+    if (q.kind === 'discussion') {
+      const view = this.view();
+      if (view?.discussion?.questionId === q.id) {
+        const remaining = Math.max(0, view.discussion.deadline - (view.serverTime || Date.now()));
+        this.discussionEnded.set(!!view.discussion.complete || !remaining || !!this.unsent);
+        if (!this.discussionEnded())
+          this.deadlineTimer = setTimeout(() => this.discussionEnded.set(true), remaining);
+      } else
+        queueMicrotask(() => {
+          if (this.prompt() === q && !this.talking() && !this.destroyed) void this.listen();
+        });
+    }
     this.error.set('');
     this.top();
+  }
+  async openDiscussion(mode: 'voice' | 'text') {
+    const c = this.credential(),
+      q = this.prompt(),
+      v = this.view();
+    if (!c || !v || q?.kind !== 'discussion' || this.busy() || this.talking()) return;
+    this.discussionHeard.set(this.playback() === 'ended');
+    this.stopAudio();
+    this.busy.set(true);
+    this.error.set('');
+    this.operation.set('Opening your discussion…');
+    try {
+      const session = await this.api.call<{ discussion: Discussion; serverTime: number }>(
+        'beginDiscussion',
+        { ...c, questionId: q.id },
+      );
+      if (this.destroyed) return;
+      this.view.set({ ...v, ...session });
+      const remaining = session.discussion.deadline - session.serverTime;
+      if (remaining <= 0 || session.discussion.complete) {
+        this.discussionEnded.set(true);
+        return;
+      }
+      clearTimeout(this.timer);
+      clearTimeout(this.deadlineTimer);
+      this.discussionMode.set(mode);
+      this.discussionDeadline.set(Date.now() + remaining);
+      this.talking.set(true);
+    } catch (e) {
+      this.error.set(this.message(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  async endDiscussion() {
+    const c = this.credential(),
+      q = this.prompt();
+    if (!c || q?.kind !== 'discussion' || this.busy()) return;
+    this.stopAudio();
+    this.busy.set(true);
+    this.error.set('');
+    this.operation.set('Saving your discussion…');
+    let done = false;
+    try {
+      await this.api.call('finishDiscussion', {
+        ...c,
+        questionId: q.id,
+        text: this.response.trim(),
+      });
+      const view = await this.api.readAll(c);
+      this.accept(view);
+      this.finishAfterSync = false;
+      this.unsent = '';
+      this.saved.set(true);
+      this.position.set(null);
+      if (view.questionIndex < view.settings.questions.length) this.go(view.questionIndex);
+      else {
+        done = true;
+        this.top();
+      }
+    } catch (e) {
+      this.error.set(this.message(e));
+      this.revealError();
+    } finally {
+      this.busy.set(false);
+      if (done) this.offerClosing();
+    }
   }
   choose(index: number) {
     if (this.busy()) return;
@@ -388,14 +509,7 @@ export class InterviewGuest implements OnInit, OnDestroy {
       if (q && result.response) {
         const a = result.response;
         const responses = { ...v.responses, [q.id]: a };
-        const turns = v.settings.questions.flatMap((item) =>
-          responses[item.id]
-            ? [
-                { id: 'prompt_' + item.id, role: 'agent' as const, text: item.text },
-                { id: 'answer_' + item.id, role: 'user' as const, text: responses[item.id].text },
-              ]
-            : [],
-        );
+        const turns = questionnaireTurns(v.settings.questions, responses, v.turns);
         this.view.set({
           ...v,
           revision: result.revision,
@@ -405,6 +519,11 @@ export class InterviewGuest implements OnInit, OnDestroy {
           turnCount: turns.length,
         });
         next = this.revisiting ? -1 : this.position()! + 1;
+        while (
+          v.settings.questions[next]?.kind === 'discussion' &&
+          responses[v.settings.questions[next].id]
+        )
+          next++;
         this.position.set(null);
       } else {
         this.view.set({
@@ -419,7 +538,7 @@ export class InterviewGuest implements OnInit, OnDestroy {
         this.editing.set('');
       }
       this.saved.set(true);
-      if (v.transcriptStatus === 'verified') this.schedulePoll();
+      if (!this.quick() && v.transcriptStatus === 'verified') this.schedulePoll();
       this.editToken = undefined;
       if (q && next >= 0 && next < v.settings.questions.length) this.go(next);
       else if (q) this.top();
@@ -431,26 +550,43 @@ export class InterviewGuest implements OnInit, OnDestroy {
       if (q && !this.revisiting && next === v.settings.questions.length) this.offerClosing();
     }
   }
-  async finished(value: { interrupted: boolean; language: string }) {
+  async finished(value: { interrupted: boolean; language: string; unsent?: string }) {
     this.talking.set(false);
     const c = this.credential();
     if (!c) return;
     this.busy.set(true);
     this.error.set('');
     this.operation.set('Opening your transcript…');
+    const discussion = this.prompt()?.kind === 'discussion';
+    this.unsent = value.unsent || '';
     try {
       if (value.language !== this.view()?.language)
         await this.api.language(c, value.language).catch(() => {});
-      this.accept(await this.api.readAll(c));
+      const view = await this.api.readAll(c);
+      this.accept(view);
+      if (discussion) {
+        this.position.set(null);
+        this.go(view.questionIndex);
+        this.finishAfterSync = !value.interrupted && !this.unsent;
+      }
       this.schedulePoll();
     } catch (e) {
       this.error.set(this.message(e));
     } finally {
       this.busy.set(false);
       this.top();
+      if (discussion) {
+        if (!this.error()) await this.advanceAfterSync();
+        return;
+      }
       if (!value.interrupted && !this.error() && this.view()?.turns.some((t) => t.role === 'user'))
         this.offerClosing();
     }
+  }
+  private async advanceAfterSync() {
+    if (!this.finishAfterSync || this.view()?.transcriptStatus === 'syncing') return;
+    this.finishAfterSync = false;
+    if (this.hasReplies() || !this.prompt()?.required) await this.endDiscussion();
   }
   canSubmit(withEmail: boolean) {
     const v = this.view();
@@ -574,6 +710,7 @@ export class InterviewGuest implements OnInit, OnDestroy {
       this.error.set(this.message(e));
     } finally {
       if (!background) this.busy.set(false);
+      if (!this.destroyed && !this.error()) await this.advanceAfterSync();
       this.schedulePoll();
     }
   }
@@ -584,7 +721,7 @@ export class InterviewGuest implements OnInit, OnDestroy {
     if (
       v.status === 'draft'
         ? v.transcriptStatus !== 'syncing' &&
-          !(v.transcriptStatus === 'verified' && v.summaryState === 'pending')
+          (this.quick() || !(v.transcriptStatus === 'verified' && v.summaryState === 'pending'))
         : ['sent', 'failed', 'uncertain', 'not_requested'].includes(v.emailStatus) &&
           v.summaryState !== 'pending'
     )
@@ -654,6 +791,7 @@ export class InterviewGuest implements OnInit, OnDestroy {
   ngOnDestroy() {
     this.stopAudio();
     this.destroyed = true;
+    clearTimeout(this.deadlineTimer);
     clearTimeout(this.timer);
   }
 }

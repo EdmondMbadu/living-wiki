@@ -1,10 +1,10 @@
 import { configureQrLinks } from '../qr-links';
 import { generateQrSvgDataUrl } from '../qr-code';
-import { csvData, workbook } from './interview-export';
+import { csvData, workbook, exportCells } from './interview-export';
 import { unzipSync, strFromU8 } from 'fflate';
 import type { InterviewSettings } from '../../../functions/src/interview-model';
 import { NO_ERRORS_SCHEMA, provideZonelessChangeDetection, signal } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink, convertToParamMap, provideRouter } from '@angular/router';
@@ -77,6 +77,62 @@ describe('Interview setup and additive card contract', () => {
     ])
       expect(isPrivateLinkPath(`${locale}/interview-recap/private-session`)).toBeTrue();
     expect(isPrivateLinkPath('/boards/public-board')).toBeFalse();
+  });
+  it('previews imports before applying them and keeps identity and retention settings', async () => {
+    const questions = Array.from({ length: 13 }, (_, i) => ({
+      id: 'new-' + i,
+      kind: 'short',
+      text: 'Question ' + i,
+      required: false,
+    }));
+    const service = {
+      call: jasmine.createSpy().and.resolveTo({ questions, suggestions: { title: 'A new title' } }),
+    };
+    await TestBed.configureTestingModule({
+      imports: [InterviewSetup],
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: InterviewService, useValue: service },
+      ],
+    }).compileComponents();
+    const f = TestBed.createComponent(InterviewSetup),
+      c = f.componentInstance;
+    f.componentRef.setInput('boardId', 'board');
+    c.update('unnamed', true);
+    c.update('retentionDays', 90);
+    c.source = 'Example list';
+    const original = c.settings();
+    c.wizard.set(true);
+    await c.buildDraft();
+    f.detectChanges();
+    expect(c.settings()).toBe(original);
+    expect(c.selected().length).toBe(12);
+    expect(f.nativeElement.textContent).toContain('12 of 13');
+    c.closeWizard();
+    expect(c.settings()).toBe(original);
+    c.wizard.set(true);
+    c.source = 'Example list';
+    await c.buildDraft();
+    c.toggle('new-0');
+    c.toggle('new-12');
+    c.applyDraft(false);
+    expect(c.settings().questions.length).toBe(12);
+    expect(c.settings().questions.at(-1)?.id).toBe('new-12');
+    expect(c.settings().mode).toBe('quick');
+    expect(c.settings().title).toBe('A new title');
+    expect(c.settings().unnamed).toBeTrue();
+    expect(c.settings().retentionDays).toBe(90);
+    c.kind(1, 'discussion');
+    f.detectChanges();
+    expect(c.settings().questions[1]).toEqual(
+      jasmine.objectContaining({ required: false, minutes: 2, maxFollowups: 3 }),
+    );
+    expect(f.nativeElement.textContent).toContain('Maximum follow-ups');
+    c.question(1, 'minutes', 4);
+    expect(c.valid).toBeFalse();
+    c.question(1, 'minutes', 5);
+    expect(c.valid).toBeTrue();
+    f.destroy();
   });
   it('supports stable question IDs, reordering, optional questions and retention settings', async () => {
     await TestBed.configureTestingModule({
@@ -152,7 +208,10 @@ describe('Interview guest identification, review and personal recap', () => {
       ],
     })
       .overrideComponent(InterviewGuest, {
-        set: { imports: [FormsModule, CardProgress], schemas: [NO_ERRORS_SCHEMA] },
+        set: {
+          imports: [FormsModule, CardProgress, NgTemplateOutlet],
+          schemas: [NO_ERRORS_SCHEMA],
+        },
       })
       .compileComponents();
   });
@@ -381,6 +440,91 @@ describe('Interview guest identification, review and personal recap', () => {
     await c.finished({ interrupted: true, language: 'en' });
     expect(api.narration).toHaveBeenCalledTimes(1);
     expect(c.closingOffered()).toBeFalse();
+    f.destroy();
+  });
+  it('moves from discussion to the next question, preserves the exchange, and waits for confirmation', async () => {
+    const settings: InterviewSettings = {
+      ...INTERVIEW_DEFAULTS,
+      mode: 'quick',
+      questions: [
+        {
+          id: 'topic',
+          text: 'Feedback?',
+          kind: 'discussion',
+          minutes: 2,
+          maxFollowups: 3,
+          required: false,
+        },
+        { id: 'return', text: 'Come back?', kind: 'yes-no', required: true },
+      ],
+    };
+    const f = await render(settings),
+      c = f.componentInstance;
+    const initial = { ...view(), settings, revision: 0, turns: [], summary: null };
+    api.readAll.and.resolveTo(initial);
+    c.name = 'Guest';
+    c.consent = true;
+    await c.start();
+    await f.whenStable();
+    expect(api.narration).toHaveBeenCalledWith('board', 'card', 'v1', credential, 'topic');
+    expect(f.nativeElement.textContent).toContain('Type a reply');
+    const now = Date.now();
+    api.call.and.resolveTo({
+      discussion: { questionId: 'topic', startedAt: now, deadline: now + 120000 },
+      serverTime: now,
+    });
+    await c.openDiscussion('text');
+    expect(c.talking()).toBeTrue();
+    expect(c.discussionMode()).toBe('text');
+    const turns = [
+      { id: 'a', role: 'user', questionId: 'topic', text: 'More places to sit.' },
+      { id: 'b', role: 'agent', questionId: 'topic', text: 'Where?' },
+      { id: 'c', role: 'user', questionId: 'topic', text: 'In the park.' },
+    ];
+    api.readAll.and.resolveTo({
+      ...initial,
+      turns,
+      transcriptStatus: 'syncing',
+      discussion: { questionId: 'topic', deadline: now + 120000, startedAt: now },
+      serverTime: now,
+    });
+    await c.finished({ interrupted: false, language: 'en' });
+    expect(c.canSubmit(false)).toBeFalse();
+    expect(c.position()).toBe(0);
+    api.readAll.and.returnValues(
+      Promise.resolve({
+        ...initial,
+        turns,
+        transcriptStatus: 'verified',
+        discussion: { questionId: 'topic', deadline: now + 120000, startedAt: now },
+        serverTime: now,
+      }),
+      Promise.resolve({
+        ...initial,
+        turns,
+        questionIndex: 1,
+        revision: 2,
+        responses: {
+          topic: { text: 'More places to sit. In the park.', sourceTurnIds: ['a', 'c'] },
+        },
+      }),
+    );
+    await c.refresh();
+    expect(c.position()).toBe(1);
+    expect(c.closingOffered()).toBeFalse();
+    api.call.and.resolveTo({
+      revision: 3,
+      questionIndex: 2,
+      response: { text: 'Yes', selections: [0], sourceTurnIds: ['answer_return'] },
+    });
+    c.selected.set([0]);
+    await c.saveAnswer();
+    await f.whenStable();
+    expect(c.closingOffered()).toBeTrue();
+    expect(f.nativeElement.textContent).toContain('Where?');
+    expect(f.nativeElement.querySelectorAll('.transcript-message .edit').length).toBe(2);
+    expect(c.view()?.turns.at(-1)?.text).toBe('Yes');
+    expect(api.submit).not.toHaveBeenCalled();
     f.destroy();
   });
   it('saves a quick answer, reopens the choice and can confirm without requesting mail', async () => {
@@ -669,6 +813,15 @@ describe('Private Findings UI remains separate from Analytics', () => {
 });
 
 describe('Private interview workbook', () => {
+  it('adds a transcript column only when a discussion is included',()=>{
+    const row={sessionId:'s',version:'v',name:'A',email:'',submittedAt:'',summary:'',answers:[{question:'Why?',answer:'Useful.'}]};
+    expect(exportCells([row])[0].length).toBe(8);
+    const cells=exportCells([row,{...row,answers:[{...row.answers[0],discussion:'Guest: Useful.'}]}]);
+    expect(cells[0].at(-1)).toBe('Discussion transcript');
+    expect(cells[1].at(-1)).toBe('');
+    expect(cells[2].at(-1)).toBe('Guest: Useful.');
+    expect(strFromU8(unzipSync(workbook(cells))['xl/worksheets/sheet1.xml'])).toContain('A1:I3');
+  });
   it('keeps participant text literal and escapes XML and spreadsheet formulas', () => {
     const cells = [
       ['Name', 'Answer'],

@@ -77,7 +77,9 @@ describe('Voice session callable request', () => {
       atlasId: 'avatar',
       interviewSessionId: 'private-interview',
       interviewKey: 'private-interview-key',
+      discussionId: 'final-feedback',
     });
+    expect(requests[0]['discussionId']).toBe('final-feedback');
     expect(requests[0]['interviewSessionId']).toBe('private-interview');
     expect(requests[0]['interviewKey']).toBe('private-interview-key');
     expect(requests[0]['alterEgoKey']).toBeUndefined();
@@ -86,7 +88,9 @@ describe('Voice session callable request', () => {
       atlasId: 'avatar',
       interviewSessionId: 'private-interview',
       interviewKey: 'private-interview-key',
+      discussionId: 'final-feedback',
     });
+    expect(requests[1]['discussionId']).toBeUndefined();
     expect(requests[1]['interviewSessionId']).toBeUndefined();
     expect(requests[1]['interviewKey']).toBeUndefined();
   });

@@ -203,6 +203,28 @@
                   {{ g.skipped }} SKIPPED
                 </p>
                 <h3>{{ g.question.text }}</h3>
+                @if (g.question.kind === 'discussion') {
+                  <p class="hint">
+                    Open Field Conversation ·
+                    {{ (g.durationSeconds || 0) / 60 | number: '1.0-1' }} min total
+                  </p>
+                  @if (g.themes?.length) {
+                    <p class="hint">
+                      AI themes · Select a theme to check the supporting interviews.
+                    </p>
+                    <div class="theme-list">
+                      @for (theme of g.themes; track $index) {
+                        <button
+                          type="button"
+                          (click)="showSupporting(theme.label, theme.sessionIds)"
+                        >
+                          <span>{{ theme.label }}</span
+                          ><strong>{{ theme.count }} / {{ g.answered }}</strong>
+                        </button>
+                      }
+                    </div>
+                  }
+                }
                 @for (option of choices(g.question); track $index; let i = $index) {
                   @let percent = g.answered ? (100 * g.counts[i]) / g.answered : 0;
                   <div class="result">
