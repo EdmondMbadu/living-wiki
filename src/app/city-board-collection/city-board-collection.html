@@ -3,7 +3,7 @@
     <app-workspace-sidebar active="home" [rail]="true" [attr.inert]="modalOpen() ? '' : null"></app-workspace-sidebar>
   }
 
-<main class="city-collection-page" [class.city-collection-page--personal]="isUserCollection" [attr.inert]="modalOpen() ? '' : null">
+<main class="city-collection-page" [class.city-library]="cityLibrary()" [class.city-collection-page--personal]="isUserCollection" [attr.inert]="modalOpen() ? '' : null">
   <div class="city-collection-page__glow" aria-hidden="true"></div>
 
   <header class="collection-nav">
@@ -13,17 +13,28 @@
           <app-mobile-menu activePage="home"></app-mobile-menu>
         }
         <a routerLink="/" class="collection-nav__brand" aria-label="LivingWiki home" i18n-aria-label>
-          <img src="/assets/image/livingwiki-brand.svg" alt="LivingWiki"  i18n-alt/>
+          @if (cityLibrary()) {
+            <img src="/assets/image/lucky-paper-crane.png" alt="" width="44" height="44" />
+            <span><b>Living</b>Wiki</span>
+          } @else {
+            <img src="/assets/image/livingwiki-brand.svg" alt="LivingWiki" i18n-alt />
+          }
         </a>
       </div>
       <div class="collection-nav__actions">
         @if (collectionAvailable()) {
-          <a [routerLink]="parentLink()" class="collection-nav__city-link">
+          <a [routerLink]="parentLink()" class="collection-nav__city-link" [attr.aria-label]="backLabel()">
             <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
             <span>{{ backLabel() }}</span>
           </a>
         }
         <app-theme-toggle></app-theme-toggle>
+        @if (cityLibrary()) {
+          <button type="button" class="library-guide" (click)="picamo.open()" aria-label="Meet Picamo™" i18n-aria-label>
+            <img src="/assets/picamo/avatar.webp" alt="" width="32" height="32" />
+            <span i18n>Meet Picamo™</span>
+          </button>
+        }
       </div>
     </div>
   </header>
@@ -67,7 +78,7 @@
             </span>
             <h1>{{ pageHeading() }}</h1>
             @if (isUserCollection) { <p class="collection-personal-meta">{{ totalLabel() }} · {{ identitySecondary() }}</p> }
-            <p>{{ collectionDescription() }}</p>
+            @if (!cityLibrary()) { <p>{{ collectionDescription() }}</p> }
           </div>
           <div class="collection-intro__aside">
           @if (canManageCollection()) {
@@ -151,29 +162,54 @@
             (focusin)="onSpotlightFocusIn()"
             (focusout)="onSpotlightFocusOut($event)"
           >
-            <div class="collection-spotlight__backdrop" [class.collection-spotlight__backdrop--fallback]="!activeHeroImage()">
-              @if (activeHeroImage()) {
-                <img [src]="activeHeroImage()" [alt]="featured.title" />
-              } @else {
-                <span class="material-symbols-outlined" aria-hidden="true">{{ boardIcon(featured) }}</span>
+            @if (cityLibrary()) {
+              @for (item of featuredBoards(); track item.id) {
+                <div class="library-photo" [class.is-current]="item.id === featured.id" [attr.aria-hidden]="item.id !== featured.id">
+                  @if (item.imageUrl || atlas()?.hero_url; as source) {
+                    <img #photo [src]="source" alt="" (load)="photo.classList.toggle('portrait', photo.naturalHeight > photo.naturalWidth)" [attr.fetchpriority]="$first ? 'high' : 'low'" />
+                  } @else {
+                    <span class="material-symbols-outlined" aria-hidden="true">{{ boardIcon(item) }}</span>
+                  }
+                </div>
               }
-            </div>
+            } @else {
+              <div class="collection-spotlight__backdrop" [class.collection-spotlight__backdrop--fallback]="!activeHeroImage()">
+                @if (activeHeroImage()) {
+                  <img [src]="activeHeroImage()" [alt]="featured.title" />
+                } @else {
+                  <span class="material-symbols-outlined" aria-hidden="true">{{ boardIcon(featured) }}</span>
+                }
+              </div>
+            }
             <div class="collection-spotlight__wash" aria-hidden="true"></div>
             <div class="collection-spotlight__content">
-              <span class="collection-spotlight__label" i18n>
-                <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
-                Featured in {{ featuredContextLabel() }}
-              </span>
-              @if (activeFeaturedCategory(); as category) {
-                <span class="collection-spotlight__category">{{ category.label }}</span>
+              @if (cityLibrary()) {
+                <div class="collection-spotlight__label">
+                  @if (activeFeaturedCategory(); as category) {
+                    <span class="material-symbols-outlined" aria-hidden="true">{{ category.icon }}</span>
+                    {{ category.shortLabel }}
+                    <span aria-hidden="true">·</span>
+                  }
+                  {{ boardCountLabel(featured) }}
+                </div>
+              } @else {
+                <span class="collection-spotlight__label" i18n>
+                  <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+                  Featured in {{ featuredContextLabel() }}
+                </span>
+                @if (activeFeaturedCategory(); as category) {
+                  <span class="collection-spotlight__category">{{ category.label }}</span>
+                }
               }
               <h2>{{ featured.title }}</h2>
-              <p>{{ heroDescription(featured) }}</p>
-              <div class="collection-spotlight__meta">
-                <span>{{ boardCountLabel(featured) }}</span>
-                <span aria-hidden="true">•</span>
-                <span>{{ featured.publisherName }}</span>
-              </div>
+              @if (!cityLibrary()) {
+                <p>{{ heroDescription(featured) }}</p>
+                <div class="collection-spotlight__meta">
+                  <span>{{ boardCountLabel(featured) }}</span>
+                  <span aria-hidden="true">•</span>
+                  <span>{{ featured.publisherName }}</span>
+                </div>
+              }
               <div class="collection-spotlight__actions">
                 <a [routerLink]="['/boards', featured.id]" class="collection-spotlight__primary" i18n>
                   <span class="material-symbols-outlined" aria-hidden="true">dashboard_customize</span>
@@ -191,29 +227,32 @@
             </div>
 
             @if (featuredBoards().length > 1) {
-              <div class="collection-spotlight__picker" role="tablist" aria-label="Choose a featured board" i18n-aria-label>
+              <div class="collection-spotlight__picker" [attr.role]="cityLibrary() ? 'group' : 'tablist'" aria-label="Choose a featured board" i18n-aria-label>
                 @for (board of featuredBoards(); track board.id; let boardIndex = $index) {
                   <button
                     type="button"
-                    role="tab"
+                    [attr.role]="cityLibrary() ? null : 'tab'"
+                    [attr.aria-pressed]="cityLibrary() ? featured.id === board.id : null"
                     [class.active]="featured.id === board.id"
-                    [attr.aria-selected]="featured.id === board.id"
+                    [attr.aria-selected]="cityLibrary() ? null : featured.id === board.id"
                     [attr.aria-label]="templateText.message16 + board.title"
                     (click)="selectFeatured(board)"
                   >
                     <span class="collection-spotlight__picker-progress" aria-hidden="true">
                       <i [style.width.%]="spotlightBoardProgress(board)"></i>
                     </span>
-                    <span class="collection-spotlight__picker-media">
-                      @if (board.imageUrl) {
-                        <img [src]="board.imageUrl" alt="" />
-                      } @else {
-                        <span class="material-symbols-outlined" aria-hidden="true">{{ boardIcon(board) }}</span>
-                      }
-                    </span>
+                    @if (!cityLibrary()) {
+                      <span class="collection-spotlight__picker-media">
+                        @if (board.imageUrl) {
+                          <img [src]="board.imageUrl" alt="" />
+                        } @else {
+                          <span class="material-symbols-outlined" aria-hidden="true">{{ boardIcon(board) }}</span>
+                        }
+                      </span>
+                    }
                     <span class="collection-spotlight__picker-copy">
                       <small>0{{ boardIndex + 1 }}</small>
-                      <strong>{{ board.title }}</strong>
+                      <strong>{{ featuredLabels()[boardIndex] }}</strong>
                     </span>
                   </button>
                 }
@@ -221,6 +260,11 @@
               <button type="button" class="collection-spotlight__nav collection-spotlight__nav--back" aria-label="Previous featured board" (click)="moveFeatured(-1)" i18n-aria-label>
                 <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>
               </button>
+              @if (cityLibrary()) {
+                <button type="button" class="collection-spotlight__nav library-playback" [attr.aria-label]="rotationLabel()" (click)="toggleRotation()">
+                  <span class="material-symbols-outlined" aria-hidden="true">{{ rotationStopped() ? 'play_arrow' : 'pause' }}</span>
+                </button>
+              }
               <button type="button" class="collection-spotlight__nav collection-spotlight__nav--forward" aria-label="Next featured board" (click)="moveFeatured(1)" i18n-aria-label>
                 <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
               </button>
@@ -230,11 +274,11 @@
 
         <section class="collection-tools" aria-label="Browse boards" i18n-aria-label>
           <div class="collection-filters" role="group" aria-label="Filter boards by topic" i18n-aria-label>
-            <button type="button" [class.active]="activeFilter() === 'all'" (click)="selectFilter('all')" i18n>
+            <button type="button" [class.active]="activeFilter() === 'all'" [attr.aria-pressed]="activeFilter() === 'all'" (click)="selectFilter('all')" i18n>
               All <span>{{ boards().length }}</span>
             </button>
             @for (category of availableCategories(); track category.id) {
-              <button type="button" [class.active]="activeFilter() === category.id" (click)="selectFilter(category.id)">
+              <button type="button" [class.active]="activeFilter() === category.id" [attr.aria-pressed]="activeFilter() === category.id" (click)="selectFilter(category.id)">
                 <span class="material-symbols-outlined" aria-hidden="true">{{ category.icon }}</span>
                 {{ category.shortLabel }} <span>{{ category.count }}</span>
               </button>
@@ -266,7 +310,7 @@
                     <span class="collection-row__icon material-symbols-outlined" aria-hidden="true">{{ row.category.icon }}</span>
                     <span>
                       <h2 [id]="'city-board-row-' + row.category.id">{{ row.category.label }}</h2>
-                      <p>{{ row.category.description }}</p>
+                      @if (!cityLibrary()) { <p>{{ row.category.description }}</p> }
                     </span>
                   </div>
                   <button type="button" (click)="selectFilter(row.category.id)" i18n>
@@ -283,15 +327,17 @@
                       <a class="collection-board-card" [routerLink]="['/boards', board.id]">
                         <span class="collection-board-card__media" [class.collection-board-card__media--fallback]="!board.imageUrl">
                           @if (board.imageUrl) {
-                            <img [src]="board.imageUrl" [alt]="board.title" loading="lazy" />
+                            <img [src]="board.imageUrl" alt="" loading="lazy" />
                           } @else {
                             <span class="material-symbols-outlined" aria-hidden="true">{{ boardIcon(board) }}</span>
                           }
-                          <span class="collection-board-card__chip">{{ boardCategory(board).shortLabel }}</span>
+                          @if (!cityLibrary()) {
+                            <span class="collection-board-card__chip">{{ boardCategory(board).shortLabel }}</span>
+                          }
                         </span>
                         <span class="collection-board-card__body">
                           <strong>{{ board.title }}</strong>
-                          <span>{{ boardCountLabel(board) }} · {{ board.publisherName }}</span>
+                          <span>{{ boardMetadata(board) }}</span>
                         </span>
                       </a>
                     }
@@ -315,10 +361,10 @@
         <section id="city-board-results" class="collection-all" tabindex="-1">
           <header class="collection-all__header">
             <div>
-              <span class="collection-kicker" i18n>Browse the library</span>
+              @if (!cityLibrary()) { <span class="collection-kicker" i18n>Browse the library</span> }
               <h2>{{ resultsHeading() }}</h2>
             </div>
-            <span i18n>{{ filteredBoards().length }} shown</span>
+            <span aria-live="polite" i18n>{{ filteredBoards().length }} shown</span>
           </header>
           @if (filteredBoards().length) {
             <div class="collection-all__grid">
@@ -326,7 +372,7 @@
                 <a class="collection-board-card collection-board-card--grid" [routerLink]="['/boards', board.id]">
                   <span class="collection-board-card__media" [class.collection-board-card__media--fallback]="!board.imageUrl">
                     @if (board.imageUrl) {
-                      <img [src]="board.imageUrl" [alt]="board.title" loading="lazy" />
+                      <img [src]="board.imageUrl" alt="" loading="lazy" />
                     } @else {
                       <span class="material-symbols-outlined" aria-hidden="true">{{ boardIcon(board) }}</span>
                     }
@@ -335,8 +381,8 @@
                   </span>
                   <span class="collection-board-card__body">
                     <strong>{{ board.title }}</strong>
-                    @if (board.description) { <p>{{ board.description }}</p> }
-                    <span>{{ boardCountLabel(board) }} · {{ board.publisherName }}</span>
+                    @if (!cityLibrary() && board.description) { <p>{{ board.description }}</p> }
+                    <span>{{ boardMetadata(board) }}</span>
                   </span>
                 </a>
               }

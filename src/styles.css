@@ -1985,4 +1985,6 @@ html.workspace-overlay-open body {
 body:has(app-talkthrus) app-kiwi .kiwi-launcher:not([aria-expanded="true"]) { display: none; }
 
 /* Picamo is a button in the landing illustration. Keep the directory clear. */
+body:has(app-city-board-collection .city-library) app-kiwi .kiwi-launcher:not([aria-expanded="true"]),
+body:has(app-chat .city-welcome) app-kiwi .kiwi-launcher:not([aria-expanded="true"]),
 body:has(app-public-wikis .welcome-picamo) app-kiwi .kiwi-launcher:not([aria-expanded="true"]) { display: none; }

@@ -1,6 +1,7 @@
 <div
   class="min-h-screen bg-[var(--bg)] text-[var(--text)] selection:bg-[var(--accent)] selection:text-[#3c0800]"
   [class.picamo-city]="isPicamoCity()"
+  [class.city-welcome]="cityWelcome()"
   [attr.lang]="selectedPageLanguageCode()"
   [attr.dir]="pageTextDirection()"
 >
@@ -10,48 +11,51 @@
   </div>
 
   <div class="relative flex min-h-screen flex-col md:h-screen md:flex-row md:overflow-hidden">
-    <aside class="theme-sidebar chat-city-sidebar hidden h-screen w-72 shrink-0 border-r px-5 py-6 md:flex md:flex-col">
-      <div class="mb-8 px-2">
-        <a routerLink="/" class="flex items-center">
-          <div class="flex h-10 w-44 items-center justify-start">
-            <img src="/assets/image/livingwiki-brand.svg" alt="LivingWiki logo" class="h-full w-full object-contain"  i18n-alt/>
-          </div>
-        </a>
-      </div>
-      @if (currentWikiName()) {
-        <div class="chat-city-sidebar-card mb-6">
-          <div class="flex items-center gap-2">
-            <span class="chat-city-sidebar-card__mark">
-              <img src="/assets/image/lucky-paper-crane.png" alt="LivingWiki" class="h-full w-full object-contain"  i18n-alt/>
-	            </span>
-	            <span class="min-w-0">
-	              <span class="chat-city-sidebar-card__name">{{ currentWikiName() }}</span>
-	              @if (currentWikiCountry()) {
-	                <span class="chat-city-sidebar-card__country">{{ currentWikiCountry() }}</span>
-	              }
-	            </span>
-	          </div>
-          @if (chatCityStickers().length) {
-            <div class="chat-city-sidebar-card__stickers">
-              @for (sticker of chatCityStickers().slice(0, 2); track sticker.id) {
-                <span class="chat-mini-sticker chat-sticker-palette--{{ sticker.palette }}">
-                  <span class="material-symbols-outlined">{{ sticker.icon }}</span>
-                  <span>{{ sticker.value }}</span>
-                </span>
-              }
+    <ng-template #cityNavigation>
+      <aside class="theme-sidebar chat-city-sidebar hidden h-screen w-72 shrink-0 border-r px-5 py-6 md:flex md:flex-col">
+      @if (!cityWelcome()) {
+        <div class="mb-8 px-2">
+          <a routerLink="/" class="flex items-center">
+            <div class="flex h-10 w-44 items-center justify-start">
+              <img src="/assets/image/livingwiki-brand.svg" alt="LivingWiki logo" class="h-full w-full object-contain"  i18n-alt/>
             </div>
-          }
-	        </div>
-      }
-      @if (canStartFreshChat()) {
-        <button
-          type="button"
-          class="chat-city-sidebar__new mb-6 flex items-center justify-center gap-2 px-3 py-3 text-sm font-bold transition-[background-color,transform,box-shadow]"
-          (click)="newChat()"
-        >
-          <span class="material-symbols-outlined text-[1.1rem]">edit_square</span>
-          <span>{{ isPicamoCity() ? cityGuideText.ask : uiText('newChat') }}</span>
-        </button>
+          </a>
+        </div>
+        @if (currentWikiName()) {
+          <div class="chat-city-sidebar-card mb-6">
+            <div class="flex items-center gap-2">
+              <span class="chat-city-sidebar-card__mark">
+                <img src="/assets/image/lucky-paper-crane.png" alt="LivingWiki" class="h-full w-full object-contain"  i18n-alt/>
+                </span>
+                <span class="min-w-0">
+                  <span class="chat-city-sidebar-card__name">{{ currentWikiName() }}</span>
+                  @if (currentWikiCountry()) {
+                    <span class="chat-city-sidebar-card__country">{{ currentWikiCountry() }}</span>
+                  }
+                </span>
+              </div>
+            @if (chatCityStickers().length) {
+              <div class="chat-city-sidebar-card__stickers">
+                @for (sticker of chatCityStickers().slice(0, 2); track sticker.id) {
+                  <span class="chat-mini-sticker chat-sticker-palette--{{ sticker.palette }}">
+                    <span class="material-symbols-outlined">{{ sticker.icon }}</span>
+                    <span>{{ sticker.value }}</span>
+                  </span>
+                }
+              </div>
+            }
+            </div>
+        }
+        @if (canStartFreshChat()) {
+          <button
+            type="button"
+            class="chat-city-sidebar__new mb-6 flex items-center justify-center gap-2 px-3 py-3 text-sm font-bold transition-[background-color,transform,box-shadow]"
+            (click)="newChat()"
+          >
+            <span class="material-symbols-outlined text-[1.1rem]">edit_square</span>
+            <span>{{ isPicamoCity() ? cityGuideText.ask : uiText('newChat') }}</span>
+          </button>
+        }
       }
 
       <section class="chat-city-sidebar__explore rounded-[1.35rem] border border-[var(--line-strong)] bg-[var(--surface)] p-3 shadow-[var(--shadow-soft)]">
@@ -70,17 +74,18 @@
               class="group flex min-h-[4.25rem] w-full items-center gap-3 rounded-[1.1rem] border border-[var(--line)] bg-[var(--soft-fill)] px-3 py-3 text-[var(--text)] no-underline shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition hover:-translate-y-0.5 hover:border-[var(--accent)]/30 hover:bg-[var(--soft-fill-strong)]"
             >
               <span class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] text-[var(--accent)] shadow-sm">
+                @if (cityWelcome() || !citySidebarImage(city)) {
+                  <span class="material-symbols-outlined text-[1.2rem]" aria-hidden="true">location_city</span>
+                }
                 @if (citySidebarImage(city); as image) {
                   <img class="chat-city-sidebar__thumbnail" [src]="image" alt="" loading="lazy" />
-                } @else {
-                  <span class="material-symbols-outlined text-[1.2rem]">location_city</span>
                 }
               </span>
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-[0.98rem] font-black tracking-[-0.02em]">{{ cityWikiLocationLabel(city) }}</span>
                 @if (cityGuide() && city.countryLabel) {
                   <span class="chat-city-sidebar__country">{{ city.countryLabel }}</span>
-                } @else {
+                } @else if (!cityWelcome()) {
                   <span class="mt-1 inline-flex rounded-full border border-[var(--line)] bg-[var(--surface)] px-2 py-0.5 text-[0.62rem] font-black uppercase tracking-[0.14em] text-[var(--muted)]">{{ cityWikiStatusLabel(city) }}</span>
                 }
               </span>
@@ -95,8 +100,8 @@
       </section>
 
       @if (isPublicVisitorMode()) {
-        <div class="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-[var(--muted)]">
-          {{ publicSidebarNotice() }}
+        <div [class.city-panel-guest]="cityWelcome()" class="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-[var(--muted)]">
+          @if (!cityWelcome()) { {{ publicSidebarNotice() }} }
           @if (showSignInCta() || canSubscribeToCurrentWiki()) {
             <div class="mt-3 flex flex-col gap-2">
               @if (showSignInCta()) {
@@ -153,6 +158,7 @@
                 <button
                   type="button"
                   class="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-bold text-[var(--muted)] transition-colors hover:bg-white/5 hover:text-[var(--text)]"
+                  [attr.aria-expanded]="historyExpanded()"
                   (click)="toggleHistoryExpanded()"
                 >
                   <span class="material-symbols-outlined text-[1rem]">{{ historyExpanded() ? 'expand_less' : 'expand_more' }}</span>
@@ -170,39 +176,72 @@
           </button>
         </div>
       }
-    </aside>
+      </aside>
+    </ng-template>
+    @if (!cityWelcome()) {
+      <ng-container [ngTemplateOutlet]="cityNavigation" />
+    }
+    <dialog #cityListPanel class="city-panel" [attr.aria-label]="uiText('exploreCities')" (click)="dismissCityPanel($event, cityListPanel)">
+      <button class="city-panel-close" type="button" [attr.aria-label]="uiText('close')">
+        <span class="material-symbols-outlined" aria-hidden="true">close</span>
+      </button>
+      @if (cityWelcome()) { <ng-container [ngTemplateOutlet]="cityNavigation" /> }
+    </dialog>
 
     <main class="theme-shell relative flex min-w-0 flex-1 flex-col">
       <header
         class="theme-nav chat-city-nav sticky top-0 z-[180] flex min-h-16 flex-nowrap items-center justify-between gap-3 border-b px-4 py-3 backdrop-blur-xl md:h-16 md:py-0 md:px-8"
         [class.chat-city-nav--landing]="!hasMessages() && isCityLandingPage()"
       >
-        <div
-          class="chat-city-nav__titlewrap flex min-w-0 flex-1 items-center gap-3 md:gap-8"
-          [class.chat-city-nav__titlewrap--landing]="!hasMessages() && isCityLandingPage()"
-        >
-          <app-mobile-menu
-            activePage="chat"
-            [publicSlug]="routeSlug()"
-            [hidePublicKnowledgeSurfaces]="hidePublicSourceFiles()"
-            [adminNavigation]="canAdminCurrentWiki()"
-            [showJoinAction]="canSubscribeToCurrentWiki()"
-            [joinLabel]="isSignedIn() ? uiText('subscribe') : uiText('joinForFree')"
-            [showSignInAction]="!isSignedIn()"
-            [signInQueryParams]="signInQueryParams()"
-            (join)="openSubscribeModal()"
-          ></app-mobile-menu>
-          <div class="min-w-0">
-            <h1 class="truncate text-lg font-black tracking-[-0.04em] text-[var(--text)] sm:text-2xl sm:tracking-[-0.06em]">
-              {{ !hasMessages() && isCityLandingPage() ? currentWikiName() : pageTitle() }}
-            </h1>
-            @if (pageSubtitle() && (hasMessages() || !isCityLandingPage())) {
-              <p class="hidden truncate text-xs uppercase tracking-[0.18em] text-[var(--muted)] sm:block">{{ pageSubtitle() }}</p>
+        @if (cityWelcome()) {
+          <div class="city-brand-nav">
+            @if (canAdminCurrentWiki()) {
+              <app-mobile-menu activePage="chat" [publicSlug]="routeSlug()" [hidePublicKnowledgeSurfaces]="hidePublicSourceFiles()" [adminNavigation]="true"></app-mobile-menu>
+            }
+            <a class="city-brand" routerLink="/" aria-label="LivingWiki home" i18n-aria-label>
+              <img src="/assets/image/lucky-paper-crane.png" alt="" width="44" height="44" />
+              <span><b>Living</b>Wiki</span>
+            </a>
+            <button class="city-switch" type="button" aria-haspopup="dialog" [attr.aria-label]="uiText('exploreCities')" (click)="cityListPanel.showModal()">
+              <span class="material-symbols-outlined" aria-hidden="true">public</span>
+              <span>{{ uiText('exploreCities') }}</span>
+              <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+            </button>
+            @if (canShowPlaceReviews()) {
+              <button class="city-map-link" type="button" aria-haspopup="dialog" [attr.aria-label]="uiText('map')" (click)="cityMapPanel.showModal()">
+                <span class="material-symbols-outlined" aria-hidden="true">map</span>
+                <span>{{ uiText('map') }}</span>
+              </button>
             }
           </div>
-        </div>
+        } @else {
+          <div
+            class="chat-city-nav__titlewrap flex min-w-0 flex-1 items-center gap-3 md:gap-8"
+            [class.chat-city-nav__titlewrap--landing]="!hasMessages() && isCityLandingPage()"
+          >
+            <app-mobile-menu
+              activePage="chat"
+              [publicSlug]="routeSlug()"
+              [hidePublicKnowledgeSurfaces]="hidePublicSourceFiles()"
+              [adminNavigation]="canAdminCurrentWiki()"
+              [showJoinAction]="canSubscribeToCurrentWiki()"
+              [joinLabel]="isSignedIn() ? uiText('subscribe') : uiText('joinForFree')"
+              [showSignInAction]="!isSignedIn()"
+              [signInQueryParams]="signInQueryParams()"
+              (join)="openSubscribeModal()"
+            ></app-mobile-menu>
+            <div class="min-w-0">
+              <h1 class="truncate text-lg font-black tracking-[-0.04em] text-[var(--text)] sm:text-2xl sm:tracking-[-0.06em]">
+                {{ !hasMessages() && isCityLandingPage() ? currentWikiName() : pageTitle() }}
+              </h1>
+              @if (pageSubtitle() && (hasMessages() || !isCityLandingPage())) {
+                <p class="hidden truncate text-xs uppercase tracking-[0.18em] text-[var(--muted)] sm:block">{{ pageSubtitle() }}</p>
+              }
+            </div>
+          </div>
 
-        <div class="ml-auto flex w-auto shrink-0 flex-nowrap items-center justify-end gap-2 md:gap-3">
+        }
+        <div class="city-nav-actions ml-auto flex w-auto shrink-0 flex-nowrap items-center justify-end gap-2 md:gap-3">
           @if (canUseAnswerModeToggle() && hasMessages()) {
             <div class="chat-mode-toggle hidden items-center sm:flex">
               <button
@@ -227,7 +266,7 @@
               </button>
             </div>
           }
-          @if (canStartFreshChat()) {
+          @if (canStartFreshChat() && !cityWelcome()) {
             <button
               type="button"
               class="chat-nav-icon hidden sm:inline-flex"
@@ -252,6 +291,7 @@
             <button
               type="button"
               class="primary-btn hidden items-center gap-2 !px-4 !py-2 text-xs font-bold uppercase tracking-[0.16em] sm:inline-flex"
+              [class.city-join]="cityWelcome()"
               (click)="openSubscribeModal()"
             >
               <span class="material-symbols-outlined text-base">mark_email_read</span>
@@ -274,7 +314,7 @@
               <span class="material-symbols-outlined">{{ activeThreadIsShared() ? 'ios_share' : 'share' }}</span>
             </button>
           }
-          @if (canStartRealtimeVoice()) {
+          @if (canStartRealtimeVoice() && !cityWelcome()) {
             <button
               type="button"
               class="chat-nav-icon chat-nav-icon--voice"
@@ -305,7 +345,7 @@
           }
           <app-theme-toggle></app-theme-toggle>
           <app-account-menu
-            signInClass="primary-btn hidden !px-4 !py-2.5 text-sm sm:inline-flex"
+            [signInClass]="cityWelcome() ? 'inline-flex text-xs sm:text-sm font-semibold px-1 sm:px-2 py-2 whitespace-nowrap hover:underline' : 'primary-btn hidden !px-4 !py-2.5 text-sm sm:inline-flex'"
             [signInLabel]="uiText('signIn')"
             [signInQueryParams]="signInQueryParams()"
           ></app-account-menu>
@@ -623,7 +663,7 @@
               </div>
             } @else if (!hasMessages()) {
               <div class="chat-empty-state flex flex-col items-center pb-10 pt-2 text-center md:pt-4" [class.chat-city-landing]="isCityLandingPage()">
-                @if (!isInternetMode()) {
+                @if (!cityWelcome() && !isInternetMode()) {
                   <span class="chat-hero-eyebrow">
                     <span class="chat-hero-eyebrow__dot"></span>
                     <span>{{ emptyStateEyebrow() }}</span>
@@ -748,7 +788,36 @@
                     }
                   </div>
 	                } @else {
-                  @if (isCityLandingPage()) {
+                  @if (cityWelcome()) {
+                    <section class="city-postcard" [class.city-postcard--photo]="!cityPanorama() && !!cityHeroImageUrl()">
+                      @if (cityPanorama(); as art) {
+                        <picture>
+                          <source media="(max-width: 640px)" [srcset]="art + '-1086.webp'" />
+                          <img [src]="art + '-2172.webp'" width="2172" height="724" fetchpriority="high" alt="" />
+                        </picture>
+                      } @else if (cityHeroImageUrl(); as photo) {
+                        <picture><img [src]="photo" [alt]="landingHeroImageAlt()" fetchpriority="high" (error)="handleCityHeroImageError()" /></picture>
+                      }
+                      <div class="city-identity">
+                        <p class="city-edition">
+                          <span class="material-symbols-outlined" aria-hidden="true">explore</span>
+                          {{ landingHeroEyebrow() }}
+                        </p>
+                        <h1 [class.long-title]="currentWikiName().length > 11">{{ currentWikiName() }}</h1>
+                        <div class="city-details" [attr.aria-label]="templateText.message8 + currentWikiName()">
+                          @for (fact of cityHeroFacts(); track fact.id) {
+                            <span [title]="fact.label">
+                              <span class="material-symbols-outlined" aria-hidden="true">{{fact.id === 'region' ? 'location_on' : fact.icon}}</span>
+                              <span class="sr-only">{{fact.label}}</span>{{fact.value}}
+                            </span>
+                          }
+                        </div>
+                      </div>
+                      <button class="city-guide-character" type="button" (click)="focusCityComposer()" [attr.aria-label]="cityGuideText.ask" [title]="cityGuideText.ask">
+                        <img [src]="picamoCityAsset" width="662" height="900" alt="" />
+                      </button>
+                    </section>
+                  } @else if (isCityLandingPage()) {
                     <section class="chat-city-landing-hero" [class.chat-city-landing-hero--without-image]="!cityHeroImageUrl()">
                       @if (cityHeroImageUrl(); as heroImage) {
                         <img
@@ -761,14 +830,8 @@
                       <span class="chat-city-landing-hero__wash" aria-hidden="true"></span>
                       <div class="chat-city-landing-hero__content">
                         <p class="chat-city-landing-hero__eyebrow">{{ landingHeroEyebrow() }}</p>
-                        @if (isPicamoCity()) {
-                          <h2 class="picamo-city-title"><span>{{ cityGuideText.knows }}</span><strong>{{ currentWikiName() }}.</strong></h2>
-                          <p class="chat-city-landing-hero__tagline">{{ cityCampaignTagline() }}</p>
-                          <p class="picamo-city-introduction">{{ cityGuideText.introduction }}</p>
-                        } @else {
-                          <h2>{{ currentWikiName() || uiText('askThisWiki') }}</h2>
-                          <p class="chat-city-landing-hero__tagline">{{ landingHeroTagline() }}</p>
-                        }
+                        <h2>{{ currentWikiName() || uiText('askThisWiki') }}</h2>
+                        <p class="chat-city-landing-hero__tagline">{{ landingHeroTagline() }}</p>
 
                         @if (cityHeroFacts().length) {
                           <div class="chat-city-landing-hero__facts" [attr.aria-label]="templateText.message8 + currentWikiName()">
@@ -789,9 +852,6 @@
                           </div>
                         }
                       </div>
-                      @if (isPicamoCity()) {
-                        <img class="picamo-city-mascot" [src]="picamoCityAsset" width="662" height="900" alt="Picamo welcoming you with a city map" i18n-alt fetchpriority="high" />
-                      }
                     </section>
                   } @else {
                   <div class="chat-city-hero-sticker mt-3">
@@ -858,15 +918,8 @@
                 }
 
                 <div class="mt-5 w-full max-w-3xl" [attr.id]="cityGuide() ? 'city-guide-composer' : null" [class.chat-city-landing-composer]="isCityLandingPage()">
-                  @if (isCityLandingPage()) {
-                    @if (isPicamoCity()) {
-                      <div class="picamo-composer-heading">
-                        <img src="/assets/picamo/avatar.webp" width="52" height="52" alt="" />
-                        <div><p>{{ cityGuideText.ask }}</p><h3 class="chat-city-landing-composer__title">{{ cityGuideText.explore }}</h3></div>
-                      </div>
-                    } @else {
-                      <h3 class="chat-city-landing-composer__title" i18n>What would you like to know?</h3>
-                    }
+                  @if (isCityLandingPage() && !cityWelcome()) {
+                    <h3 class="chat-city-landing-composer__title" i18n>What would you like to know?</h3>
                   }
                   <div class="chat-premium-composer" [class.chat-premium-composer--landing]="isCityLandingPage()">
                     <textarea
@@ -880,15 +933,6 @@
                       class="chat-premium-composer__textarea"
                       [attr.aria-label]="isPicamoCity() ? cityGuideText.ask : composerPlaceholder()"
                     ></textarea>
-                    @if (isPicamoCity()) {
-                      <div class="picamo-starter-prompts" aria-label="Ideas to explore" i18n-aria-label>
-                        @for (starter of cityStarterPrompts(); track starter.title) {
-                          <button type="button" (click)="usePrompt(starter.prompt)" [disabled]="showSignInCta() || isPublicPageLoading() || publicNotFound()">
-                            <span class="material-symbols-outlined" aria-hidden="true">search</span>{{ starter.title }}
-                          </button>
-                        }
-                      </div>
-                    }
                     <div class="chat-premium-composer__bar">
                       <div class="chat-premium-composer__bar-left">
                         @if (canUseAnswerModeToggle()) {
@@ -969,6 +1013,7 @@
                         [attr.aria-label]="showSignInCta() ? uiText('signInToContinue') : uiText('sendMessage')"
                         (click)="handlePrimaryAction()"
                       >
+                        @if (cityWelcome()) { <span class="city-send-label">{{showSignInCta() ? uiText('signIn') : cityGuideText.ask}}</span> }
                         @if (isSubmitting()) {
                           <span class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"></span>
                         } @else {
@@ -977,20 +1022,32 @@
                       </button>
                     </div>
                   </div>
-                  @if (isCityLandingPage()) {
+                  @if (cityWelcome()) {
+                    <p class="city-note">
+                      @if (isAnonymousPublicVisitor()) { {{ publicSidebarNotice() }} }
+                      @else { <span i18n>Live public sources</span> · {{ voiceLanguages().length }} {{ uiText('languages') }} }
+                    </p>
+                  } @else if (isCityLandingPage()) {
                     <p class="chat-helper-line"><span i18n>Live public sources</span> · {{ voiceLanguages().length }} {{ uiText('languages') }}</p>
                   } @else {
                     <p class="chat-helper-line">{{ composerHelperText() }}</p>
                   }
                 </div>
 
+                @if (cityWelcome()) {
+                  <div class="picamo-starter-prompts" aria-label="Ideas to explore" i18n-aria-label>
+                    @for (starter of cityStarterPrompts(); track starter.title; let i = $index) {
+                      <button type="button" (click)="usePrompt(starter.prompt)" [disabled]="showSignInCta() || isPublicPageLoading() || publicNotFound()">
+                        <span class="material-symbols-outlined" aria-hidden="true">{{ i === 0 ? 'restaurant' : i === 1 ? 'diamond' : 'wb_sunny' }}</span>{{ starter.title }}
+                      </button>
+                    }
+                  </div>
+                }
                 @if (isBoardShelfPage() && (cityBoardsLoading() || cityBoards().length > 0)) {
                   <section class="city-board-shelf" [attr.aria-label]="cityBoardsHeading()">
                     <header class="city-board-shelf__header">
                       <div>
-                        @if (isPicamoCity()) {
-                          <span class="city-board-shelf__eyebrow picamo-picks"><span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>{{ cityGuideText.picks }}</span>
-                        } @else if (!isCityLandingPage()) {
+                        @if (!isCityLandingPage()) {
                           <span class="city-board-shelf__eyebrow">
                             <span class="material-symbols-outlined" aria-hidden="true">explore</span>
                             <span>{{ boardShelfEyebrow() }}</span>
@@ -999,18 +1056,22 @@
                         <h2>{{ isCityLandingPage() ? cityExploreHeading() : cityBoardsHeading() }}</h2>
                         <p>{{ boardShelfDescription() }}</p>
                       </div>
-                      @if (!cityBoardsLoading() && cityBoards().length > 0 && cityBoardsCollectionLink(); as collectionLink) {
-                        <a class="city-board-shelf__view-all" [routerLink]="collectionLink">
-                          <span i18n>View all {{ cityBoardsTotalLabel() }}</span>
-                          <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
-                        </a>
-                      }
+                      <ng-template #viewBoards>
+                        @if (!cityBoardsLoading() && cityBoards().length > 0 && cityBoardsCollectionLink(); as collectionLink) {
+                          <a class="city-board-shelf__view-all" [routerLink]="collectionLink">
+                            <span i18n>View all {{ cityBoardsTotalLabel() }}</span>
+                            <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+                          </a>
+                        }
+                      </ng-template>
+                      @if (!cityWelcome()) { <ng-container [ngTemplateOutlet]="viewBoards" /> }
                     </header>
 
                     @if (isCityLandingPage()) {
                       <nav class="city-board-shelf__tabs" aria-label="City discovery" i18n-aria-label>
                         <span class="city-board-shelf__tab city-board-shelf__tab--active" i18n>Boards</span>
                         <a class="city-board-shelf__tab" [routerLink]="placesLink()" i18n>Places</a>
+                        @if (cityWelcome()) { <ng-container [ngTemplateOutlet]="viewBoards" /> }
                       </nav>
                     }
 
@@ -1052,7 +1113,7 @@
                         }
                       </div>
 
-                      @if (cityBoardsCollectionLink(); as collectionLink) {
+                      @if (!cityWelcome() && cityBoardsCollectionLink(); as collectionLink) {
                         <a class="city-board-shelf__collection-cta" [routerLink]="collectionLink">
                           <span class="city-board-shelf__collection-mark material-symbols-outlined" aria-hidden="true">view_carousel</span>
                           <span>
@@ -1064,7 +1125,7 @@
                       }
                     }
                   </section>
-                } @else if (quickPrompts().length > 0) {
+                } @else if (!cityWelcome() && quickPrompts().length > 0) {
                   <div class="mt-10 w-full max-w-3xl">
                     <p class="chat-suggestion-label text-[11px] font-semibold tracking-[-0.005em] text-[var(--muted)]">{{ uiText('suggestedQuestions') }}</p>
                     <div class="mt-3 grid gap-2.5 sm:grid-cols-2">
@@ -1125,7 +1186,7 @@
                   }
                 }
 
-                @if (isPublicVisitorMode() && (showSignInCta() || !isSignedIn())) {
+                @if (!cityWelcome() && isPublicVisitorMode() && (showSignInCta() || !isSignedIn())) {
                   <div class="mt-8 flex flex-wrap justify-center gap-3">
                     <a routerLink="/sign-in" [queryParams]="signInQueryParams()" class="primary-btn !px-4 !py-3 text-sm">
                       {{ showSignInCta() ? uiText('signInToContinue') : uiText('signInToSaveChat') }}
@@ -1792,8 +1853,8 @@
         }
 	      </div>
 	    </main>
-	      @if (canShowPlaceReviews()) {
-	        <aside class="theme-sidebar chat-city-activity hidden h-screen w-80 shrink-0 flex-col border-l px-4 py-5 xl:flex">
+    <ng-template #cityActivity>
+      <aside class="theme-sidebar chat-city-activity hidden h-screen w-80 shrink-0 flex-col border-l px-4 py-5 xl:flex">
 	          <section class="chat-city-activity__panel">
 	            <h2 i18n>Local activity</h2>
 
@@ -1850,7 +1911,7 @@
                         @if (board.description) { <p>{{ truncate(board.description, 120) }}</p> }
                       </a>
                     }
-                    <button type="button" (click)="usePrompt(cityStarterPrompts()[1].prompt); focusCityComposer()">{{ cityGuideText.exploreWith }} <span aria-hidden="true">→</span></button>
+                    <button type="button" (click)="cityMapPanel.close(); usePrompt(cityStarterPrompts()[1].prompt); focusCityComposer()">{{ cityGuideText.exploreWith }} <span aria-hidden="true">→</span></button>
                   </section>
                 } @else if (cityBoards().length) {
 	              <div class="chat-city-activity__trending">
@@ -1864,9 +1925,18 @@
 	              </div>
 	            }
 	          </section>
-	        </aside>
-	      }
-	  </div>
+	          </aside>
+    </ng-template>
+    <dialog #cityMapPanel class="city-panel city-panel--map" aria-label="Local activity" i18n-aria-label (click)="dismissCityPanel($event, cityMapPanel)">
+      <button class="city-panel-close" type="button" [attr.aria-label]="uiText('close')">
+        <span class="material-symbols-outlined" aria-hidden="true">close</span>
+      </button>
+      @if (cityWelcome() && canShowPlaceReviews()) { <ng-container [ngTemplateOutlet]="cityActivity" /> }
+    </dialog>
+    @if (!cityWelcome() && canShowPlaceReviews()) {
+      <ng-container [ngTemplateOutlet]="cityActivity" />
+    }
+  </div>
 
   @if (selectedCitation(); as citation) {
     <div class="fixed inset-0 z-50 flex items-end justify-end p-4 md:items-center md:justify-center md:p-8">

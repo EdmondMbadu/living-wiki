@@ -1,4 +1,5 @@
 import { isPlatformBrowser } from '@angular/common';
+import { PicamoAssistantService } from '../kiwi/picamo-assistant.service';
 import { PlacePhotoDirective } from '../place-photo.directive';
 import { Component, ElementRef, HostListener, LOCALE_ID, OnDestroy, PLATFORM_ID, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -41,7 +42,7 @@ const SPOTLIGHT_ROTATION_MS = 5_000;
   selector: 'app-city-board-collection',
   imports: [PlacePhotoDirective, RouterLink, ThemeToggleComponent, MobileMenuComponent, WorkspaceSidebarComponent, CustomPublicUrlDialogComponent, BoardCollectionEditorComponent, BackdropDismissDirective],
   templateUrl: './city-board-collection.html',
-  styleUrl: './city-board-collection.css',
+  styleUrls: ['./city-board-collection.css', './city-library.css'],
 })
 export class CityBoardCollectionComponent implements OnDestroy {
   readonly templateText = {
@@ -133,6 +134,11 @@ export class CityBoardCollectionComponent implements OnDestroy {
     return atlas?.wiki_type === 'university' || atlas?.university_config?.enabled === true;
   });
 
+  readonly cityLibrary = computed(() => !this.isUserCollection && !this.isUniversity());
+  readonly picamo = inject(PicamoAssistantService);
+  readonly rotationStopped = signal(false);
+  readonly rotationLabel = computed(() => this.rotationStopped() ? $localize`Play` : $localize`Pause`);
+
   readonly cityName = computed(() => {
     const atlas = this.atlas();
     if (!atlas) return this.titleizeSlug(this.routeSlug());
@@ -215,6 +221,16 @@ export class CityBoardCollectionComponent implements OnDestroy {
   readonly featuredBoards = computed(() => this.isUserCollection
     ? this.boards().slice(0, 5)
     : selectFeaturedCityBoards(this.boards(), 5));
+  // Shorten the picker only when the title before a subtitle identifies one board.
+  readonly featuredLabels = computed(() => {
+    const titles = this.featuredBoards().map((board) => board.title);
+    if (!this.cityLibrary()) return titles;
+    const labels = titles.map((title) => title.split(/:\s+/, 1)[0].trim());
+    const keys = labels.map((label) => label.toLowerCase());
+    return labels.map((label, index) =>
+      label.length >= 5 && keys.indexOf(keys[index]) === keys.lastIndexOf(keys[index]) ? label : titles[index]
+    );
+  });
   readonly activeFeatured = computed(() => {
     const featured = this.featuredBoards();
     return featured.find((board) => board.id === this.selectedFeaturedId()) ?? featured[0] ?? null;
@@ -313,6 +329,16 @@ export class CityBoardCollectionComponent implements OnDestroy {
     return cityBoardReelSegmentProgress(boardIndex, activeIndex, this.spotlightProgress());
   }
 
+  toggleRotation(): void {
+    this.rotationStopped.update(stopped => !stopped);
+    if (this.rotationStopped()) {
+      this.syncSpotlightPause();
+    } else {
+      this.spotlightPaused.set(false);
+      this.resumeSpotlightRotation();
+    }
+  }
+
   onSpotlightPointerEnter(): void {
     this.spotlightPointerInside = true;
     this.syncSpotlightPause();
@@ -348,8 +374,10 @@ export class CityBoardCollectionComponent implements OnDestroy {
   }
 
   onSearch(event: Event): void {
+    const starting = !this.searchQuery().trim();
     this.searchQuery.set((event.target as HTMLInputElement).value);
-    if (this.searchQuery().trim()) this.activeFilter.set('all');
+    if (this.cityLibrary() && starting && this.searchQuery().trim()) this.scrollResultsIntoView();
+    if (!this.cityLibrary() && this.searchQuery().trim()) this.activeFilter.set('all');
   }
 
   clearSearch(): void {
@@ -362,6 +390,12 @@ export class CityBoardCollectionComponent implements OnDestroy {
 
   boardCountLabel(board: CityBoardListing): string {
     return `${board.cardCount} ${board.cardCount === 1 ? 'card' : 'cards'}`;
+  }
+
+  boardMetadata(board: CityBoardListing): string {
+    const count = this.boardCountLabel(board);
+    if (this.cityLibrary() && (!board.publisherName || board.publisherName === 'LivingWiki')) return count;
+    return `${count} · ${board.publisherName}`;
   }
 
   boardIcon(board: CityBoardListing): string {
@@ -527,6 +561,10 @@ export class CityBoardCollectionComponent implements OnDestroy {
 
   private async loadCollection(slug: string): Promise<void> {
     const sequence = ++this.loadSequence;
+    this.stopSpotlightRotation();
+    this.spotlightPointerInside = this.spotlightFocusWithin = false;
+    this.rotationStopped.set(false);
+    this.spotlightPaused.set(false);
     this.atlas.set(null);
     this.userCollection.set(null);
     this.boards.set([]);
@@ -681,7 +719,7 @@ export class CityBoardCollectionComponent implements OnDestroy {
   }
 
   private syncSpotlightPause(): void {
-    const paused = this.spotlightPointerInside || this.spotlightFocusWithin;
+    const paused = this.spotlightPointerInside || this.spotlightFocusWithin || this.rotationStopped();
     this.spotlightPaused.set(paused);
     if (paused) {
       this.pauseSpotlightRotation();
@@ -703,7 +741,7 @@ export class CityBoardCollectionComponent implements OnDestroy {
   private scrollResultsIntoView(): void {
     if (!this.isBrowser) return;
     window.setTimeout(() => document.getElementById('city-board-results')?.scrollIntoView({
-      behavior: 'smooth',
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
       block: 'start',
     }));
   }

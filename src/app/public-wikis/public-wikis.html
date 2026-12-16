@@ -905,7 +905,7 @@
         @if(searchTerm().trim() || temperatureStatusLabel()) {
           <div class="welcome-status" role="status">
             @if(searchTerm().trim()) {
-              <span i18n><span class="text-[var(--text)]">{{ filteredWikis().length }}</span> shown</span>
+              <span i18n>{{ filteredWikis().length }} shown</span>
               <button type="button" (click)="onSearchInput('')" aria-label="Clear search" i18n-aria-label>{{searchTerm()}} ×</button>
             }
             <span>{{temperatureStatusLabel()}}</span>

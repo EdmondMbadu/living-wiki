@@ -2,6 +2,8 @@ import { GuestTermsService } from '../guest-terms/guest-terms.service';
 import { PicamoTrackingService } from '../picamo-tracking.service';
 import { AfterViewChecked, Component, ElementRef, HostListener, LOCALE_ID, OnDestroy, ViewChild, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { NgTemplateOutlet } from '@angular/common';
+import { ThemeService } from '../theme.service';
 import { FormsModule } from '@angular/forms';
 import { PlacePhotoDirective } from '../place-photo.directive';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -418,6 +420,7 @@ const VOICE_LANGUAGES: VoiceLanguageOption[] = [
   imports: [
     PlacePhotoDirective,
     FormsModule,
+    NgTemplateOutlet,
     RouterLink,
     ThemeToggleComponent,
     MobileMenuComponent,
@@ -428,25 +431,16 @@ const VOICE_LANGUAGES: VoiceLanguageOption[] = [
     CityVoiceWelcome,
   ],
   templateUrl: './chat.html',
-  styleUrls: ['./chat.css', './picamo-city.css'],
+  styleUrls: ['./chat.css', './picamo-city.css', './city-welcome.css'],
 })
 export class ChatComponent implements AfterViewChecked, OnDestroy {
   readonly picamoCityAsset = PICAMO_CITY_GUIDE;
   readonly cityGuideText = {
-    knows: $localize`Picamo Knows`,
     ask: $localize`Ask Picamo`,
-    explore: $localize`What would you like to explore?`,
-    introduction: $localize`Your curious guide to the city, powered by LivingWiki.`,
-    tagline: $localize`Local stories. Hidden gems. Endless curiosity.`,
-    vegasTagline: $localize`Bright lights. Local stories. Unexpected discoveries.`,
-    capeMayTagline: $localize`Victorian charm. Seaside stories.`,
-    miamiTagline: $localize`Big color. Bold culture.`,
-    phillyTagline: $localize`Historic streets. Neighborhood stories.`,
     dinner: $localize`A local dinner spot`,
     hidden: $localize`Hidden gems`,
     beyondStrip: $localize`Beyond the Strip`,
     afternoon: $localize`Plan my afternoon`,
-    picks: $localize`Picamo Picks`,
     curiosity: $localize`A little local curiosity`,
     exploreWith: $localize`Explore with Picamo`,
     guideLabel: $localize`Your curious city guide`,
@@ -462,14 +456,6 @@ export class ChatComponent implements AfterViewChecked, OnDestroy {
   readonly cityVoiceEntryLanguage = computed(() => {
     const language = this.selectedVoiceLanguage() ?? this.voiceLanguages().find(l => l.code === 'en' && l.country === 'United States');
     return language ? `${language.code}:${language.country}` : '';
-  });
-  readonly cityCampaignTagline = computed(() => {
-    const name = this.currentWikiName().toLowerCase();
-    if (name.includes('las vegas')) return this.cityGuideText.vegasTagline;
-    if (name.includes('cape may')) return this.cityGuideText.capeMayTagline;
-    if (name.includes('miami')) return this.cityGuideText.miamiTagline;
-    if (name.includes('philadelphia') || name.includes('philly')) return this.cityGuideText.phillyTagline;
-    return this.cityGuideText.tagline;
   });
   readonly cityStarterPrompts = computed(() => {
     const city = this.currentWikiName();
@@ -752,6 +738,23 @@ export class ChatComponent implements AfterViewChecked, OnDestroy {
         || atlas?.university_config?.enabled === true);
   });
   readonly isCityLandingPage = computed(() => this.isBoardShelfPage());
+  readonly cityWelcome = computed(() =>
+    this.isCityLandingPage() && this.isPicamoCity() && !this.isUniversityPage() && !this.hasMessages()
+  );
+  private readonly theme = inject(ThemeService);
+  readonly cityPanorama = computed(() => {
+    if (this.routeSlug() !== 'my-living-wiki-jakarta') return '';
+    const scene = this.theme.currentTheme() === 'dark' ? 'night' : 'day';
+    return '/assets/city-guides/jakarta/' + scene;
+  });
+
+  dismissCityPanel(event: MouseEvent, panel: HTMLDialogElement): void {
+    const target = event.target;
+    if (panel === target || (target instanceof Element && target.closest('a, .city-panel-close, .chat-city-sidebar button:not([aria-expanded])'))) {
+      panel.close();
+    }
+  }
+
   readonly landingHeroEyebrow = computed(() => this.isUniversityPage()
     ? 'LivingWiki university guide'
     : 'LivingWiki city guide');
@@ -4341,6 +4344,7 @@ export class ChatComponent implements AfterViewChecked, OnDestroy {
     const expanded = !this.cityLanguageExpanded();
     this.cityLanguageExpanded.set(expanded);
     if (expanded) {
+      if (this.cityWelcome()) this.chatScrollViewport?.nativeElement.scrollTo({ top: 0 });
       queueMicrotask(() => {
         this.scrollSelectedVoiceLanguageIntoView();
         this.syncVoiceCarouselScrollState();

@@ -63,3 +63,89 @@ describe('CityBoardCollectionComponent management', () => {
     component.deleteOpen.set(true);await component.deleteCollection();expect(component.deleteOpen()).toBeTrue();expect(component.managementError()).toBeTruthy();expect(component.deleting()).toBeFalse();expect(navigate).not.toHaveBeenCalled();
   });
 });
+
+describe('Shared city board library', () => {
+  async function setup(slug: string, university = false) {
+    const params = convertToParamMap({ slug });
+    const atlas = { id: 'atlas', slug, wiki_type: university ? 'university' : 'city', city_config: { enabled: !university } };
+    const entries = boards.map((board, index) => ({
+      ...board, title: 'Local guide ' + index, categoryId: index ? 'food' : 'places',
+      imageUrl: '/photos/' + board.id,
+    }));
+    await TestBed.configureTestingModule({
+      imports: [CityBoardCollectionComponent],
+      providers: [
+        provideZonelessChangeDetection(), provideRouter([]),
+        { provide: PLATFORM_ID, useValue: 'server' },
+        { provide: ActivatedRoute, useValue: { paramMap: of(params), snapshot: { paramMap: params, data: {} } } },
+        { provide: AtlasService, useValue: { getPublicAtlasBySlug: async () => atlas, displayName: () => slug } },
+        { provide: CityBoardListingsService, useValue: { list: async () => entries } },
+        { provide: AuthService, useValue: { uid: signal(null) } },
+        { provide: BoardCollectionsService, useValue: {} },
+        { provide: StackNarrationSessionService, useValue: {} },
+      ],
+    }).overrideComponent(CityBoardCollectionComponent, { set: { template: '', imports: [] } }).compileComponents();
+    const fixture = TestBed.createComponent(CityBoardCollectionComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return fixture.componentInstance;
+  }
+
+  for (const slug of ['philadelphia', 'livingwiki-atlantic-city', 'another-city']) {
+    it('uses the shared carousel and supplied photos for ' + slug, async () => {
+      const page = await setup(slug);
+      expect(page.cityLibrary()).toBeTrue();
+      expect(page.activeHeroImage()).toBe('/photos/first');
+      page.moveFeatured(1);
+      expect(page.activeHeroImage()).toBe('/photos/second');
+      page.moveFeatured(1);
+      expect(page.activeHeroImage()).toBe('/photos/first');
+    });
+  }
+
+  it('shortens unique picker labels while keeping full titles and descriptions searchable', async () => {
+    const page = await setup('example');
+    page.boards.set(page.boards().map((board, index) => ({
+      ...board, title: index ? 'Markets' : 'City walks: The waterfront', description: index ? '' : 'Lighthouses',
+    })));
+    expect(page.featuredLabels()).toEqual(['City walks', 'Markets']);
+    expect(page.activeFeatured()?.title).toBe('City walks: The waterfront');
+    for (const query of ['waterfront', 'lighthouses']) {
+      page.searchQuery.set(query);
+      expect(page.filteredBoards().map(board => board.id)).toEqual(['first']);
+    }
+  });
+
+  it('keeps subtitles that distinguish similarly named featured boards', async () => {
+    const page = await setup('example');
+    const titles = ['City walks: Old town', 'City walks: The waterfront'];
+    page.boards.set(page.boards().map((board, index) => ({ ...board, title: titles[index] })));
+    expect(page.featuredLabels()).toEqual(titles);
+  });
+
+  it('keeps the city carousel paused after the pointer leaves until play is pressed', async () => {
+    const page = await setup('example');
+    page.onSpotlightPointerEnter();
+    page.toggleRotation();
+    page.onSpotlightPointerLeave();
+    expect(page.spotlightPaused()).toBeTrue();
+    page.toggleRotation();
+    expect(page.spotlightPaused()).toBeFalse();
+  });
+
+  it('searches within the selected city topic', async () => {
+    const page = await setup('example');
+    page.selectFilter('food');
+    const input = document.createElement('input');
+    input.value = 'guide';
+    input.addEventListener('input', event => page.onSearch(event));
+    input.dispatchEvent(new Event('input'));
+    expect(page.filteredBoards().map(board => board.id)).toEqual(['second']);
+    page.selectFilter('all');
+    expect(page.filteredBoards().length).toBe(2);
+  });
+
+  it('keeps university libraries on their original layout', async () => {
+    expect((await setup('campus', true)).cityLibrary()).toBeFalse();
+  });
+});

@@ -1,0 +1,817 @@
+@font-face {
+  font-family: CityReader;
+  src: url('/assets/talkthrus/newsreader-regular.ttf') format('truetype');
+  font-display: swap;
+}
+
+.city-welcome {
+  min-height: 100dvh;
+  --paper: #fcfaf4;
+  --card: #fffefa;
+  --ink: #103f33;
+  --subtle: #51675f;
+  --brass: #91601d;
+  --sky: #ffefce;
+  --rule: #153d3026;
+  --nav-bg: var(--card);
+  --shell: var(--paper);
+  --sidebar: var(--paper);
+  --reading: CityReader, Georgia, serif;
+  background: var(--paper);
+  color: var(--ink);
+}
+:host-context([data-theme='dark']) .city-welcome {
+  --paper: #0c201e;
+  --card: #142f2b;
+  --ink: #fff5df;
+  --subtle: #bed2c9;
+  --brass: #f3c878;
+  --sky: #062b34;
+  --rule: #faeed12e;
+}
+.city-welcome > .relative.flex {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.city-welcome main {
+  min-height: 0;
+  background: var(--paper);
+}
+.city-welcome .chat-city-nav {
+  min-height: 4.6rem;
+  padding: 0 clamp(1rem, 4vw, 6rem);
+  background: var(--card);
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink);
+}
+.city-brand-nav,
+.city-brand,
+.city-switch,
+.city-map-link {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.city-brand-nav {
+  gap: clamp(1rem, 2vw, 2.5rem);
+}
+.city-brand {
+  gap: 0.45rem;
+  text-decoration: none;
+  font: 1.65rem/1 var(--reading);
+  letter-spacing: -0.055em;
+  color: inherit;
+}
+.city-brand b {
+  font-weight: 650;
+}
+.city-brand img {
+  height: 44px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+:host-context([data-theme='dark']) .city-brand img {
+  mix-blend-mode: normal;
+  border-radius: 50%;
+  background: white;
+  padding: 3px;
+}
+.city-brand span {
+  padding-top: 0.3rem;
+}
+.city-switch,
+.city-map-link {
+  gap: 0.45rem;
+  font-size: 0.875rem;
+  font-weight: 550;
+  min-height: 42px;
+}
+.city-switch {
+  padding-inline-start: clamp(1rem, 2vw, 2.5rem);
+  position: relative;
+}
+.city-switch::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  height: 24px;
+  width: 1px;
+  background: var(--rule);
+}
+.city-brand-nav button:hover {
+  color: var(--brass);
+}
+.city-brand-nav .material-symbols-outlined,
+.city-welcome .chat-nav-icon .material-symbols-outlined {
+  font-size: 1.25rem;
+}
+.city-welcome .chat-nav-icon {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: inherit;
+}
+.city-welcome .chat-nav-icon:hover {
+  background: var(--rule);
+}
+.city-welcome .city-join {
+  order: 5;
+  color: white;
+  background: #124937;
+  border-radius: 99px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.85rem;
+  min-height: 40px;
+  box-shadow: none;
+}
+.city-join .material-symbols-outlined {
+  display: none;
+}
+.city-welcome .chat-city-landing-container {
+  max-width: none;
+  padding: 0;
+}
+.city-welcome .chat-city-landing {
+  padding: 0 0 2rem;
+  max-width: none;
+}
+.city-welcome .lang-carousel--top.lang-carousel--expanded {
+  margin: 1rem auto;
+  width: 94%;
+}
+
+/* Leave the shoreline clear on both sides of the question. */
+.city-postcard {
+  width: 100%;
+  position: relative;
+  isolation: isolate;
+  text-align: center;
+  background: var(--sky);
+  min-height: clamp(25rem, 32vw, 39rem);
+  padding: clamp(2.35rem, 3.9vw, 5rem) 1rem 10.5rem;
+  flex: none;
+}
+.city-postcard picture {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.city-postcard picture img {
+  width: 100%;
+  height: 100%;
+}
+.city-postcard--photo {
+  background: #194b43;
+  color: #fff9e8;
+  --brass: #ffe7ab;
+}
+.city-postcard--photo picture img {
+  object-fit: cover;
+}
+.city-postcard--photo picture::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#07271fc2, #0e3026a6 55%, #10342955);
+}
+.city-edition,
+.city-details,
+.city-details > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.city-edition {
+  gap: 0.6rem;
+  font-size: 0.69rem;
+  color: var(--brass);
+  font-weight: 700;
+  letter-spacing: 0.185em;
+  text-transform: uppercase;
+  margin: 0;
+}
+.city-edition::before,
+.city-edition::after {
+  content: '';
+  width: 2.35rem;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.55;
+}
+.city-edition .material-symbols-outlined {
+  font-size: 1.23rem;
+}
+.city-identity h1 {
+  font: 400 clamp(5.1rem, 8vw, 9.6rem) / 0.99 var(--reading);
+  letter-spacing: -0.061em;
+  margin: 0.24em auto 0.04em;
+  max-width: 65%;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.city-identity h1.long-title {
+  font-size: clamp(3rem, 5vw, 6rem);
+  margin-bottom: 0.2em;
+}
+.city-details {
+  gap: 0.65rem 1.4rem;
+  flex-wrap: wrap;
+  font-size: clamp(0.85rem, 1vw, 1.1rem);
+  font-weight: 550;
+}
+.city-details > span {
+  gap: 0.35rem;
+}
+.city-details .material-symbols-outlined {
+  font-size: 1.22em;
+}
+.city-guide-character {
+  position: absolute;
+  bottom: 1.5%;
+  left: calc(50% - min(27vw, 24rem) - min(11.6vw, 14rem) - 0.45rem);
+  width: min(11.6vw, 14rem);
+  filter: drop-shadow(0 8px 7px #132e2830);
+  transition: transform 0.25s;
+  transform-origin: bottom center;
+}
+.city-guide-character:hover {
+  transform: rotate(-3deg) translateY(-4px);
+}
+.city-guide-character img {
+  width: 100%;
+  height: auto;
+}
+
+/* One composer for typing and speech */
+.city-welcome .chat-city-landing-composer {
+  width: min(54%, 48rem);
+  max-width: none !important;
+  margin: -7.7rem auto 0 !important;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  position: relative;
+}
+.city-welcome .chat-premium-composer--landing {
+  background: var(--card);
+  border-radius: 1.5rem;
+  border: 1px solid var(--rule);
+  box-shadow:
+    0 18px 36px -14px #06271f3b,
+    0 4px 9px #06271f10;
+}
+.city-welcome .chat-premium-composer--landing:focus-within {
+  border-color: var(--brass);
+  box-shadow:
+    0 0 0 3px #d8b26754,
+    0 18px 36px -14px #06271f3b;
+}
+.city-welcome .chat-premium-composer__textarea {
+  padding: 1.35rem 1.45rem 0.3rem;
+  font-size: 1.045rem;
+  min-height: 4.55rem;
+  line-height: 1.48;
+  color: var(--ink);
+}
+.city-welcome .chat-premium-composer__textarea:placeholder-shown {
+  field-sizing: content;
+  height: auto !important;
+}
+.city-welcome .chat-premium-composer__textarea::placeholder {
+  color: var(--subtle);
+  opacity: 0.95;
+}
+.city-welcome .chat-premium-composer__bar {
+  padding: 0.3rem 0.9rem 0.9rem 1rem;
+  gap: 0.5rem;
+}
+.city-welcome .chat-premium-composer__hint {
+  display: none;
+}
+.city-welcome .chat-city-composer-action {
+  font-size: 0.81rem;
+  min-height: 2.4rem;
+  font-weight: 550;
+  color: var(--ink);
+  border: 0;
+  background: transparent;
+}
+.city-welcome .chat-city-composer-action .material-symbols-outlined {
+  font-size: 1.2rem;
+}
+.city-welcome .chat-city-composer-action:hover,
+.city-welcome .chat-city-composer-action--connected,
+.city-welcome .chat-city-composer-action--active {
+  background: var(--rule);
+}
+.city-welcome .chat-premium-composer__send {
+  display: inline-flex;
+  gap: 0.5rem;
+  height: 2.75rem;
+  width: auto;
+  padding: 0 1rem 0 1.2rem;
+  border-radius: 3rem;
+  background: #13533e;
+  color: white;
+  font-size: 0.88rem;
+  font-weight: 600;
+  opacity: 1;
+}
+.city-welcome .chat-premium-composer__send:disabled {
+  background: #356553;
+  opacity: 0.88;
+}
+.city-welcome .chat-premium-composer__send:hover:enabled,
+.city-welcome .city-join:hover {
+  background: #0a372b;
+}
+.city-note {
+  color: var(--subtle);
+  font-size: 0.76rem;
+  text-align: center;
+  margin: 1.2rem 0.4rem 0;
+}
+.city-welcome .picamo-starter-prompts {
+  justify-content: center;
+  margin: 1rem auto 0;
+  padding: 0 0.75rem;
+  gap: 0.7rem;
+}
+.city-welcome .picamo-starter-prompts button {
+  padding: 0.625rem 1rem;
+  gap: 0.5rem;
+  color: var(--ink);
+  background: var(--card);
+  border-color: var(--rule);
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+.city-welcome .picamo-starter-prompts .material-symbols-outlined {
+  color: var(--brass);
+  font-size: 1.15rem;
+}
+.city-welcome .picamo-starter-prompts button:hover {
+  border-color: var(--brass);
+}
+
+/* City board collection */
+.city-welcome .city-board-shelf {
+  width: min(90%, 74rem);
+  max-width: none;
+  margin: 2.65rem auto 0;
+}
+.city-welcome .city-board-shelf__header {
+  align-items: center;
+  margin-bottom: 0.6rem;
+}
+.city-welcome .city-board-shelf__header h2 {
+  text-wrap: balance;
+  font: 400 clamp(2rem, 3vw, 3rem) / 1.12 var(--reading);
+  letter-spacing: -0.046em;
+  color: var(--ink);
+}
+.city-welcome .city-board-shelf__view-all {
+  margin-inline-start: auto;
+  color: var(--ink);
+  font-size: 0.86rem;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-weight: 600;
+}
+.city-welcome .city-board-shelf__view-all span:first-child {
+  font-size: inherit;
+}
+.city-welcome .city-board-shelf__view-all span:first-child::after {
+  content: none;
+}
+.city-welcome .city-board-shelf__view-all:hover {
+  color: var(--brass);
+}
+.city-welcome .chat-city-subscribe {
+  margin: 2.5rem auto;
+  width: min(90%, 74rem);
+  max-width: none;
+  border-radius: 1.25rem;
+  padding: 1.5rem;
+  border-color: var(--rule);
+  background: var(--card);
+}
+.city-welcome .city-board-card__meta,
+.city-welcome .chat-city-subscribe__copy span {
+  color: var(--subtle);
+}
+.city-welcome .chat-city-subscribe__copy strong {
+  font: 1.65rem var(--reading);
+  letter-spacing: -0.04em;
+  color: var(--ink);
+}
+.city-welcome .chat-city-subscribe__form button {
+  background: #13533e;
+  color: white;
+}
+.city-panel .chat-city-sidebar__explore {
+  border: 0 !important;
+  padding: 0 !important;
+}
+.city-panel .chat-city-sidebar__explore .group {
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--rule);
+  background: var(--card);
+}
+.city-panel .chat-city-sidebar__explore .group > span:first-child {
+  position: relative;
+  width: 2.65rem;
+  height: 2.65rem;
+  color: var(--brass);
+}
+.city-panel .chat-city-sidebar__explore .group > span:nth-child(2) > span:first-child {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.city-panel .chat-city-sidebar__thumbnail {
+  position: absolute;
+  inset: 0;
+}
+.city-panel .chat-city-sidebar__explore a:last-child {
+  text-transform: none;
+  font-size: 0.92rem;
+  color: var(--ink);
+  letter-spacing: 0;
+}
+.city-panel .city-panel-guest {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.city-panel .city-panel-guest button {
+  color: white;
+  background: #13533e;
+}
+.city-panel .chat-city-activity__panel h2 {
+  color: var(--ink);
+}
+.city-panel .picamo-local-curiosity h3 {
+  font: 1.5rem var(--reading);
+  color: var(--ink);
+}
+.city-panel .picamo-local-curiosity__board strong {
+  font: 1.25rem/1.2 var(--reading);
+  color: var(--ink);
+}
+.city-panel .chat-city-sidebar__explore > div:first-child {
+  padding-inline-end: 2.3rem;
+  padding-bottom: 1rem;
+}
+.city-panel .chat-city-sidebar__explore p:first-child {
+  font: 1.8rem var(--reading);
+  text-transform: none;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+.city-panel .chat-city-sidebar__explore p + p {
+  display: none;
+}
+.city-welcome .city-board-shelf__tabs {
+  margin-bottom: 1.3rem;
+}
+.city-welcome .city-board-shelf__tab {
+  font-size: 0.9rem;
+  min-height: 2.5rem;
+  color: var(--subtle);
+}
+.city-welcome .city-board-shelf__tab--active {
+  color: var(--ink);
+}
+.city-welcome .city-board-shelf__tab--active::after {
+  background: var(--brass);
+}
+.city-welcome .city-board-grid {
+  gap: 1.45rem;
+}
+.city-welcome .city-board-card {
+  grid-template-rows: clamp(10rem, 15vw, 13rem) 1fr;
+  border-radius: 1.25rem;
+  background: var(--card);
+  border-color: var(--rule);
+}
+.city-welcome .city-board-card__body {
+  padding: 1.25rem;
+}
+.city-welcome .city-board-card__title-row strong {
+  font: 400 1.55rem/1.12 var(--reading);
+  color: var(--ink);
+  letter-spacing: -0.025em;
+}
+.city-welcome .city-board-card__description {
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--subtle);
+}
+
+/* Native dialogs keep the map and city list accessible at every width. */
+.city-panel {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(26rem, 94vw);
+  max-width: 94vw;
+  max-height: 90dvh;
+  padding: 0;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 1.5rem;
+  box-shadow: 0 28px 90px #011b1780;
+}
+.city-panel::backdrop {
+  background: #03272275;
+  backdrop-filter: blur(6px);
+}
+.city-panel--map {
+  width: min(38rem, 94vw);
+}
+.city-panel-close {
+  position: absolute;
+  inset-inline-end: 1rem;
+  top: 0.95rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  display: grid;
+  place-items: center;
+  border-radius: 100%;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  z-index: 3;
+}
+.city-panel .chat-city-sidebar,
+.city-panel .chat-city-activity {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: auto;
+  max-height: 89dvh;
+  border: none;
+  background: var(--paper);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.5rem;
+}
+.city-panel .chat-city-sidebar__threads {
+  flex: none;
+}
+.city-panel .chat-city-activity__panel h2 {
+  font: 1.85rem var(--reading);
+}
+
+@media (max-width: 1100px) {
+  .city-welcome .chat-city-nav {
+    padding-inline: 1rem;
+  }
+  .city-brand-nav {
+    gap: 1rem;
+  }
+  .city-welcome .chat-city-landing-composer {
+    width: 64%;
+  }
+  .city-guide-character {
+    left: 4.8%;
+    width: 12.6%;
+  }
+  .city-welcome .city-board-grid {
+    gap: 1rem;
+  }
+  .city-welcome .city-board-card__body {
+    padding: 1rem;
+  }
+}
+@media (max-width: 940px) {
+  .city-switch span:not(:first-child),
+  .city-map-link span + span,
+  .city-switch::before {
+    display: none;
+  }
+  .city-switch,
+  .city-map-link {
+    padding: 0;
+    justify-content: center;
+    width: 38px;
+  }
+  .city-brand-nav,
+  .city-nav-actions {
+    gap: 0.3rem;
+  }
+  .city-brand {
+    margin-inline-end: 0.6rem;
+  }
+  .city-welcome .chat-city-landing-composer {
+    width: 74%;
+  }
+  .city-guide-character {
+    left: 0.5%;
+    width: 12vw;
+  }
+  .city-details {
+    font-size: 0.8rem;
+    gap: 0.8rem;
+  }
+  .city-welcome .city-board-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .city-welcome .chat-city-nav {
+    min-height: 3.85rem;
+    padding: 0 0.6rem;
+    gap: 0;
+  }
+  .city-brand {
+    gap: 0.15rem;
+    font-size: 1.31rem;
+    margin-inline-end: 0.25rem;
+  }
+  .city-brand img {
+    width: 34px;
+    height: 34px;
+  }
+  .city-welcome .city-nav-actions,
+  .city-brand-nav {
+    gap: 0;
+  }
+  .city-welcome .chat-nav-icon {
+    width: 36px;
+    height: 38px;
+  }
+  .city-postcard {
+    min-height: 0;
+    padding: 1.7rem 0.5rem clamp(11rem, 38vw, 15rem);
+  }
+  .city-postcard:not(.city-postcard--photo) picture {
+    top: auto;
+    height: clamp(10rem, 36vw, 15rem);
+    mask-image: linear-gradient(transparent, #000 14%);
+  }
+  .city-edition {
+    font-size: 0.59rem;
+    gap: 0.45rem;
+  }
+  .city-identity h1 {
+    font-size: clamp(3.8rem, 15vw, 5rem);
+    max-width: 98%;
+    margin-top: 0.25em;
+  }
+  .city-identity h1.long-title {
+    font-size: clamp(2.4rem, 10vw, 3.4rem);
+  }
+  .city-details {
+    font-size: clamp(0.69rem, 2.9vw, 0.8rem);
+    gap: 0.4rem 0.8rem;
+  }
+  .city-details > span {
+    gap: 0.2rem;
+  }
+  .city-guide-character {
+    width: clamp(5.5rem, 20vw, 8rem);
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 1.55rem;
+  }
+  .city-guide-character:hover {
+    transform: translateX(-50%) rotate(-3deg);
+  }
+  .city-welcome .chat-city-landing-composer {
+    margin-top: -1.95rem !important;
+    width: calc(100% - 1.6rem);
+  }
+  .city-welcome .chat-premium-composer__textarea {
+    padding: 1rem 1.05rem 0.25rem;
+    font-size: 1rem;
+    min-height: 4.6rem;
+  }
+  .city-welcome .chat-premium-composer__bar {
+    padding: 0.25rem 0.6rem 0.65rem;
+    gap: 0.25rem;
+  }
+  .city-welcome .chat-premium-composer__bar-left {
+    gap: 0.25rem;
+  }
+  .city-welcome .chat-city-composer-action {
+    font-size: 0.74rem;
+    padding: 0.25rem 0.4rem;
+    gap: 0.2rem;
+  }
+  .city-welcome .chat-premium-composer__send {
+    padding: 0;
+    width: 2.65rem;
+    height: 2.65rem;
+  }
+  .city-send-label {
+    display: none;
+  }
+  .city-note {
+    margin-top: 0.95rem;
+    font-size: 0.7rem;
+  }
+  .city-welcome .picamo-starter-prompts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    width: 100%;
+  }
+  .city-welcome .picamo-starter-prompts button {
+    flex-direction: column;
+    justify-content: center;
+    padding: 0.65rem 0.25rem;
+    border-radius: 1rem;
+    font-size: 0.76rem;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .city-welcome .city-board-shelf {
+    width: 92%;
+    margin-top: 2.25rem;
+  }
+  .city-welcome .city-board-shelf__header {
+    margin: 0 0 0.4rem;
+    gap: 0.25rem;
+  }
+  .city-welcome .city-board-shelf__tabs {
+    gap: 1rem;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+  }
+  .city-welcome .city-board-shelf__tab {
+    font-size: 0.84rem;
+  }
+  .city-welcome .chat-city-subscribe {
+    width: 92%;
+    padding: 1rem;
+  }
+  .city-welcome .city-board-shelf__header h2 {
+    font-size: 1.85rem;
+  }
+  .city-welcome .city-board-shelf__view-all {
+    font-size: 0.75rem;
+    padding-inline: 0;
+  }
+}
+@media (max-width: 639px) {
+  .city-welcome .city-board-grid {
+    grid-template-columns: 1fr;
+  }
+  .city-welcome .city-board-card {
+    grid-template-rows: 48vw 1fr;
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 380px) {
+  .city-welcome .chat-premium-composer__textarea:placeholder-shown {
+    min-height: 5.9rem;
+  }
+  .city-brand {
+    font-size: 1.14rem;
+  }
+  .city-welcome .chat-city-nav {
+    padding: 0 0.35rem;
+  }
+  .city-switch,
+  .city-map-link,
+  .city-welcome .chat-nav-icon {
+    width: 33px;
+  }
+}
+@media (max-width: 350px) {
+  .city-brand span {
+    display: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .city-brand-nav app-mobile-menu {
+    margin-inline-end: 0.25rem;
+  }
+  .city-brand-nav app-mobile-menu + .city-brand span {
+    display: none;
+  }
+  .city-welcome .city-board-card__media {
+    border-right: 0;
+  }
+  .city-welcome .city-board-card__title-row strong {
+    -webkit-line-clamp: 3;
+  }
+}
+@media (min-width: 768px) and (max-width: 1080px) {
+  .city-postcard:not(.city-postcard--photo) picture {
+    top: auto;
+    height: 34vw;
+    mask-image: linear-gradient(transparent, #000 10%);
+  }
+  .city-postcard:not(.city-postcard--photo) {
+    background: linear-gradient(var(--sky), color-mix(in srgb, var(--sky) 96%, var(--paper)));
+  }
+}
