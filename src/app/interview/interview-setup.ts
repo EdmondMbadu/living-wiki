@@ -1,5 +1,5 @@
 import { InterviewService } from './interview.service';
-import { Component, input, model, inject, signal } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, Injector, input, model, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   INTERVIEW_DEFAULTS,
@@ -16,7 +16,7 @@ import {
   selector: 'app-interview-setup',
   imports: [FormsModule],
   templateUrl: './interview-setup.html',
-  styleUrl: './interview.css',
+  styleUrls: ['./interview.css', './question-wizard.css'],
 })
 export class InterviewSetup {
   readonly settings = model<InterviewSettings>(structuredClone(INTERVIEW_DEFAULTS));
@@ -24,6 +24,13 @@ export class InterviewSetup {
   readonly boardId = input('');
   readonly minutes = discussionMinutes;
   private readonly api = inject(InterviewService);
+  private readonly injector = inject(Injector);
+  private readonly wizardHeading = viewChild<ElementRef<HTMLElement>>('wizardHeading');
+  private readonly importButton = viewChild<ElementRef<HTMLElement>>('importButton');
+  private requestId = 0;
+  readonly maxQuestions = 12;
+  readonly inputMode = signal<'file' | 'text'>('file');
+  readonly imported = signal(0);
   readonly wizard = model(false);
   readonly importing = signal(false);
   readonly importError = signal('');
@@ -42,28 +49,63 @@ export class InterviewSetup {
   source = '';
   file?: File;
   useSuggestions = false;
+  private focusStep() {
+    afterNextRender(() => {
+      const target = this.wizard() ? this.wizardHeading() : this.importButton();
+      target?.nativeElement.focus();
+    }, { injector: this.injector });
+  }
+  openWizard() {
+    this.imported.set(0);
+    this.wizard.set(true);
+    this.focusStep();
+  }
   closeWizard() {
+    // An outstanding callable can finish after the user has left or reopened the wizard.
+    this.requestId++;
+    this.importing.set(false);
     this.wizard.set(false);
+    this.preview.set(null);
+    this.selected.set([]);
+    this.importError.set('');
+    this.inputMode.set('file');
+    this.file = undefined;
+    this.source = '';
+    this.focusStep();
+  }
+  changeSource(mode: 'file' | 'text') {
+    this.inputMode.set(mode);
     this.preview.set(null);
     this.importError.set('');
     this.file = undefined;
-    this.source = '';
+    this.focusStep();
+  }
+  private fileError(file: File): string {
+    if (!/\.(pdf|docx|txt)$/i.test(file.name)) return 'Choose a PDF, DOCX or TXT file.';
+    if (!file.size) return 'This file is empty. Choose a different document.';
+    if (file.size > 3 * 1024 * 1024) return 'This file is too large. Choose a file up to 3 MB.';
+    return '';
+  }
+  chooseFile(files: FileList | null) {
+    if (!files?.length) return;
+    const error = files.length === 1 ? this.fileError(files[0]) : 'Choose one document at a time.';
+    this.importError.set(error);
+    this.file = error ? undefined : files[0];
+  }
+  selectFirst(questions: InterviewQuestion[]) {
+    this.selected.set(questions.slice(0, this.maxQuestions).map((q) => q.id));
   }
   async buildDraft() {
-    if (this.importing() || this.disabled()) return;
+    const file = this.inputMode() === 'file' ? this.file : undefined;
+    if (this.importing() || this.disabled() || (!file && !this.source.trim())) return;
+    const request = ++this.requestId;
     this.importError.set('');
     this.importing.set(true);
+    this.focusStep();
     try {
-      const file = this.file;
       const type = file?.name.split('.').pop()?.toLowerCase();
-      if (
-        file &&
-        (!type ||
-          !['txt', 'pdf', 'docx'].includes(type) ||
-          file.size > 3 * 1024 * 1024 ||
-          !file.size)
-      )
-        throw new Error('Choose a nonempty PDF, DOCX or TXT file up to 3 MB.');
+      const error = file && this.fileError(file);
+      if (error) throw new Error(error);
       const base64 =
         file &&
         (await new Promise<string>((resolve, reject) => {
@@ -73,11 +115,14 @@ export class InterviewSetup {
             reject(new Error('Could not open this file. Try pasting the questions.'));
           reader.readAsDataURL(file);
         }));
+      if (request !== this.requestId) return;
       const draft = await this.api.call<InterviewImport>('importQuestions', {
         boardId: this.boardId(),
         ...(file ? { file: { type, base64 } } : { text: this.source.trim() }),
       });
-      this.selected.set(draft.questions.slice(0, 12).map((q) => q.id));
+      if (request !== this.requestId) return;
+      if (!draft.questions.length) throw new Error('No questions found. Try numbering each question.');
+      this.selectFirst(draft.questions);
       this.useSuggestions =
         this.settings().title === INTERVIEW_DEFAULTS.title &&
         this.settings().purpose === INTERVIEW_DEFAULTS.purpose &&
@@ -85,15 +130,22 @@ export class InterviewSetup {
         this.settings().closing === INTERVIEW_DEFAULTS.closing;
       this.preview.set(draft);
     } catch (e) {
+      if (request !== this.requestId) return;
       this.importError.set(
         (e as Error)?.message || 'Could not read the questions. Please try again.',
       );
     } finally {
-      this.importing.set(false);
+      if (request === this.requestId) {
+        this.importing.set(false);
+        this.focusStep();
+      }
     }
   }
   toggle(id: string) {
-    this.selected.update((ids) => (ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]));
+    this.selected.update((ids) => {
+      if (ids.includes(id)) return ids.filter((i) => i !== id);
+      return ids.length < this.maxQuestions ? [...ids, id] : ids;
+    });
   }
   applyDraft(append: boolean) {
     const draft = this.preview();
@@ -102,13 +154,14 @@ export class InterviewSetup {
       .filter((q) => this.selected().includes(q.id))
       .map(({ warning, ...q }) => q);
     const questions = append ? [...this.settings().questions, ...added] : added;
-    if (questions.length > 12) return;
+    if (!added.length || questions.length > this.maxQuestions) return;
     this.settings.update((old) => ({
       ...old,
       ...(this.useSuggestions ? draft.suggestions : {}),
       mode: 'quick',
       questions,
     }));
+    this.imported.set(added.length);
     this.closeWizard();
   }
   welcome = interviewWelcome;

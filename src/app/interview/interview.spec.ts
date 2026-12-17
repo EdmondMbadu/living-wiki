@@ -157,6 +157,117 @@ describe('Interview setup and additive card contract', () => {
   });
 });
 
+describe('Question Wizard file import', () => {
+  const call = jasmine.createSpy('importQuestions');
+  const draft = {
+    questions: Array.from({ length: 8 }, (_, i) => ({
+      id: 'file-' + i, text: 'Survey question ' + i, kind: 'short' as const, required: i < 4,
+    })),
+    suggestions: { title: 'Reader survey' },
+  };
+  beforeEach(async () => {
+    call.calls.reset();
+    call.and.resolveTo(draft);
+    await TestBed.configureTestingModule({
+      imports: [InterviewSetup],
+      providers: [provideZonelessChangeDetection(), { provide: InterviewService, useValue: { call } }],
+    }).compileComponents();
+  });
+
+  function start() {
+    const fixture = TestBed.createComponent(InterviewSetup);
+    const component = fixture.componentInstance;
+    fixture.componentRef.setInput('boardId', 'board');
+    component.openWizard();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const upload = (file: File) => {
+      const files = new DataTransfer();
+      files.items.add(file);
+      const input = host.querySelector<HTMLInputElement>('input[type=file]')!;
+      input.files = files.files;
+      input.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+    return { fixture, component, host, upload };
+  }
+
+  it('shows the file, a busy state, and selection limits before applying in document order', async () => {
+    const { fixture, component, host, upload } = start();
+    const original = component.settings();
+    upload(new File(['%PDF'], 'reader.pdf'));
+    expect(host.querySelector('.ready-file')?.textContent).toContain('reader.pdf');
+    const pending = component.buildDraft();
+    fixture.detectChanges();
+    expect(host.querySelector('.processing')?.textContent).toContain('reader.pdf');
+    expect(host.querySelector('.wizard input[type=file]')).toBeNull();
+    await component.buildDraft();
+    await pending;
+    fixture.detectChanges();
+    expect(call).toHaveBeenCalledOnceWith('importQuestions', {
+      boardId: 'board', file: { type: 'pdf', base64: 'JVBERg==' },
+    });
+    expect(component.settings()).toBe(original);
+    expect(host.textContent).toContain('8 of 8 selected');
+    const buttons = host.querySelectorAll<HTMLButtonElement>('.review-actions button');
+    expect(buttons[1].disabled).toBeTrue();
+    const bulk = host.querySelectorAll<HTMLButtonElement>('.selection-bar button');
+    bulk[1].click();
+    fixture.detectChanges();
+    expect(component.selected()).toEqual([]);
+    expect(buttons[2].disabled).toBeTrue();
+    bulk[0].click();
+    fixture.detectChanges();
+    host.querySelector<HTMLLabelElement>('.review-row')!.click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('7 of 8 selected');
+    expect(buttons[1].disabled).toBeFalse();
+    buttons[1].click();
+    fixture.detectChanges();
+    expect(component.settings().questions.length).toBe(12);
+    expect(component.settings().questions[5].id).toBe('file-1');
+    expect(host.querySelector('.import-success')?.textContent).toContain('7 questions imported');
+  });
+
+  it('handles validation and retry without losing a file or changing the interview', async () => {
+    const { fixture, component, host, upload } = start();
+    const original = component.settings();
+    upload(new File([], 'blank.pdf'));
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('empty');
+    upload(new File(['a'], 'file.csv'));
+    expect(component.file).toBeUndefined();
+    expect(call).not.toHaveBeenCalled();
+    upload(new File(['questions'], 'survey.docx'));
+    call.and.rejectWith(new Error('Could not build the draft.'));
+    await component.buildDraft();
+    fixture.detectChanges();
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('Could not build');
+    expect(component.importing()).toBeFalse();
+    expect(component.settings()).toBe(original);
+    call.and.resolveTo(draft);
+    await component.buildDraft();
+    expect(component.preview()).toBe(draft);
+  });
+
+  it('ignores late results after closing and sends only the active input source', async () => {
+    const { component, upload } = start();
+    upload(new File(['questions'], 'survey.txt'));
+    component.inputMode.set('text');
+    component.source = 'Pasted question?';
+    let complete!: (data: typeof draft) => void;
+    call.and.returnValue(new Promise((resolve) => (complete = resolve)));
+    const pending = component.buildDraft();
+    expect(call).toHaveBeenCalledWith('importQuestions', { boardId: 'board', text: 'Pasted question?' });
+    component.closeWizard();
+    component.openWizard();
+    complete(draft);
+    await pending;
+    expect(component.preview()).toBeNull();
+    expect(component.importing()).toBeFalse();
+    expect(component.selected()).toEqual([]);
+  });
+});
+
 describe('Interview guest identification, review and personal recap', () => {
   const user = signal<{ isAnonymous: boolean } | null>(null),
     name = signal(''),

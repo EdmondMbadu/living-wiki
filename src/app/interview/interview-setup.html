@@ -1,4 +1,4 @@
-<section class="interview-setup">
+<section class="interview-setup" [hidden]="wizard()">
   <div class="section-heading">
     <span class="material-symbols-outlined" aria-hidden="true">assignment</span>
     <div>
@@ -6,134 +6,16 @@
       <p>Collect private responses. Review confirmed interviews in Findings.</p>
     </div>
   </div>
-  @if (!wizard()) {
-    <button type="button" class="full" [disabled]="disabled()" (click)="wizard.set(true)">
-      <span aria-hidden="true" class="material-symbols-outlined">upload_file</span> Import questions
-      with AI
-    </button>
-  } @else {
-    <section class="question-editor wizard" aria-label="Question Wizard">
-      <div class="section-heading">
-        <h4>Question Wizard</h4>
-        <button type="button" [disabled]="importing()" (click)="closeWizard()">Cancel</button>
-      </div>
-      @if (preview(); as draft) {
-        <p class="hint">
-          Check the wording and choices. Select up to 12 of {{ draft.questions.length }} questions.
-          You can edit everything before saving.
-        </p>
-        @for (q of draft.questions; track q.id) {
-          <label class="check">
-            <input
-              type="checkbox"
-              [checked]="selected().includes(q.id)"
-              (change)="toggle(q.id)"
-              [disabled]="!selected().includes(q.id) && selected().length >= 12"
-            />
-            <span
-              >{{ q.text
-              }}<small
-                >{{ labels[q.kind || 'short'] }} · {{ q.required ? 'Required' : 'Optional' }}</small
-              >
-              @if (q.options) {
-                <small>{{ q.options.join(' · ') }}</small>
-              }
-              @if (q.warning) {
-                <small class="error">{{ q.warning }}</small>
-              }
-            </span>
-          </label>
-        }
-        @let copy = draft.suggestions;
-        @if (copy.title || copy.purpose || copy.introduction || copy.closing) {
-          <label class="check"
-            ><input type="checkbox" [(ngModel)]="useSuggestions" /> Use the suggested interview
-            details</label
-          >
-          <div class="notice">
-            @if (copy.title) {
-              <strong>{{ copy.title }}</strong>
-            }
-            @if (copy.purpose) {
-              <p>{{ copy.purpose }}</p>
-            }
-            @if (copy.introduction) {
-              <p><b>Welcome</b> · {{ copy.introduction }}</p>
-            }
-            @if (copy.closing) {
-              <p><b>Thank-you</b> · {{ copy.closing }}</p>
-            }
-          </div>
-        }
-        <p class="hint">
-          Applies {{ selected().length }} questions in Quick questions mode. Avatar and privacy
-          settings stay the same.
-        </p>
-        <div class="actions">
-          <button type="button" (click)="preview.set(null); file = undefined">Start over</button>
-          @if (settings().questions.length + selected().length <= 12) {
-            <button
-              type="button"
-              [disabled]="!selected().length || disabled()"
-              (click)="applyDraft(true)"
-            >
-              Append selected
-            </button>
-          }
-          <button
-            type="button"
-            class="primary"
-            [disabled]="!selected().length || disabled()"
-            (click)="applyDraft(false)"
-          >
-            Replace current questions
-          </button>
-        </div>
-      } @else {
-        <p class="hint">
-          Upload a text-based PDF, Word document (.docx) or TXT file up to 3 MB, or paste a list.
-          The AI will prepare a draft for you to review.
-        </p>
-        <label
-          >Question document<input
-            #upload
-            type="file"
-            accept=".pdf,.docx,.txt"
-            [disabled]="importing()"
-            (change)="file = upload.files?.[0]"
-        /></label>
-        @if (file) {
-          <button
-            type="button"
-            [disabled]="importing()"
-            (click)="file = undefined; upload.value = ''"
-          >
-            Remove file
-          </button>
-        } @else {
-          <label
-            >Or paste questions<textarea
-              rows="5"
-              [disabled]="importing()"
-              maxlength="40000"
-              [(ngModel)]="source"
-              placeholder="1. Would you visit again? Yes / No"
-            ></textarea>
-          </label>
-        }
-        <button
-          type="button"
-          class="primary full"
-          (click)="buildDraft()"
-          [disabled]="disabled() || importing() || (!file && !source.trim())"
-        >
-          {{ importing() ? 'Building your draft…' : 'Preview imported questions' }}
-        </button>
-        @if (importError()) {
-          <p role="alert" class="error">{{ importError() }}</p>
-        }
-      }
-    </section>
+  <button #importButton type="button" class="full import-trigger" [disabled]="disabled()" (click)="openWizard()">
+    <span aria-hidden="true" class="material-symbols-outlined">upload_file</span>
+    Import questions with AI
+    <span aria-hidden="true" class="material-symbols-outlined">arrow_forward</span>
+  </button>
+  @if (imported()) {
+    <p class="import-success" role="status">
+      <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+      {{ imported() }} {{ imported() === 1 ? 'question' : 'questions' }} imported. Review and edit them below.
+    </p>
   }
   <div class="formats" role="group" aria-label="Interview style">
     <button
@@ -411,3 +293,159 @@
     is separate from Analytics.
   </p>
 </section>
+
+@if (wizard()) {
+  @let draft = preview();
+  @let count = selected().length;
+  @let current = settings().questions.length;
+  @let room = maxQuestions - current;
+  <section class="wizard" aria-label="Question Wizard">
+    <header>
+      <div class="wizard-bar">
+        <span class="wizard-name">
+          <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+          Question Wizard
+        </span>
+        <button type="button" class="quiet close-wizard" aria-label="Close Question Wizard" (click)="closeWizard()">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <h2 #wizardHeading id="question-wizard-title" tabindex="-1">
+        {{ importing() ? 'Preparing your questions…' : draft ? 'Choose your questions' : 'Import questions' }}
+      </h2>
+      @if (draft) {
+        <p>Tap any question to select or deselect it. You can edit your choices after importing.</p>
+      } @else if (!importing()) {
+        <p>AI will identify the questions, answer types and choices for you to review.</p>
+      }
+    </header>
+    @if (importing()) {
+      <div class="processing" role="status" aria-live="polite">
+        <div class="document-ring" aria-hidden="true">
+          <span class="material-symbols-outlined">description</span>
+        </div>
+        <strong>{{ inputMode() === 'file' ? file?.name : 'Pasted questions' }}</strong>
+        <p>Looking for questions and answer choices. This may take a minute.</p>
+        <p>Your interview stays unchanged until you choose what to import.</p>
+      </div>
+    } @else if (draft) {
+      @let total = draft.questions.length;
+      @let copy = draft.suggestions;
+      <div class="wizard-bar selection-bar">
+        <strong role="status" aria-atomic="true">{{ count }} of {{ total }} selected</strong>
+        <div>
+          <button type="button" class="quiet" (click)="selectFirst(draft.questions)">
+            {{ total > maxQuestions ? 'Select first 12' : 'Select all' }}
+          </button>
+          <button type="button" class="quiet" (click)="selected.set([])" [disabled]="!count">Clear all</button>
+        </div>
+      </div>
+      <div class="review-list" role="group" aria-label="Imported questions">
+        @if (total > maxQuestions) {
+          <p class="limit">Choose up to 12. Uncheck a question to make room for another.</p>
+        }
+        @for (q of draft.questions; track q.id; let i = $index) {
+          @let checked = selected().includes(q.id);
+          <label class="review-row" [class.chosen]="checked">
+            <input type="checkbox" [checked]="checked" (change)="toggle(q.id)"
+              [disabled]="!checked && count >= maxQuestions" />
+            <span>
+              <small>{{ i + 1 }} · {{ labels[q.kind || 'short'] }} · {{ q.required ? 'Required' : 'Optional' }}</small>
+              <strong>{{ q.text }}</strong>
+              @if (q.options?.length) {
+                <span class="answers">{{ q.options?.join(' • ') }}</span>
+              }
+              @if (q.warning) {
+                <span class="warning">{{ q.warning }}</span>
+              }
+            </span>
+          </label>
+        }
+        @if (copy.title || copy.purpose || copy.introduction || copy.closing) {
+          <div class="suggestions">
+            <label class="include-details">
+              <input type="checkbox" [(ngModel)]="useSuggestions" />
+              Use suggested interview details
+            </label>
+            <details>
+              <summary>Review suggested details</summary>
+              @if (copy.title) { <p><b>Title</b> · {{ copy.title }}</p> }
+              @if (copy.purpose) { <p><b>Purpose</b> · {{ copy.purpose }}</p> }
+              @if (copy.introduction) { <p><b>Welcome</b> · {{ copy.introduction }}</p> }
+              @if (copy.closing) { <p><b>Thank-you</b> · {{ copy.closing }}</p> }
+            </details>
+          </div>
+        }
+      </div>
+      <footer class="review-footer">
+        <p aria-live="polite">
+          @if (!count) {
+            Select at least one question to continue.
+          } @else if (count > room) {
+            @if (room > 0) {
+              To keep your {{ current }} existing questions, select {{ room }} or fewer. The limit is 12.
+            } @else {
+              You already have 12 questions. Importing will replace them.
+            }
+          } @else {
+            Add to your {{ current }} existing {{ current === 1 ? 'question' : 'questions' }} or replace them with your selection.
+          }
+          @if (count) { This uses Quick questions mode. }
+        </p>
+        <div class="wizard-bar review-actions">
+          <button type="button" class="quiet" (click)="changeSource(inputMode())">Start over</button>
+          <button type="button" [class.primary]="count <= room" [disabled]="!count || count > room || disabled()"
+            (click)="applyDraft(true)">Add selected</button>
+          <button type="button" [class.primary]="count > room" [disabled]="!count || disabled()"
+            (click)="applyDraft(false)">Replace existing</button>
+        </div>
+      </footer>
+    } @else {
+      <div class="wizard-source">
+        <div class="source-mode" role="group" aria-label="Question source">
+          <button type="button" [attr.aria-pressed]="inputMode() === 'file'" (click)="inputMode.set('file'); importError.set('')">
+            <span class="material-symbols-outlined" aria-hidden="true">upload_file</span>Upload a file
+          </button>
+          <button type="button" [attr.aria-pressed]="inputMode() === 'text'" (click)="inputMode.set('text'); importError.set('')">
+            <span class="material-symbols-outlined" aria-hidden="true">content_paste</span>Paste text
+          </button>
+        </div>
+        @if (inputMode() === 'file') {
+          @if (file) {
+            <div class="ready-file">
+              <span class="material-symbols-outlined" aria-hidden="true">description</span>
+              <div role="status">
+                <strong>{{ file.name }}</strong>
+                <p>{{ (file.size / 1024).toFixed(1) }} KB · Ready to preview</p>
+              </div>
+              <button type="button" class="quiet" (click)="changeSource('file')">Remove file</button>
+            </div>
+          } @else {
+            <label class="drop-file">
+              <input #upload type="file" aria-label="Question document" accept=".pdf,.docx,.txt"
+                [disabled]="disabled()" (change)="chooseFile(upload.files); upload.value = ''" />
+              <span class="material-symbols-outlined" aria-hidden="true">cloud_upload</span>
+              <strong>Drop your document here or <u>choose a file</u></strong>
+              <span>Text-based PDF, DOCX or TXT · Up to 3 MB</span>
+            </label>
+          }
+        } @else {
+          <label>Paste your questions
+            <textarea rows="5" maxlength="40000" [(ngModel)]="source" (ngModelChange)="importError.set('')"
+              placeholder="1. Would you visit again? Yes / No"></textarea>
+          </label>
+        }
+        @if (importError()) {
+          <p role="alert" class="error">{{ importError() }}</p>
+        }
+      </div>
+      <footer class="wizard-bar">
+        <button type="button" class="quiet" (click)="closeWizard()">Cancel</button>
+        <button type="button" class="primary" (click)="buildDraft()"
+          [disabled]="disabled() || (inputMode() === 'file' ? !file : !source.trim())">
+          Preview questions <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+        </button>
+      </footer>
+    }
+  </section>
+}

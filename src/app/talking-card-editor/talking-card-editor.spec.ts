@@ -164,6 +164,32 @@ describe('TalkingCardEditorComponent', () => {
     expect(f.debugElement.query(By.directive(InterviewSetup))).toBeNull();f.destroy();
   });
 
+  it('keeps the question import separate from card actions and returns to setup on Escape', async () => {
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent);
+    const editor = fixture.componentInstance;
+    fixture.componentRef.setInput('boardId', 'interview-board');
+    fixture.componentRef.setInput('prefill', { experience: 'interview', draftKey: 'interview' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const trigger = host.querySelector<HTMLButtonElement>('.import-trigger')!;
+    const closed = jasmine.createSpy();
+    editor.closed.subscribe(closed);
+    trigger.click();
+    fixture.detectChanges();
+    expect(editor.interviewWizard()).toBeTrue();
+    expect(editor.interviewQuestionsValid()).toBeFalse();
+    expect(host.querySelector('[role="dialog"]')?.getAttribute('aria-labelledby')).toBe('question-wizard-title');
+    expect(getComputedStyle(host.querySelector('.talking-editor__footer')!).display).toBe('none');
+    editor.onEscape();
+    fixture.detectChanges();
+    expect(editor.interviewWizard()).toBeFalse();
+    expect(host.querySelector('.wizard')).toBeNull();
+    expect(closed).not.toHaveBeenCalled();
+    expect(editor.interviewStep()).toBe('questions');
+  });
+
   it('locks souvenir design until the saved draft is restored, then preserves custom input', async () => {
     let restore!: (value: null) => void;
     draftStore.load.and.returnValue(new Promise(resolve => { restore = resolve; }));

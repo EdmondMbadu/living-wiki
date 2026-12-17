@@ -1,5 +1,5 @@
 <div class="talking-editor-backdrop" appBackdropDismiss (backdropDismiss)="close()">
-  <section class="talking-editor" [class.talking-editor--event]="isEventSetup()" role="dialog" aria-modal="true" aria-labelledby="talking-editor-title" (click)="$event.stopPropagation()">
+  <section class="talking-editor" [class.talking-editor--event]="isEventSetup()" [class.talking-editor--wizard]="interviewWizard()" role="dialog" aria-modal="true" [attr.aria-labelledby]="interviewWizard() ? 'question-wizard-title' : 'talking-editor-title'" (click)="$event.stopPropagation()">
     <header class="talking-editor__header">
       <div>
         <span class="talking-editor__eyebrow">{{ boardTitle() }}</span>

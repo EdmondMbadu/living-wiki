@@ -284,6 +284,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   private readonly designEditor = viewChild(AlterEgoDesignEditor);
   readonly interviewStep = signal<'questions' | 'avatar'>('questions');
   readonly interviewWizard = signal(false);
+  private readonly interviewSetup = viewChild(InterviewSetup);
   readonly interviewQuestionsValid = computed(() => !this.interviewWizard() && !!interviewSettings(this.interviewDraft()));
   readonly interviewDraft = signal<InterviewSettings>(structuredClone(INTERVIEW_DEFAULTS));
   readonly isInterviewSetup = computed(() => this.prefill()?.experience === 'interview' || !!this.editingCard()?.conversation.interview);
@@ -1369,6 +1370,10 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   }
 
   async close(): Promise<void> {
+    if (this.interviewWizard()) {
+      this.interviewSetup()?.closeWizard();
+      return;
+    }
     if (!this.saving() && !this.sponsorBannerBusy() && !this.personalVoiceCreating() && !this.eventEmailImageBusy() && !this.eventEmailTemplateBusy()) {
       this.stopVoicePreview();
       await this.persistDraftNow();

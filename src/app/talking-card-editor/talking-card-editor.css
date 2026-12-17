@@ -14,6 +14,9 @@
 .talking-editor__scope-note > .material-symbols-outlined { flex: 0 0 auto; color: var(--accent); font-size: 1.05rem; }
 .talking-editor__scope-note strong { color: var(--text); }
 .talking-editor__body { display: grid; gap: 18px; padding: 24px 30px 28px; }
+.talking-editor.talking-editor--wizard { width: min(740px, 100%); background: var(--surface-strong); max-height: none; }
+.talking-editor--wizard > :is(.talking-editor__header, .talking-editor__event-nav, .talking-editor__footer) { display: none; }
+.talking-editor--wizard > .talking-editor__body { padding: 0; grid-template-columns: minmax(0, 1fr); }
 .talking-editor label { display: grid; gap: 7px; min-width: 0; }
 .talking-editor label > span { font-size: .74rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
 .talking-editor input:not([type=checkbox]), .talking-editor select, .talking-editor textarea { box-sizing: border-box; width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; color: var(--text); background: var(--soft-fill); font: inherit; }
