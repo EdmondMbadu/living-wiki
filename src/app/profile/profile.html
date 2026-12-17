@@ -1,14 +1,14 @@
 <div class="min-h-screen bg-[var(--bg)] text-[var(--text)] selection:bg-[var(--accent)] selection:text-[var(--accent-contrast)]">
-  <div class="relative flex min-h-screen flex-col md:h-screen md:flex-row md:overflow-hidden">
+  <div class="library-page relative flex min-h-screen flex-col md:h-screen md:flex-row md:overflow-hidden">
     <app-workspace-sidebar active="profile" [rail]="true"></app-workspace-sidebar>
 
-    <main class="theme-shell relative flex min-w-0 flex-1 flex-col">
-      <header class="theme-nav sticky top-0 z-40 flex h-20 items-center justify-between border-b px-5 backdrop-blur-xl md:px-8">
-        <div class="flex min-w-0 items-center gap-3 md:gap-8">
+    <main class="profile-main relative flex min-w-0 flex-1 flex-col">
+      <header class="profile-header">
+        <div class="flex min-w-0 items-center gap-3">
           <app-mobile-menu activePage="profile"></app-mobile-menu>
-          <div class="min-w-0">
-            <h1 class="truncate text-2xl font-black text-[var(--text)]" i18n>Profile</h1>
-            <p class="hidden text-xs uppercase tracking-[0.18em] text-[var(--muted)] sm:block" i18n>Account and linked spaces</p>
+          <div class="profile-heading">
+            <h1 i18n>Profile</h1>
+            <p i18n>Account and linked spaces</p>
           </div>
         </div>
 
@@ -20,99 +20,87 @@
       </header>
 
       <div class="flex-1 overflow-y-auto">
-        <div class="mx-auto w-full max-w-5xl px-5 py-8 pb-24 md:px-8 md:py-10 lg:px-12">
+        <div class="profile-content">
           <section class="profile-hero">
-            <div class="grid gap-6 md:grid-cols-[auto_1fr] md:items-start">
-              <div class="flex flex-col items-center gap-4 sm:flex-row md:flex-col md:items-start">
-                <div class="relative flex h-36 w-36 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--line)] bg-[var(--soft-fill)] shadow-[var(--shadow-floating)] sm:h-44 sm:w-44" [class.profile-sticker-avatar]="!uploadedPhotoUrl()">
-                  @if (uploadedPhotoUrl()) {
-                    <img [src]="uploadedPhotoUrl()" [alt]="userName() + templateText.message9" class="h-full w-full object-cover" />
-                  } @else {
-                    <div
-                      class="flex h-full w-full items-center justify-center"
-                      [style.--profile-icon-ink]="activeIconPreset().ink"
-                      [style.background]="'radial-gradient(circle at 30% 22%, rgba(255,255,255,0.82), transparent 28%), linear-gradient(135deg, ' + activeIconPreset().from + ', ' + activeIconPreset().to + ')'"
-                    >
-                      <span class="profile-sticker-avatar__icon material-symbols-outlined">{{ activeIconPreset().icon }}</span>
-                    </div>
-                  }
+            <div class="profile-avatar">
+              @if (uploadedPhotoUrl()) {
+                <img [src]="uploadedPhotoUrl()" [alt]="userName() + templateText.message9" class="h-full w-full object-cover" />
+              } @else {
+                <div
+                  class="flex h-full w-full items-center justify-center"
+                  [style.--profile-icon-ink]="activeIconPreset().ink"
+                  [style.background]="'radial-gradient(circle at 30% 22%, rgba(255,255,255,0.82), transparent 28%), linear-gradient(135deg, ' + activeIconPreset().from + ', ' + activeIconPreset().to + ')'"
+                >
+                  <span class="profile-avatar__icon material-symbols-outlined">{{ activeIconPreset().icon }}</span>
                 </div>
-
-                <div class="grid w-full max-w-52 gap-2">
-                  <label class="primary-btn inline-flex cursor-pointer justify-center !px-4 !py-2.5 text-sm" [class.pointer-events-none]="profilePictureSaving()">
-                    <span class="material-symbols-outlined text-base">upload</span>
-                    <span>{{ profilePictureSaving() ? templateText.message1 : templateText.message2 }}</span>
-                    <input type="file" accept="image/*" class="hidden" [disabled]="profilePictureSaving()" (change)="uploadPhoto($event)" />
-                  </label>
-                  <button type="button" class="ghost-btn inline-flex justify-center !px-4 !py-2.5 text-sm" [disabled]="profilePictureSaving()" (click)="openIconChooser()">
-                    <span class="material-symbols-outlined text-base">palette</span>
-                    <span i18n>Choose icon</span>
-                  </button>
-                  @if (profile()?.profileIcon || uploadedPhotoUrl()) {
-                    <button type="button" class="ghost-btn inline-flex justify-center !px-4 !py-2.5 text-sm" [disabled]="profilePictureSaving()" (click)="removeProfilePicture()">
-                      <span class="material-symbols-outlined text-base">close</span>
-                      <span i18n>Reset</span>
-                    </button>
-                  }
-                </div>
+              }
+            </div>
+            <div class="profile-identity">
+              <div class="profile-name">
+                <h2 dir="auto">{{ userName() }}</h2>
+                @if (profile()?.role === 'admin') {
+                  <span class="profile-pill" i18n>
+                    <span class="material-symbols-outlined" aria-hidden="true">admin_panel_settings</span>
+                    Admin
+                  </span>
+                }
               </div>
-
-              <div class="min-w-0">
-                <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                  <div class="min-w-0">
-                    <div class="flex flex-wrap items-center gap-3">
-                      <h2 class="min-w-0 text-4xl font-black tracking-tight text-[var(--text)]">{{ profileHandle() }}</h2>
-                      @if (profile()?.role === 'admin') {
-                        <span class="profile-pill" i18n>
-                          <span class="material-symbols-outlined text-[1rem]">admin_panel_settings</span>
-                          Admin
-                        </span>
-                      }
-                    </div>
-                    <p class="mt-2 text-lg font-bold text-[var(--text)]">{{ userName() }}</p>
-                    <p class="mt-1 text-sm text-[var(--muted)]">{{ userEmail() }}</p>
-                    @if (profilePictureError()) {
-                      <div class="mt-4 rounded-2xl border border-[var(--error-border)] bg-[var(--error-bg)] px-4 py-3 text-sm text-[var(--error-text)]">
-                        {{ profilePictureError() }}
-                      </div>
-                    }
-                    @if (profilePictureMessage()) {
-                      <div class="mt-4 rounded-2xl border border-[var(--accent)]/25 bg-[var(--accent)]/10 px-4 py-3 text-sm font-semibold text-[var(--accent)]">
-                        {{ profilePictureMessage() }}
-                      </div>
-                    }
-                  </div>
-
-                  <div class="flex flex-wrap gap-2">
-                    <a routerLink="/atlases" class="ghost-btn inline-flex !px-4 !py-2.5 text-sm">
-                      <span class="material-symbols-outlined text-base">settings</span>
-                      <span i18n>Settings</span>
-                    </a>
-                    <a routerLink="/wikis" class="primary-btn inline-flex !px-4 !py-2.5 text-sm">
-                      <span class="material-symbols-outlined text-base">dashboard</span>
-                      <span i18n>My Wikis</span>
-                    </a>
-                  </div>
+              <p class="profile-handle" dir="ltr">&#64;{{ profileHandle() }}</p>
+              <p class="profile-email" dir="auto">{{ userEmail() }}</p>
+              @if (profilePictureError()) {
+                <div class="mt-4 rounded-2xl border border-[var(--error-border)] bg-[var(--error-bg)] px-4 py-3 text-sm text-[var(--error-text)]">
+                  {{ profilePictureError() }}
                 </div>
-
-                <div class="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-                  <div class="profile-stat-sticker sticker-palette--teal">
-                    <span class="profile-stat-sticker__value">{{ atlases().length }}</span>
-                    <span class="profile-stat-sticker__label" i18n>Wikis</span>
-                  </div>
-                  <div class="profile-stat-sticker sticker-palette--coral">
-                    <span class="profile-stat-sticker__value">{{ businessClaims().length }}</span>
-                    <span class="profile-stat-sticker__label" i18n>Business</span>
-                  </div>
-                  <div class="profile-stat-sticker sticker-palette--yellow">
-                    <span class="profile-stat-sticker__value">{{ totalDocuments() }}</span>
-                    <span class="profile-stat-sticker__label" i18n>Docs</span>
-                  </div>
-                  <div class="profile-stat-sticker sticker-palette--blue">
-                    <span class="profile-stat-sticker__value">{{ linkedCount() }}</span>
-                    <span class="profile-stat-sticker__label" i18n>Linked</span>
-                  </div>
+              }
+              @if (profilePictureMessage()) {
+                <div class="mt-4 rounded-2xl border border-[var(--accent)]/25 bg-[var(--accent)]/10 px-4 py-3 text-sm font-semibold text-[var(--accent)]">
+                  {{ profilePictureMessage() }}
                 </div>
+              }
+            </div>
+            <div class="profile-actions">
+              <a routerLink="/atlases" class="ghost-btn">
+                <span class="material-symbols-outlined text-base" aria-hidden="true">settings</span>
+                <span i18n>Settings</span>
+              </a>
+              <a routerLink="/wikis" class="primary-btn">
+                <span class="material-symbols-outlined text-base" aria-hidden="true">dashboard</span>
+                <span i18n>My Wikis</span>
+              </a>
+            </div>
+            <div class="profile-photo-tools">
+              <label class="ghost-btn" [class.pointer-events-none]="profilePictureSaving()">
+                <span class="material-symbols-outlined text-base" aria-hidden="true">upload</span>
+                <span>{{ profilePictureSaving() ? templateText.message1 : templateText.message2 }}</span>
+                <input type="file" accept="image/*" class="sr-only" [disabled]="profilePictureSaving()" (change)="uploadPhoto($event)" />
+              </label>
+              <button type="button" class="ghost-btn" [disabled]="profilePictureSaving()" (click)="openIconChooser()">
+                <span class="material-symbols-outlined text-base" aria-hidden="true">palette</span>
+                <span i18n>Choose icon</span>
+              </button>
+              @if (profile()?.profileIcon || uploadedPhotoUrl()) {
+                <button type="button" class="ghost-btn" [disabled]="profilePictureSaving()" (click)="removeProfilePicture()">
+                  <span class="material-symbols-outlined text-base" aria-hidden="true">close</span>
+                  <span i18n>Reset</span>
+                </button>
+              }
+            </div>
+            <div class="profile-stats">
+              <div class="profile-stat">
+                <span class="profile-stat__value">{{ atlases().length }}</span>
+                <span class="profile-stat__label" i18n>Wikis</span>
+              </div>
+              <div class="profile-stat">
+                <span class="profile-stat__value">{{ businessClaims().length }}</span>
+                <span class="profile-stat__label" i18n>Business</span>
+              </div>
+              <div class="profile-stat">
+                <span class="profile-stat__value">{{ totalDocuments() }}</span>
+                <span class="profile-stat__label" i18n>Docs</span>
+              </div>
+              <div class="profile-stat">
+                <span class="profile-stat__value">{{ linkedCount() }}</span>
+                <span class="profile-stat__label" i18n>Linked</span>
               </div>
             </div>
           </section>
@@ -126,7 +114,7 @@
                 [attr.aria-current]="activeProfileTab() === tab.key ? 'page' : null"
                 (click)="setProfileTab(tab.key)"
               >
-                <span class="profile-tab-nav__icon material-symbols-outlined">{{ tab.icon }}</span>
+                <span class="profile-tab-nav__icon material-symbols-outlined" aria-hidden="true">{{ tab.icon }}</span>
                 <span>{{ tab.label }}</span>
               </button>
             }
@@ -136,26 +124,26 @@
             @switch (activeProfileTab()) {
               @case ('account') {
                 <app-city-weekly-updates></app-city-weekly-updates>
-                <div class="grid gap-4 md:grid-cols-2">
-                  <div class="profile-info-sticker sticker-palette--green">
-                    <span class="profile-info-sticker__icon material-symbols-outlined">verified_user</span>
-                    <span class="profile-info-sticker__label" i18n>Email verified</span>
-                    <span class="profile-info-sticker__value">{{ profile()?.emailVerified ? templateText.message3 : templateText.message4 }}</span>
+                <div class="profile-info">
+                  <div class="profile-detail">
+                    <span class="profile-detail__icon material-symbols-outlined">verified_user</span>
+                    <span class="profile-detail__label" i18n>Email verified</span>
+                    <span class="profile-detail__value">{{ profile()?.emailVerified ? templateText.message3 : templateText.message4 }}</span>
                   </div>
-                  <div class="profile-info-sticker sticker-palette--yellow">
-                    <span class="profile-info-sticker__icon material-symbols-outlined">calendar_month</span>
-                    <span class="profile-info-sticker__label" i18n>Joined</span>
-                    <span class="profile-info-sticker__value">{{ accountCreatedLabel() }}</span>
+                  <div class="profile-detail">
+                    <span class="profile-detail__icon material-symbols-outlined">calendar_month</span>
+                    <span class="profile-detail__label" i18n>Joined</span>
+                    <span class="profile-detail__value">{{ accountCreatedLabel() }}</span>
                   </div>
-                  <div class="profile-info-sticker sticker-palette--sky">
-                    <span class="profile-info-sticker__icon material-symbols-outlined">login</span>
-                    <span class="profile-info-sticker__label" i18n>Last sign in</span>
-                    <span class="profile-info-sticker__value">{{ lastSignInLabel() }}</span>
+                  <div class="profile-detail">
+                    <span class="profile-detail__icon material-symbols-outlined">login</span>
+                    <span class="profile-detail__label" i18n>Last sign in</span>
+                    <span class="profile-detail__value">{{ lastSignInLabel() }}</span>
                   </div>
-                  <div class="profile-info-sticker sticker-palette--purple">
-                    <span class="profile-info-sticker__icon material-symbols-outlined">key</span>
-                    <span class="profile-info-sticker__label" i18n>Methods</span>
-                    <span class="profile-info-sticker__value">
+                  <div class="profile-detail">
+                    <span class="profile-detail__icon material-symbols-outlined">key</span>
+                    <span class="profile-detail__label" i18n>Methods</span>
+                    <span class="profile-detail__value">
                       @for (provider of providerLabels(); track provider; let last = $last) {
                         {{ provider }}{{ last ? '' : ', ' }}
                       } @empty {
@@ -170,7 +158,7 @@
                 <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <p class="text-sm text-[var(--muted)]" i18n>{{ ownedWikis().length }} owned, {{ adminWikis().length }} shared admin, {{ publicWikis().length }} public.</p>
                   <a routerLink="/upload" class="ghost-btn inline-flex !px-4 !py-2.5 text-sm">
-                    <span class="material-symbols-outlined text-base">add</span>
+                    <span class="material-symbols-outlined text-base" aria-hidden="true">add</span>
                     <span i18n>Add knowledge</span>
                   </a>
                 </div>
@@ -183,12 +171,12 @@
                 } @else {
                   <div class="grid gap-3">
                     @for (atlas of recentWikis(); track atlas.id) {
-                      <details class="profile-card-sticker sticker-palette--blue">
-                        <summary class="profile-card-sticker__summary">
-                          <span class="profile-card-sticker__icon material-symbols-outlined">auto_stories</span>
+                      <details class="profile-space">
+                        <summary class="profile-space__summary">
+                          <span class="profile-space__icon material-symbols-outlined">auto_stories</span>
                           <span class="min-w-0 flex-1">
-                            <span class="profile-card-sticker__title">{{ displayName(atlas) }}</span>
-                            <span class="profile-card-sticker__subtitle">
+                            <span class="profile-space__title">{{ displayName(atlas) }}</span>
+                            <span class="profile-space__subtitle">
                               @if (cityCountryLabel(atlas); as location) {
                                 {{ location }}
                               } @else {
@@ -197,26 +185,26 @@
                             </span>
                           </span>
                           @if (atlas.is_public) {
-                            <span class="profile-card-sticker__badge" i18n>Public</span>
+                            <span class="profile-space__badge" i18n>Public</span>
                           }
-                          <span class="profile-card-sticker__chevron material-symbols-outlined">expand_more</span>
+                          <span class="profile-space__chevron material-symbols-outlined">expand_more</span>
                         </summary>
-                        <div class="profile-card-sticker__body">
+                        <div class="profile-space__body">
                           <div class="grid grid-cols-3 gap-2 text-center">
-                            <span class="profile-card-sticker__metric"><strong>{{ atlas.stats?.documents ?? 0 }}</strong><small i18n>Docs</small></span>
-                            <span class="profile-card-sticker__metric"><strong>{{ atlas.stats?.wiki_articles ?? 0 }}</strong><small i18n>Pages</small></span>
-                            <span class="profile-card-sticker__metric"><strong>{{ atlas.stats?.chat_threads ?? 0 }}</strong><small i18n>Chats</small></span>
+                            <span class="profile-space__metric"><strong>{{ atlas.stats?.documents ?? 0 }}</strong><small i18n>Docs</small></span>
+                            <span class="profile-space__metric"><strong>{{ atlas.stats?.wiki_articles ?? 0 }}</strong><small i18n>Pages</small></span>
+                            <span class="profile-space__metric"><strong>{{ atlas.stats?.chat_threads ?? 0 }}</strong><small i18n>Chats</small></span>
                           </div>
                           <div class="mt-4 flex gap-2">
                             <a [routerLink]="libraryPath(atlas)" class="primary-btn flex-1 justify-center !px-3 !py-2.5 text-xs" i18n>Open</a>
                             <a [routerLink]="wikiPath(atlas)" class="ghost-btn !px-3 !py-2.5 text-xs" title="View Wiki" aria-label="View Wiki" i18n-title i18n-aria-label>
-                              <span class="material-symbols-outlined text-base">open_in_new</span>
+                              <span class="material-symbols-outlined text-base" aria-hidden="true">open_in_new</span>
                             </a>
                           </div>
                         </div>
                       </details>
                     } @empty {
-                      <div class="profile-empty-sticker sticker-palette--blue">
+                      <div class="profile-empty">
                         <span class="material-symbols-outlined">add</span>
                         <span i18n>No Wikis connected yet.</span>
                         <a routerLink="/wikis" i18n>Create Wiki</a>
@@ -229,7 +217,7 @@
               @case ('business') {
                 <div class="mb-4 flex justify-end">
                   <a routerLink="/business/claim" class="ghost-btn inline-flex !px-4 !py-2.5 text-sm">
-                    <span class="material-symbols-outlined text-base">add_business</span>
+                    <span class="material-symbols-outlined text-base" aria-hidden="true">add_business</span>
                     <span i18n>Claim business</span>
                   </a>
                 </div>
@@ -246,39 +234,39 @@
                 } @else {
                   <div class="grid gap-3">
                     @for (business of businessClaims(); track business.claim_key) {
-                      <details class="profile-card-sticker sticker-palette--coral">
-                        <summary class="profile-card-sticker__summary">
-                          <span class="profile-card-sticker__icon material-symbols-outlined">storefront</span>
+                      <details class="profile-space">
+                        <summary class="profile-space__summary">
+                          <span class="profile-space__icon material-symbols-outlined">storefront</span>
                           <span class="min-w-0 flex-1">
-                            <span class="profile-card-sticker__title">{{ business.business_name }}</span>
-                            <span class="profile-card-sticker__subtitle" i18n>{{ business.city_name }} &middot; {{ business.category || templateText.message5 }}</span>
+                            <span class="profile-space__title">{{ business.business_name }}</span>
+                            <span class="profile-space__subtitle" i18n>{{ business.city_name }} &middot; {{ business.category || templateText.message5 }}</span>
                           </span>
-                          <span class="profile-card-sticker__badge">{{ businessStatusLabel(business.status) }}</span>
-                          <span class="profile-card-sticker__chevron material-symbols-outlined">expand_more</span>
+                          <span class="profile-space__badge">{{ businessStatusLabel(business.status) }}</span>
+                          <span class="profile-space__chevron material-symbols-outlined">expand_more</span>
                         </summary>
-                        <div class="profile-card-sticker__body">
+                        <div class="profile-space__body">
                           <div class="flex gap-3">
-                            <a [routerLink]="businessPath(business)" class="profile-card-sticker__image">
+                            <a [routerLink]="businessPath(business)" class="profile-space__image">
                               @if (businessImageUrl(business)) {
                                 <img [src]="businessImageUrl(business)" [alt]="business.business_name + templateText.message10" loading="lazy" />
                               } @else {
                                 <span>{{ initialsFor(business.business_name) }}</span>
                               }
                             </a>
-                            <div class="min-w-0 flex-1 text-sm leading-6 text-[#526458]">
+                            <div class="min-w-0 flex-1 text-sm leading-6 text-[var(--home-muted)]">
                               <p>{{ business.business_address || templateText.message6 }}</p>
                             </div>
                           </div>
                           <div class="mt-4 flex gap-2">
                             <a [routerLink]="businessPath(business)" class="primary-btn flex-1 justify-center !px-3 !py-2.5 text-xs" i18n>Open page</a>
                             <a [routerLink]="businessPath(business) + '/edit'" class="ghost-btn !px-3 !py-2.5 text-xs" title="Edit business" aria-label="Edit business" i18n-title i18n-aria-label>
-                              <span class="material-symbols-outlined text-base">edit</span>
+                              <span class="material-symbols-outlined text-base" aria-hidden="true">edit</span>
                             </a>
                           </div>
                         </div>
                       </details>
                     } @empty {
-                      <div class="profile-empty-sticker sticker-palette--coral">
+                      <div class="profile-empty">
                         <span class="material-symbols-outlined">add_business</span>
                         <span i18n>No business pages linked yet.</span>
                         <a routerLink="/business/claim" i18n>Claim business</a>
@@ -289,7 +277,7 @@
               }
 
               @case ('links') {
-                <div class="profile-empty-sticker sticker-palette--sky">
+                <div class="profile-empty">
                   <span class="material-symbols-outlined">link</span>
                   <span i18n>External links and saved profile attachments will appear here.</span>
                   <a routerLink="/atlases" i18n>Manage links</a>

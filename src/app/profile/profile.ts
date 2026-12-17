@@ -34,7 +34,7 @@ type ProfileTab = 'account' | 'wikis' | 'business' | 'links';
     WorkspaceSidebarComponent,
   ],
   templateUrl: './profile.html',
-  styleUrl: './profile.css',
+  styleUrls: ['../library-page.css', './profile.css'],
 })
 export class ProfileComponent {
   readonly templateText = {

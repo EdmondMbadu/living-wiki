@@ -1998,6 +1998,13 @@ body:has(app-public-wikis .welcome-picamo) app-kiwi .kiwi-launcher:not([aria-exp
   margin-top: 0.35rem;
 }
 
+/* The workspace toggle remains fixed on the left when the rail is closed. */
+@media (min-width: 1024px) {
+  .library-page:has(.workspace-sidebar--collapsed) .profile-header {
+    padding-inline-start: 4.75rem;
+  }
+}
+
 body:has(.library-page) app-kiwi .kiwi-launcher {
   min-width: 0;
   height: 3.25rem;

@@ -6598,8 +6598,8 @@
   margin: 0;
   color: #d6b55a;
   font-size: 0.69rem;
-  font-weight: 900;
-  letter-spacing: 0.16em;
+  font-weight: 650;
+  letter-spacing: 0.14em;
   line-height: 1.2;
   text-transform: uppercase;
 }
@@ -6613,9 +6613,9 @@
   margin: 0;
   overflow-wrap: anywhere;
   color: #fffdf3;
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: WelcomeReader, Georgia, serif;
   font-size: clamp(2.25rem, 4.15vw, 4.4rem);
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: -0.035em;
   line-height: 0.98;
   text-wrap: balance;
@@ -6628,7 +6628,7 @@
   overflow: hidden;
   color: rgba(255, 253, 243, 0.79);
   font-size: clamp(0.92rem, 1.25vw, 1.08rem);
-  font-weight: 520;
+  font-weight: 400;
   line-height: 1.55;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -6643,13 +6643,13 @@
   margin-top: 1.25rem;
   color: rgba(255, 253, 243, 0.76);
   font-size: 0.78rem;
-  font-weight: 650;
+  font-weight: 450;
   line-height: 1.25;
 }
 
 .board-editorial-hero__meta strong {
   color: #d6b55a;
-  font-weight: 820;
+  font-weight: 650;
 }
 
 .board-editorial-hero__meta > i {
@@ -7048,9 +7048,9 @@
 .board-editorial-section-heading h2 {
   margin: 0;
   color: var(--text);
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: WelcomeReader, Georgia, serif;
   font-size: clamp(1.35rem, 2.2vw, 1.85rem);
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: -0.025em;
 }
 
@@ -7297,8 +7297,8 @@
 .board-detail .detail-card__peek small {
   color: #a17f2f;
   font-size: 0.61rem;
-  font-weight: 900;
-  letter-spacing: 0.14em;
+  font-weight: 650;
+  letter-spacing: 0.12em;
   line-height: 1;
   text-transform: uppercase;
 }
@@ -7307,9 +7307,9 @@
   display: -webkit-box;
   overflow: hidden;
   color: #17231e;
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: WelcomeReader, Georgia, serif;
   font-size: clamp(1.08rem, 1.7vw, 1.32rem);
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: -0.022em;
   line-height: 1.08;
   text-shadow: none;
@@ -7322,7 +7322,7 @@
   overflow: hidden;
   color: #748078;
   font-size: 0.7rem;
-  font-weight: 620;
+  font-weight: 500;
   line-height: 1.25;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
