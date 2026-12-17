@@ -598,6 +598,9 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   }
 
   readonly isEditing = computed(() => !!this.editingCard());
+  readonly conversionLabel = computed(() => this.prefill()?.conversionCardId
+    ? (this.isInterviewSetup() ? 'Convert to Interview Card' : 'Convert to Talking Card')
+    : '');
   readonly isRealEstateSetup = computed(() => !this.isEditing() && this.prefill()?.experience === 'real-estate');
   readonly realEstateAdditionalGuidance = signal('');
   readonly realEstateVoiceOptionsOpen = signal(false);
@@ -739,10 +742,26 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     if (prefill.personaPrompt?.trim()) this.personaPrompt.set(prefill.personaPrompt.trim().slice(0, 40_000));
     if (prefill.openingMessage?.trim()) this.openingMessage.set(prefill.openingMessage.trim().slice(0, 500));
     if (prefill.ctaLabel?.trim()) this.ctaLabel.set(prefill.ctaLabel.trim().slice(0, 48));
-    if (prefill.imageUrl?.trim()) {
-      const imageUrl = prefill.imageUrl.trim().slice(0, 2000);
-      this.imagePreviewUrl.set(imageUrl);
-      this.uploadedImageUrl.set(imageUrl);
+    const imageUrl = prefill.imageUrl?.trim();
+    if (imageUrl) {
+      // A photo just added to the basic form has no stored URL yet. Hand it
+      // to the regular portrait uploader instead of truncating its data URL.
+      const inline = /^data:image\/(jpeg|png|webp);base64,/i.exec(imageUrl);
+      if (inline && prefill.conversionCardId) {
+        try {
+          const bytes = Uint8Array.from(atob(imageUrl.slice(inline[0].length)), ch => ch.charCodeAt(0));
+          this.imageFile.set(new File([bytes], `portrait.${inline[1]}`, { type: `image/${inline[1]}` }));
+          this.imagePreviewUrl.set(imageUrl);
+        } catch { this.errorMessage.set('Choose a portrait to replace the unreadable card photo.'); }
+      } else if (imageUrl.length <= 2000) {
+        this.imagePreviewUrl.set(imageUrl);
+        this.uploadedImageUrl.set(imageUrl);
+      }
+    }
+    if (prefill.conversionCardId) {
+      this.mode.set('new');
+      this.placement.set('keep');
+      return;
     }
     if (this.isEventSetup()) { this.mode.set('new'); return; }
     if (!this.isRealEstateSetup()) return;
@@ -948,9 +967,12 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     this.selectedAtlasId.set(atlasId);
     const atlas = this.availableAtlases().find((candidate) => candidate.id === atlasId);
     if (!atlas) return;
-    this.name.set(atlas.chat_guide?.name?.trim() || atlas.name);
-    this.role.set(atlas.chat_guide?.label?.trim() || atlas.description || 'Conversational guide');
-    this.imagePreviewUrl.set(atlas.chat_guide?.image_url?.trim() || atlas.logo_url?.trim() || atlas.hero_url?.trim() || '');
+    // Keep the new-avatar form intact while comparing existing avatars for conversion.
+    if (!this.conversionLabel()) {
+      this.name.set(atlas.chat_guide?.name?.trim() || atlas.name);
+      this.role.set(atlas.chat_guide?.label?.trim() || atlas.description || 'Conversational guide');
+      this.imagePreviewUrl.set(atlas.chat_guide?.image_url?.trim() || atlas.logo_url?.trim() || atlas.hero_url?.trim() || '');
+    }
     this.publishAvatar.set(false);
     this.avatarSearch.set('');
     if (this.atlasService.canAdminAtlas(atlas)) {
@@ -1569,10 +1591,11 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
         }
       }
 
-      this.saveStage.set(this.isEditing() ? 'Saving Talking Card…' : 'Adding Talking Card…');
+      this.saveStage.set(this.conversionLabel() ? 'Converting card…' : this.isEditing() ? 'Saving Talking Card…' : 'Adding Talking Card…');
       handedOffForPersistence = true;
       this.saved.emit({
         ...(this.editingCard()?.id ? { cardId: this.editingCard()!.id } : {}),
+        ...(this.prefill()?.conversionCardId ? { conversionCardId: this.prefill()!.conversionCardId } : {}),
         atlasId,
         title,
         subtitle,
@@ -1766,6 +1789,8 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     const boardId = this.boardId().trim();
     if (boardId) {
       if (this.editingCard()?.id) return `board:${boardId}:card:${this.editingCard()!.id}`;
+      const sourceId = this.prefill()?.conversionCardId;
+      if (sourceId) return `board:${boardId}:convert:${this.isInterviewSetup() ? 'interview' : 'talking'}:${sourceId}`;
       const prefillDraftKey = this.prefill()?.draftKey
         ?.trim()
         .toLocaleLowerCase()

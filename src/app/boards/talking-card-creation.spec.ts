@@ -13,6 +13,7 @@ function harness(): any {
     selectedBoardId: signal('history'),
     boardTranslationActive: () => false,
     authService: { uid: signal('owner') },
+    talkingCardConversion: signal(null),
     boardsSyncError: signal(null),
     cardTypeChooserBoardId: signal(null),
     specialCardEditorBoardId: signal(null),

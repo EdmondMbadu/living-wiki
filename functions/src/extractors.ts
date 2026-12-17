@@ -16,7 +16,10 @@ type PdfPageData = {
 async function extractPdf(buffer: Buffer): Promise<ExtractBlock[]> {
   const pageTexts: string[] = [];
 
-  await pdf(buffer, {
+  // The bundled PDF.js expects Uint8Array.slice() to copy. Node Buffer.slice()
+  // shares storage, which can corrupt cross-reference parsing for small PDFs.
+  // pdf-parse's declarations only expose Buffer, though it forwards typed arrays.
+  await pdf(Uint8Array.from(buffer) as Buffer, {
     pagerender: async (pageData: PdfPageData) => {
       const textContent = await pageData.getTextContent();
       const text = textContent.items.map((item) => item.str ?? '').join('\n');

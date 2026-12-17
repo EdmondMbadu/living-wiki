@@ -32,6 +32,7 @@ export type BoardCardConversation = {
 export type TalkingCardEditorPrefill = {
   experience?: 'real-estate' | 'event' | 'alter-ego' | 'interview';
   draftKey?: string;
+  conversionCardId?: string;
   propertyTitle?: string;
   imageUrl?: string;
   preferredAtlasId?: string;
@@ -45,6 +46,7 @@ export type TalkingCardEditorPrefill = {
 };
 
 export type TalkingCardEditorResult = {
+  conversionCardId?: string;
   cardId?: string;
   sponsorship?: SponsorshipChoice;
   boardSponsorship?: Sponsorship | null;

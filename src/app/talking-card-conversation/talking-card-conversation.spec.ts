@@ -458,16 +458,96 @@ describe('TalkingCardConversationComponent', () => {
     expect(finished).toHaveBeenCalledOnceWith(jasmine.objectContaining({interrupted:false}));
     f.destroy();
   });
-  it('ends a timed discussion once and returns unsent text to the questionnaire',async()=>{
+  it('warns before wrap-up and keeps the last typed reply editable until it is sent',async()=>{
+    const {f,c,api}=await interviewFixture(true);
+    c.draft.set('I am still typing');
+    const finished=jasmine.createSpy('finished');
+    c.interviewFinished.subscribe(finished);
+    const ask=spyOn(api,'ask').and.resolveTo({answer:'',questionIndex:0,complete:true,agentTurnId:'',userTurnId:'last'});
+    f.componentRef.setInput('discussionDeadline',Date.now()+13000);
+    c['updateDiscussionClock']();
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Wrapping up soon');
+    f.componentRef.setInput('discussionDeadline',Date.now()-100);
+    c['updateDiscussionClock']();
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Send your final reply');
+    expect(f.nativeElement.querySelector('[role="timer"]')).toBeNull();
+    expect(c.draft()).toBe('I am still typing');
+    expect(finished).not.toHaveBeenCalled();
+    c.draft.set('I finished typing.');
+    await c.send();
+    await f.whenStable();
+    await new Promise(r=>setTimeout(r,0));
+    expect(ask.calls.mostRecent().args[1]).toBe('I finished typing.');
+    expect(finished).toHaveBeenCalledOnceWith(jasmine.objectContaining({interrupted:false}));
+    f.destroy();
+  });
+  it('returns an unsent draft on explicit finish after wrap-up',async()=>{
     const {f,c}=await interviewFixture(true);
     c.draft.set('I am still typing');
     const finished=jasmine.createSpy('finished');
     c.interviewFinished.subscribe(finished);
     f.componentRef.setInput('discussionDeadline',Date.now()-100);
-    f.detectChanges();
-    await new Promise(r=>setTimeout(r,650));
+    c['updateDiscussionClock']();
+    await c.finishConversation('ended');
     expect(finished).toHaveBeenCalledOnceWith(jasmine.objectContaining({interrupted:false,unsent:'I am still typing'}));
     f.destroy();
+  });
+  it('lets the guest speak past the target and waits for the closing audio, even if interrupted',async()=>{
+    const {f,c,api}=await interviewFixture(true);
+    spyOn(api,'language').and.resolveTo({});
+    const client=await import('@elevenlabs/client');
+    const endSession=jasmine.createSpy('end').and.resolveTo();
+    const update=jasmine.createSpy('update');
+    const connect=spyOn(client.Conversation,'startSession').and.resolveTo({
+      endSession,getInputVolume:()=>0,getOutputVolume:()=>0,sendContextualUpdate:update,
+    } as never);
+    chatService.createElevenLabsVoiceSession.and.resolveTo({
+      signedUrl:'wss://example.test',userId:'card_bound',firstMessageOverrideEnabled:true,
+      dynamicVariables:{atlas_persona_instruction:'Only this question'},
+    });
+    (c.startVoice as jasmine.Spy).and.callThrough();
+    await c.setConversationMode('voice');
+    const options=connect.calls.mostRecent().args[0];
+    const finish=spyOn(c,'finishConversation').and.stub();
+    jasmine.clock().install();
+    try {
+      jasmine.clock().mockDate(new Date());
+      f.componentRef.setInput('discussionDeadline',Date.now()+13000);
+      c['updateDiscussionClock']();
+      expect(update).toHaveBeenCalledWith(jasmine.stringContaining('approaching'));
+      jasmine.clock().tick(13500);
+      c['updateDiscussionClock']();
+      expect(update).toHaveBeenCalledWith(jasmine.stringContaining('wrap-up time has arrived'));
+      jasmine.clock().tick(30000);
+      expect(finish).not.toHaveBeenCalled();
+      expect(endSession).not.toHaveBeenCalled();
+      c['handleVoiceMessage']('user','One last idea.');
+      c['handleVoiceMessage']('agent','Where would you put it?');
+      c['handleVoiceMode']('speaking');
+      c['handleVoiceMode']('listening');
+      jasmine.clock().tick(2000);
+      expect(finish).not.toHaveBeenCalled();
+      c['handleVoiceMessage']('user','At the entrance.');
+      c['handleVoiceMessage']('agent','Thank you.');
+      c['handleVoiceMode']('speaking');
+      jasmine.clock().tick(2000);
+      expect(finish).not.toHaveBeenCalled();
+      c['handleVoiceMode']('listening');
+      options.onVadScore?.({vadScore:0.95});
+      jasmine.clock().tick(1000);
+      expect(finish).not.toHaveBeenCalled();
+      c['interruptConversationClosing']();
+      jasmine.clock().tick(3000);
+      expect(finish).not.toHaveBeenCalled();
+      c['handleVoiceMessage']('user','And that would help everybody.');
+      c['handleVoiceMessage']('agent','Thanks for sharing.');
+      c['handleVoiceMode']('speaking');
+      c['handleVoiceMode']('listening');
+      jasmine.clock().tick(900);
+      expect(finish).toHaveBeenCalledOnceWith('ended');
+    } finally { jasmine.clock().uninstall(); f.destroy(); }
   });
   it('opens a bound discussion in voice, avoids a second opening, and switches back to verified text',async()=>{
     const {f,c,api}=await interviewFixture(true);

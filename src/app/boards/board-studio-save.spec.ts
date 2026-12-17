@@ -16,6 +16,7 @@ function harness(): any {
     boardQrUrl:()=> 'https://www.livingwiki.com/boards/published-board?lw_channel=online',
     boards: signal([board]), stackBoard: () => c.boards()[0], canEditBoard: () => true,
     boardsSyncError: signal(null),
+    talkingCardConversion: signal(null),
     stackCoverSaving: signal(false), stackCoverImageUploading: signal(false), stackScriptSaving: signal(false),
     stackCoverError: signal(null), stackCoverSavedAt: signal(''),
     stackScriptBoardTitle: signal(board.title), stackScriptBoardDescription: signal(board.description),

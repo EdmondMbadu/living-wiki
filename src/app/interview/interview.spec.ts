@@ -553,6 +553,35 @@ describe('Interview guest identification, review and personal recap', () => {
     expect(c.closingOffered()).toBeFalse();
     f.destroy();
   });
+  it('offers a final written reply after a voice interruption past the wrap-up target', async () => {
+    const settings: InterviewSettings = {
+      ...INTERVIEW_DEFAULTS, mode: 'quick',
+      questions: [{ id: 'topic', text: 'Feedback?', kind: 'discussion', minutes: 2, maxFollowups: 3, required: true }],
+    };
+    const f = await render(settings);
+    const c = f.componentInstance;
+    const initial = { ...view(), settings, revision: 0, turns: [], summary: null };
+    api.readAll.and.resolveTo(initial);
+    c.name = 'Guest';
+    c.consent = true;
+    await c.start();
+    const now = Date.now();
+    api.readAll.and.resolveTo({
+      ...initial,
+      turns: [{ id: 'reply', role: 'user', questionId: 'topic', text: 'More places to sit.' }],
+      transcriptStatus: 'verified',
+      discussion: { questionId: 'topic', deadline: now - 1000, startedAt: now - 121000 },
+      serverTime: now,
+    });
+    await c.finished({ interrupted: true, language: 'en' });
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Anything to add?');
+    expect(f.nativeElement.textContent).not.toContain('Talk with');
+    expect(c.position()).toBe(0);
+    expect(api.submit).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
   it('moves from discussion to the next question, preserves the exchange, and waits for confirmation', async () => {
     const settings: InterviewSettings = {
       ...INTERVIEW_DEFAULTS,

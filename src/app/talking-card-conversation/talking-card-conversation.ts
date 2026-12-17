@@ -362,18 +362,29 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly discussionSeconds = signal(0);
   private discussionClock?: ReturnType<typeof setInterval>;
   private discussionEnding = false;
-  private updateDiscussionClock() {
+  readonly discussionWrappingUp = computed(() => !!this.discussion() && this.discussionSeconds() === 0);
+  readonly discussionVoiceWrappingUp = computed(() => this.discussionWrappingUp() && this.voiceStatus() === 'connected');
+  private lastDiscussionSpeechAt = 0;
+
+  private updateDiscussionClock(): void {
+    const previous = this.discussionSeconds();
     const seconds = Math.max(0, Math.ceil((this.discussionDeadline() - Date.now()) / 1000));
-    if (seconds <= 15 && this.discussionSeconds() > 15) {
-      try { this.voiceConversation?.sendContextualUpdate('Fifteen seconds remain. Let the participant finish their answer, thank them briefly, and ask no more questions.'); } catch {}
-    }
     this.discussionSeconds.set(seconds);
-    if (!seconds) {
-      clearInterval(this.discussionClock);
-      this.discussionEnding = true;
-      if (!this.submitting()) void this.finishConversation('ended');
-    }
+    // The target is a cue, never a hang-up. Wait for a complete guest turn
+    // and the host's closing audio, even when a background tab skipped the warning.
+    if (!seconds) clearInterval(this.discussionClock);
+    if (!seconds || (seconds <= 15 && previous > 15)) this.cueDiscussionWrapUp();
   }
+
+  private cueDiscussionWrapUp(): void {
+    if (!this.discussion() || this.discussionSeconds() > 15 || !this.voiceConversation) return;
+    try {
+      this.voiceConversation.sendContextualUpdate(this.discussionWrappingUp()
+        ? 'The wrap-up time has arrived. Let the guest finish their thought, including any pauses. After their answer, thank them briefly and close. Ask no more questions.'
+        : 'Wrap-up time is approaching. Let the guest finish without interruption. When they finish, thank them briefly instead of asking another question.');
+    } catch { /* The next complete reply also triggers the closing instruction. */ }
+  }
+
   private checkDiscussionReply(text:string) {
     const q = this.discussion();
     if (!q) return;
@@ -381,7 +392,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     if (count > (q.maxFollowups ?? 3) || this.discussionSeconds() <= 15 ||
         /^(?:no(?: thanks| thank you)?|nothing(?: else| more)?|that[’']?s (?:all|it)|i[’']?m done|stop)[.! ]*$/i.test(text.trim())) {
       this.conversationClosingRequested = true;
-      try { this.voiceConversation?.sendContextualUpdate('This is the final reply. Thank the guest briefly and end the call now. No follow-up questions.'); } catch {}
+      try { this.voiceConversation?.sendContextualUpdate('Let the guest finish their entire answer. Then thank them briefly and close without follow-up questions.'); } catch {}
     }
   }
   readonly interviewQuestionIndex = signal(0);
@@ -424,7 +435,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly contentLocale = computed(() => contentLanguageDetails(this.activeLanguage()).locale);
 
   async changeEventLanguage(language: string): Promise<void> {
-    if (this.savingDiscussionVoice() || this.transferChecking() || this.transferring() || !isContentLanguage(language) || language === this.activeLanguage()
+    if (this.discussionVoiceWrappingUp() || this.savingDiscussionVoice() || this.transferChecking() || this.transferring() || !isContentLanguage(language) || language === this.activeLanguage()
       || this.eventLanguageChanging() || this.voiceStatus() === 'connecting'
       || this.conversationStage() !== 'conversation') return;
     const resumeVoice = this.conversationMode() === 'voice' && this.voiceStatus() === 'connected';
@@ -1079,6 +1090,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   async setConversationMode(mode: ConversationMode): Promise<void> {
     if(this.transferChecking()||this.transferring())return;
     if (this.conversationStage() !== 'conversation') return;
+    if (mode === 'voice' && this.discussionWrappingUp()) return;
     if (this.conversationMode() === mode) {
       if (mode === 'voice' && this.voiceStatus() !== 'connected' && this.voiceStatus() !== 'connecting') {
         await this.startVoice();
@@ -1143,7 +1155,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   }
 
   async startVoice(paid = false): Promise<void> {
-    if (this.discussionEnding || this.savingDiscussionVoice()) return;
+    if (this.discussionWrappingUp() || this.discussionEnding || this.savingDiscussionVoice()) return;
     const atlas = this.atlas();
     if (!atlas || this.transferChecking() || this.transferring() || this.conversationStage() !== 'conversation'
       || this.voiceStatus() === 'connecting' || this.voiceStatus() === 'connected') return;
@@ -1376,6 +1388,10 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
             } else this.transferTimer=setTimeout(()=>{void this.evaluateVoiceTransfer(text).catch(() => undefined);},250);
           }
         },
+        onVadScore: ({ vadScore }) => {
+          if (attempt === this.voiceAttempt && this.discussion() && vadScore >= 0.5)
+            this.lastDiscussionSpeechAt = Date.now();
+        },
         onInterruption: () => {
           if (attempt === this.voiceAttempt) this.interruptConversationClosing();
         },
@@ -1403,6 +1419,8 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
         // Dynamic variables already carry the same instruction. Contextual
         // update is an additional guard for older shared-agent prompts.
       }
+      // The timer may have advanced while the voice session was connecting.
+      this.cueDiscussionWrapUp();
       // Install the receiving identity and completed-arrival context BEFORE a new user turn.
       if(arrivalHandoff?.question){this.lastTransferQuestion=arrivalHandoff.question;conversation.sendUserMessage(arrivalHandoff.question);}
     } catch (error) {
@@ -1708,6 +1726,12 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.activity.emit('message');
     }
     if (role === 'agent' && this.conversationClosingRequested) {
+      // A question can already be in flight when the host receives the cue.
+      // Keep listening for the answer instead of treating it as a farewell.
+      if (this.discussion() && /[?？؟][”’"']?$/.test(text.trim())) {
+        this.resetConversationClosing();
+        return;
+      }
       this.conversationClosingReply = true;
       this.scheduleConversationClosing();
     }
@@ -1722,7 +1746,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     const wasClosing = this.conversationClosingRequested;
     this.resetConversationClosing();
     if (!isConversationGoodbye(text, this.avatarName())) {
-      if (wasClosing) {
+      if (wasClosing && !this.discussionWrappingUp()) {
         try { this.voiceConversation?.sendContextualUpdate('The guest has resumed the conversation. Answer their latest message and do not end the call unless they clearly finish again.'); }
         catch { /* The user message itself remains available to the agent. */ }
       }
@@ -1760,8 +1784,14 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     // Mode changes come from the playback worklet, not transcript arrival.
     // Debounce packet gaps and let the final spoken audio drain before teardown.
     this.conversationClosingTimer = setTimeout(() => {
-      if (attempt === this.voiceAttempt && this.conversationClosingRequested && this.voiceMode() === 'listening'
-        && this.conversationStage() === 'conversation' && !this.destroyed) void this.finishConversation('ended');
+      if (attempt !== this.voiceAttempt || !this.conversationClosingRequested || this.voiceMode() !== 'listening'
+        || this.conversationStage() !== 'conversation' || this.destroyed) return;
+      // A guest may continue before their next transcript or interruption event arrives.
+      if (this.discussion() && Date.now() - this.lastDiscussionSpeechAt < 1500) {
+        this.scheduleConversationClosing();
+        return;
+      }
+      void this.finishConversation('ended');
     }, 900);
   }
 

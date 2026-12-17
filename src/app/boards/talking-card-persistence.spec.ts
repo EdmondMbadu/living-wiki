@@ -30,6 +30,7 @@ function harness(saved: boolean): any {
   const completeSave = jasmine.createSpy('completeSave').and.resolveTo();
   Object.assign(component, {
     boards: signal([board]),
+    talkingCardConversion: signal(null),
     boardsSyncError: signal<string | null>(null),
     talkingCardEditorBoard: () => board,
     listingTalkingCardSetup: () => ({ boardId: board.id, placeholderCardId: placeholder.id }),
@@ -62,7 +63,98 @@ function ordinaryBoardHarness(saved = true): any {
   return context;
 }
 
+function conversionHarness(saved = true): any {
+  const context = ordinaryBoardHarness(saved);
+  const { component, board } = context;
+  const original = component.cardFromRecord({
+    id: 'guide', type: 'note', title: 'Grace', subtitle: 'Engineer', rank: 2,
+    notes: 'Keep these notes.', tags: ['mastermind', 'team'], sourceUrl: 'https://example.com/source',
+    imageUrl: 'https://example.com/portrait.jpg',
+    imageUrls: ['https://example.com/portrait.jpg', 'https://example.com/second.jpg'],
+    childBoardId: 'inside', relatedCards: [{id: 'child', title: 'Notes', type: 'note'}],
+  });
+  board.cards.splice(1, 0, original);
+  Object.assign(component, {
+    listingTalkingCardSetup: signal(null), eventTalkingCardSetup: signal(false),
+    interviewTalkingCardSetup: signal(false), alterEgoTalkingCardSetup: signal(false),
+    talkingCardEditingCardId: signal(null), talkingCardEditorBoardId: signal(null),
+    cardDraft: signal(null), cardDialogOpen: signal(false), cardImageLocked: signal(false),
+    cardTalkDropUploading: signal(false), imageUploadError: signal(null),
+    editingCardBoardId: signal(null), editingCardId: signal(null),
+    relatedCardParentId: signal(null), relatedCardEditingId: signal(null),
+    ensureCitiesLoaded: () => {}, resetCardWizard: () => {}, clearPlaceSearch: () => {},
+    closeRelatedCardEditor: () => {},
+  });
+  delete component.closeTalkingCardEditor;
+  component.openEditCard(original, board);
+  return { ...context, original };
+}
+
 describe('Talking Card board persistence', () => {
+  for (const kind of ['talking', 'interview'] as const) {
+    it(`converts a regular card to ${kind} in place and preserves its content on reload and edit`, async () => {
+      const { component, board, original } = conversionHarness();
+      await component.saveCard(new Event('click'), kind);
+      expect(component.talkingCardEditorBoardId()).toBe(board.id);
+      expect(component.talkingCardConversion().kind).toBe(kind);
+      expect(component.persistAndReplaceBoard).not.toHaveBeenCalled();
+      const settings = kind === 'interview' ? structuredClone(INTERVIEW_DEFAULTS) : undefined;
+      await component.addTalkingCard({ ...result, conversionCardId: original.id, interview: settings });
+      const saved = component.persistAndReplaceBoard.calls.mostRecent().args[0];
+      expect(saved.cards.map((card: any) => card.id)).toEqual(['intro', 'guide', 'information']);
+      const converted = component.cardFromRecord(JSON.parse(JSON.stringify(saved.cards[1])));
+      expect(converted).toEqual({ ...original, conversation: jasmine.any(Object), updatedAt: jasmine.any(String) });
+      expect(converted.conversation.atlasId).toBe(result.atlasId);
+      expect(converted.conversation.interview).toEqual(settings);
+      expect(component.talkingCardConversion()).toBeNull();
+      expect(component.cardDialogOpen()).toBeFalse();
+      board.cards = saved.cards;
+      await component.addTalkingCard({ ...result, cardId: original.id, placement: 'keep', openingMessage: 'Hello!' });
+      expect(component.persistAndReplaceBoard.calls.mostRecent().args[0].cards[1].notes).toBe(original.notes);
+    });
+  }
+
+  it('keeps unsaved edits on cancel and applies them only on successful conversion', async () => {
+    const { component, original, board } = conversionHarness();
+    component.cardDraft.update((draft: any) => ({ ...draft, notes: 'Updated notes' }));
+    await component.saveCard(new Event('click'), 'interview');
+    component.closeTalkingCardEditor();
+    expect(component.talkingCardConversion()).toBeNull();
+    expect(component.cardDialogOpen()).toBeTrue();
+    expect(component.cardDraft().notes).toBe('Updated notes');
+    expect(board.cards[1].notes).toBe('Keep these notes.');
+    expect(component.persistAndReplaceBoard).not.toHaveBeenCalled();
+    await component.saveCard(new Event('click'), 'talking');
+    await component.addTalkingCard({ ...result, conversionCardId: original.id });
+    expect(component.persistAndReplaceBoard.calls.mostRecent().args[0].cards[1].notes).toBe('Updated notes');
+  });
+
+  it('keeps a failed conversion retryable and refuses to replace a changed or missing card', async () => {
+    const { component, board, original, completeSave } = conversionHarness(false);
+    await component.saveCard(new Event('click'), 'talking');
+    const converted = { ...result, conversionCardId: original.id };
+    await component.addTalkingCard(converted);
+    expect(component.talkingCardConversion()).toBeTruthy();
+    expect(board.cards[1].conversation).toBeFalsy();
+    board.cards[1] = { ...original, updatedAt: 'later' };
+    await component.addTalkingCard(converted);
+    board.cards.splice(1, 1);
+    await component.addTalkingCard(converted);
+    expect(component.persistAndReplaceBoard).toHaveBeenCalledTimes(1);
+    expect(completeSave).toHaveBeenCalledWith(jasmine.stringContaining('original card'));
+  });
+
+  it('limits conversion to editable regular cards', () => {
+    const { component, board, original } = conversionHarness();
+    expect(component.canConvertCard(board, original)).toBeTrue();
+    for (const special of [{ authorOnly: true }, { tags: ['contact-card'] }, { tags: ['intro-card'] },
+      { tags: ['qr-code-card'] }, { conversation: { atlasId: 'already-talking' } }]) {
+      expect(component.canConvertCard(board, { ...original, ...special })).withContext(JSON.stringify(special)).toBeFalse();
+    }
+    component.canEditBoard = () => false;
+    expect(component.canConvertCard(board, original)).toBeFalse();
+  });
+
   for (const placement of ['start', 'end'] as const) {
     it(`saves a Talking Card at the ${placement} of an ordinary board and reloads its conversation`, async () => {
       const { component, board, completeSave } = ordinaryBoardHarness();

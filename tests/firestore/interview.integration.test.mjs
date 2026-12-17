@@ -1071,11 +1071,15 @@ test('mixed survey preserves text turns, follow-up limits, revisions, skips, edi
 });
 
 test('voice discussion waits for provider verification, supports edits and blocks reuse on later questions', async (context) => {
-  const { c, voice } = await mixedSurvey(context, [topic, { ...topic, id: 'extra' }]);
+  const { c, voice, ref } = await mixedSurvey(context, [topic, { ...topic, id: 'extra' }]);
   const data = { ...c, questionId: 'talk' },
     nonce = 'card_discussion_voice';
   await call('beginDiscussion', data);
   await f.registerInterviewVoice(voice, nonce, 'agent1');
+  await ref.update({
+    'discussion.startedAt': Date.now() - 133000,
+    'discussion.deadline': Date.now() - 13000,
+  });
   await call('voice', { ...c, nonce, conversationId: 'conv1', ended: true });
   await call('append', { ...c, nonce, turns: [{ id: 'partial', role: 'user', text: 'Draft' }] });
   await assert.rejects(call('finishDiscussion', data), /saving/);
@@ -1097,6 +1101,7 @@ test('voice discussion waits for provider verification, supports edits and block
   await call('finishDiscussion', data);
   const v = await call('read', c);
   assert.equal(v.turns.length, 4);
+  assert(v.responses.talk.durationSeconds >= 133);
   assert.equal(v.responses.talk.text, 'Accessible paths.\nNorth entrance.');
   assert(!v.turns.some((t) => t.text === 'Draft'));
   await call('saveResponse', {
@@ -1112,14 +1117,34 @@ test('voice discussion waits for provider verification, supports edits and block
   await assert.rejects(f.interviewVoiceContext(voice, null), /current/);
 });
 
-test('timer survives resume, rejects new exchanges and allows a required written fallback', async (context) => {
+test('final reply finished after the target saves once without allowing another follow-up', async (context) => {
+  const { c, ref } = await mixedSurvey(context, [{ ...topic, required: true, maxFollowups: 3 }]);
+  const data = { ...c, questionId: 'talk' };
+  await call('beginDiscussion', data);
+  await ref.update({
+    'discussion.startedAt': Date.now() - 135000,
+    'discussion.deadline': Date.now() - 15000,
+  });
+  const last = { ...data, answer: 'I finished my thought.', requestId: 'last' };
+  const result = await call('ask', last);
+  assert.equal(result.complete, true);
+  assert.equal(result.answer, '');
+  assert.deepEqual(await call('ask', last), result);
+  await assert.rejects(call('ask', { ...last, requestId: 'another' }), /ended/);
+  await call('finishDiscussion', data);
+  const v = await call('read', c);
+  assert.equal(v.responses.talk.text, last.answer);
+  assert(v.responses.talk.durationSeconds >= 135);
+  assert.equal(v.turns.length, 2);
+});
+
+test('timer survives resume, rejects new voice sessions and allows a required written fallback', async (context) => {
   const { c, voice, ref } = await mixedSurvey(context, [{ ...topic, required: true }]);
   const data = { ...c, questionId: 'talk' };
   await call('beginDiscussion', data);
   await ref.update({ 'discussion.deadline': Date.now() - 100 });
   assert((await call('beginDiscussion', data)).discussion.deadline < Date.now());
   await assert.rejects(f.interviewVoiceContext(voice, null), /ended/);
-  await assert.rejects(call('ask', { ...data, answer: 'late', requestId: 'late' }), /ended/);
   await assert.rejects(call('finishDiscussion', data), /response/);
   await call('finishDiscussion', { ...data, text: 'No further comments.' });
   const v = await call('read', c);

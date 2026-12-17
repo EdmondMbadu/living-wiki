@@ -267,7 +267,7 @@ export async function appendInterviewTurns(
       const binding = (await tx.get(voice)).data();
       if (!binding) throw new HttpsError('permission-denied', 'This voice session is unavailable.');
       if (binding.state === 'verified') return;
-      if (quick) checkDiscussion(state, binding.questionId, true);
+      if (quick) checkDiscussion(state, binding.questionId, 'finish');
       if (binding.state === 'issued') {
         tx.update(voice, { state: 'started' });
         tx.update(ref, { transcriptStatus: 'syncing' });
@@ -1022,7 +1022,11 @@ async function syncInterviewVoices(ref: DocumentReference) {
   }
 }
 
-function checkDiscussion(s: Data, questionId: unknown, finishing = false): InterviewQuestion {
+function checkDiscussion(
+  s: Data,
+  questionId: unknown,
+  action: 'voice' | 'reply' | 'finish' = 'voice',
+): InterviewQuestion {
   const q = s.settings.questions[s.questionIndex];
   if (
     s.status !== 'draft' ||
@@ -1032,7 +1036,12 @@ function checkDiscussion(s: Data, questionId: unknown, finishing = false): Inter
     s.discussion?.questionId !== q.id
   )
     throw new HttpsError('failed-precondition', 'Open the current discussion first.');
-  if (!finishing && (s.discussion.deadline <= Date.now() || s.discussion.complete))
+  // An active guest may send one last text reply after the target. The transaction
+  // marks it complete without generating a follow-up. Never issue a fresh voice session.
+  if (
+    action !== 'finish' &&
+    (s.discussion.complete || (action === 'voice' && s.discussion.deadline <= Date.now()))
+  )
     throw new HttpsError(
       'failed-precondition',
       'This discussion has ended. Return to your answers.',
@@ -1060,7 +1069,7 @@ async function beginDiscussion(ref: DocumentReference, data: Data) {
 // Checking the snapshot revision prevents a racing sync or text reply from being lost.
 async function finishDiscussion(ref: DocumentReference, record: Data, data: Data) {
   if (record.answers?.[data.questionId] && record.settings.mode === 'quick') return { saved: true };
-  const q = checkDiscussion(record, data.questionId, true);
+  const q = checkDiscussion(record, data.questionId, 'finish');
   const savedReplies = (await allInterviewTurns(ref)).filter(
     (t) => t.questionId === q.id && t.role === 'user',
   );
@@ -1069,7 +1078,7 @@ async function finishDiscussion(ref: DocumentReference, record: Data, data: Data
     if (!active(s) || s.status !== 'draft')
       throw new HttpsError('failed-precondition', 'This interview is closed.');
     if (s.answers?.[q.id]) return { saved: true };
-    checkDiscussion(s, q.id, true);
+    checkDiscussion(s, q.id, 'finish');
     if (
       s.revision !== record.revision ||
       s.transcriptStatus === 'syncing' ||
@@ -1096,14 +1105,12 @@ async function finishDiscussion(ref: DocumentReference, record: Data, data: Data
     }
     if (!replies.length && q.required)
       throw new HttpsError('failed-precondition', 'Please enter a response to continue.');
-    const durationSeconds = Math.max(
-      0,
-      Math.round(
-        (Math.min(s.discussion.deadline, s.discussion.endedAt || Date.now()) -
-          s.discussion.startedAt) /
-          1000,
-      ),
+    // Count actual overruns without counting time a closed tab spent waiting for review.
+    const endedAt = s.discussion.endedAt || Math.max(
+      Math.min(s.discussion.deadline, Date.now()),
+      s.discussion.lastVoiceEndedAt || 0,
     );
+    const durationSeconds = Math.max(0, Math.round((endedAt - s.discussion.startedAt) / 1000));
     const answer: SavedResponse = replies.length
       ? {
           text: replies
@@ -1759,7 +1766,7 @@ export const interviewCard = onCall(
         if (!active(current) || !binding || current.status !== 'draft')
           throw new HttpsError('permission-denied', 'This voice session is unavailable.');
         if (current.settings.mode === 'quick' && binding.state !== 'verified')
-          checkDiscussion(current, binding.questionId, true);
+          checkDiscussion(current, binding.questionId, 'finish');
         if (binding.conversationId && binding.conversationId !== data.conversationId)
           throw new HttpsError('permission-denied', 'This voice session is already attached.');
         if (binding.state === 'verified') return false;
@@ -1768,7 +1775,12 @@ export const interviewCard = onCall(
           state: 'started',
           ...(data.ended === true ? { ended: true } : {}),
         });
-        tx.update(ref, { transcriptStatus: 'syncing' });
+        tx.update(ref, {
+          transcriptStatus: 'syncing',
+          ...(data.ended === true && !binding.ended && current.settings.mode === 'quick'
+            ? { 'discussion.lastVoiceEndedAt': Date.now() }
+            : {}),
+        });
         return true;
       });
       if (!changed) return { saved: true };
@@ -1951,7 +1963,7 @@ async function askInterview(ref: DocumentReference, record: Data, data: Data) {
       throw new HttpsError('aborted', 'An answer is already being saved. Please retry shortly.');
     const q = s.settings.questions[s.questionIndex || 0];
     if (s.settings.mode === 'quick') {
-      checkDiscussion(s, data.questionId);
+      checkDiscussion(s, data.questionId, 'reply');
       if (data.skip || s.transcriptStatus === 'syncing' || data.answer.length > 6000)
         throw new HttpsError(
           'failed-precondition',
@@ -2009,7 +2021,7 @@ async function askInterview(ref: DocumentReference, record: Data, data: Data) {
           current.revision !== s.revision
         )
           throw new HttpsError('aborted', 'The interview changed. Retry your reply.');
-        checkDiscussion(current, q.id, true);
+        checkDiscussion(current, q.id, 'reply');
         const next = current.discussion.deadline - Date.now() > 15000 ? followup : '';
         const result = {
           answer: next,

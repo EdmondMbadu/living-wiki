@@ -105,11 +105,12 @@
         >
         @if (q.kind === 'discussion') {
           <p class="hint">
-            Your avatar reads this question. Guests can talk or type, then finish at any time.
+            Your avatar reads this question. Guests can talk or type. At wrap-up time, the
+            interviewer lets them finish their answer and closes without another question.
           </p>
           <div class="formats">
             <label
-              >Discussion time<select
+              >Start wrapping up after<select
                 [disabled]="disabled()"
                 [ngModel]="q.minutes ?? 2"
                 (ngModelChange)="question(i, 'minutes', $event)"
@@ -269,7 +270,7 @@
           <p class="hint">
             {{ labels[q.kind || 'short'] }}
             @if (q.kind === 'discussion') {
-              · {{ q.minutes ?? 2 }} min · Up to {{ q.maxFollowups ?? 3 }} follow-ups
+              · Wrap up after {{ q.minutes ?? 2 }} min · Up to {{ q.maxFollowups ?? 3 }} follow-ups
             }
             @if (q.kind === 'single' || q.kind === 'multiple') {
               · {{ q.options?.join(' · ') }}

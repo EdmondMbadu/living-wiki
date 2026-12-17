@@ -96,7 +96,7 @@
       <nav class="talking-chat__languages" aria-label="Guide language" i18n-aria-label>
         @for (language of featuredEventLanguages(); track language.id) {
           <button type="button" [attr.aria-pressed]="activeLanguage() === language.id"
-            [disabled]="loadingAtlas() || unavailable() || eventLanguageChanging() || voiceStatus() === 'connecting'"
+            [disabled]="loadingAtlas() || unavailable() || discussionVoiceWrappingUp() || eventLanguageChanging() || voiceStatus() === 'connecting'"
             (click)="changeEventLanguage(language.id)">
             <span class="talking-chat__language-flag" aria-hidden="true">{{ language.flag }}</span>
             <span dir="auto">{{ language.id === 'pt' ? 'Português' : language.label }}</span>
@@ -107,7 +107,7 @@
           <span class="material-symbols-outlined" aria-hidden="true">language</span>
           <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
           <select aria-label="More languages" i18n-aria-label [ngModel]="activeLanguage()"
-            [disabled]="loadingAtlas() || unavailable() || eventLanguageChanging() || voiceStatus() === 'connecting'"
+            [disabled]="loadingAtlas() || unavailable() || discussionVoiceWrappingUp() || eventLanguageChanging() || voiceStatus() === 'connecting'"
             (ngModelChange)="changeEventLanguage($event)">
             @for (language of eventLanguages; track language.id) { <option [value]="language.id">{{ language.flag }} {{ language.label }}</option> }
           </select>
@@ -142,7 +142,16 @@
       <section class="talking-chat__analytics-note" [class.discussion-controls]="!!discussion()">
         @if (discussion()) {
           <span>Question {{ initialInterviewQuestionIndex()+1 }} of {{ interviewSettings()?.questions?.length }}</span>
-          <strong role="timer" aria-label="Time remaining" [class.ending]="discussionSeconds() <= 15">{{ formatVoiceTime(discussionSeconds()) }}</strong>
+          @if (discussionSeconds() > 0) {
+            <strong role="timer" aria-label="Time until wrap-up" [class.ending]="discussionSeconds() <= 15">{{ formatVoiceTime(discussionSeconds()) }}</strong>
+          }
+          <span role="status">
+            @if (discussionWrappingUp()) {
+              {{ conversationMode() === 'voice' ? 'Wrapping up. Take your time to finish your thought.' : 'Wrapping up. Send your final reply when ready.' }}
+            } @else if (discussionSeconds() <= 15) {
+              Wrapping up soon. You’ll have time to finish.
+            }
+          </span>
         } @else if (conversationMode() === 'text') {
           @if (interviewQuestionIndex() < (interviewSettings()?.questions?.length || 0)) {
             <span>Question {{ interviewQuestionIndex()+1 }} of {{ interviewSettings()?.questions?.length }}</span>
@@ -310,7 +319,7 @@
           role="tab"
           [attr.aria-selected]="conversationMode() === 'voice'"
           [class.is-active]="conversationMode() === 'voice'"
-          [disabled]="loadingAtlas() || unavailable() || transferChecking() || transferring() || savingDiscussionVoice() || (discussion() && submitting())" (click)="setConversationMode('voice')"
+          [disabled]="loadingAtlas() || unavailable() || transferChecking() || transferring() || savingDiscussionVoice() || discussionWrappingUp() || (discussion() && submitting())" (click)="setConversationMode('voice')"
          i18n><span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span>Voice</button>
         <button
           type="button"
@@ -390,8 +399,10 @@
               }
 
               @if (voiceTimeRemaining(); as remaining) {
-                <p aria-label="Voice time remaining">{{ formatVoiceTime(remaining) }} left</p>
-                @if (remaining <= 30) { <p role="status">Less than 30 seconds left in this session.</p> }
+                <p aria-label="Voice time remaining">{{ formatVoiceTime(remaining) }} {{ discussion() ? 'of voice time left' : 'left' }}</p>
+                @if (remaining <= 30) {
+                  <p role="status">{{ discussion() ? 'Voice time is running out. You can finish in text.' : 'Less than 30 seconds left in this session.' }}</p>
+                }
               } @else if (creditsEnabled() && voiceStatus() === 'idle' && !creditPrompt() && (!eventGuide() || eventVoiceConsent())) {
                 <p>{{ sponsoredQuote() === null
                   ? 'Up to 3 minutes of sponsored voice time when available.'
@@ -423,6 +434,8 @@
                   <button type="button" class="talking-chat__end-call" (click)="finishConversation('ended')" i18n><span class="material-symbols-outlined">call_end</span>End</button>
                 } @else if (voiceStatus() === 'connecting') {
                   <button type="button" class="talking-chat__retry-voice" disabled aria-busy="true"><span class="material-symbols-outlined talking-chat__spin" aria-hidden="true">progress_activity</span><span i18n>Connecting…</span></button>
+                } @else if (discussionWrappingUp()) {
+                  <button type="button" class="talking-chat__retry-voice" (click)="setConversationMode('text')">Finish in text</button>
                 } @else if (voiceStatus() !== 'connecting' && (!eventGuide() || !creditPrompt())) {
                   @if (eventGuide()) {
                     <button type="button" class="talking-chat__retry-voice" [disabled]="eventLanguageChanging()" (click)="confirmEventRecording()"><span class="material-symbols-outlined" aria-hidden="true">mic</span><span i18n>Talk to me</span></button>

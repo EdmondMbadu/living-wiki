@@ -149,6 +149,88 @@ describe('TalkingCardEditorComponent', () => {
     }).compileComponents();
   });
 
+  for (const kind of ['talking', 'interview'] as const) {
+    it(`prefills a ${kind} conversion and isolates its draft from other cards and modes`, async () => {
+      const fixture = TestBed.createComponent(TalkingCardEditorComponent);
+      const editor = fixture.componentInstance;
+      fixture.componentRef.setInput('boardId', 'team');
+      fixture.componentRef.setInput('prefill', {
+        conversionCardId: 'Active-Card', name: 'Grace', role: 'Engineer',
+        personaPrompt: 'Use this background.', imageUrl: 'https://example.com/portrait.jpg',
+        ...(kind === 'interview' ? { experience: 'interview' } : {}),
+      });
+      const saved = jasmine.createSpy('converted');
+      editor.saved.subscribe(saved);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      if (kind === 'interview') {
+        expect(fixture.debugElement.query(By.directive(InterviewSetup))).toBeTruthy();
+        editor.interviewStep.set('avatar');
+      }
+      fixture.detectChanges();
+      expect(editor.name()).toBe('Grace');
+      expect(editor.role()).toBe('Engineer');
+      expect(editor.mode()).toBe('new');
+      expect(editor.placement()).toBe('keep');
+      expect(editor.imagePreviewUrl()).toBe('https://example.com/portrait.jpg');
+      expect(fixture.nativeElement.textContent).toContain(kind === 'interview' ? 'Convert to Interview Card' : 'Convert to Talking Card');
+      expect(fixture.nativeElement.textContent).not.toContain('Place card');
+      expect(draftStore.load).toHaveBeenCalledWith(`board:team:convert:${kind}:Active-Card`);
+      await editor.save();
+      expect(saved).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        conversionCardId: 'Active-Card', placement: 'keep', atlasId: 'new-avatar',
+      }));
+      expect(!!saved.calls.mostRecent().args[0].interview).toBe(kind === 'interview');
+      await editor.completeSave();
+      fixture.destroy();
+    });
+  }
+
+  it('can choose an existing avatar without overwriting the prefilled new avatar or creating a duplicate', async () => {
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent);
+    const editor = fixture.componentInstance;
+    fixture.componentRef.setInput('boardId', 'team');
+    fixture.componentRef.setInput('prefill', {
+      conversionCardId: 'guide', name: 'Grace', personaPrompt: 'Engineer',
+    });
+    const saved = jasmine.createSpy('converted');
+    editor.saved.subscribe(saved);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    editor.setMode('existing');
+    editor.selectExistingAtlas('george');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.talking-editor__avatar-summary')?.textContent).toContain('George Washington');
+    editor.setMode('new');
+    expect(editor.name()).toBe('Grace');
+    editor.setMode('existing');
+    await fixture.whenStable();
+    await editor.save();
+    expect(saved).toHaveBeenCalledWith(jasmine.objectContaining({ conversionCardId: 'guide', atlasId: 'george' }));
+    expect(atlasService.createTalkingCardAtlas).not.toHaveBeenCalled();
+    await editor.completeSave();
+    fixture.destroy();
+  });
+
+  it('uploads a local photo staged before conversion as a complete portrait', async () => {
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent);
+    const editor = fixture.componentInstance;
+    fixture.componentRef.setInput('boardId', 'team');
+    fixture.componentRef.setInput('prefill', {
+      conversionCardId: 'local', name: 'Grace', personaPrompt: 'Engineer',
+      imageUrl: 'data:image/jpeg;base64,' + btoa('a'.repeat(3000)),
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(editor.imageFile()?.size).toBe(3000);
+    expect(editor.uploadedImageUrl()).toBe('');
+    await editor.save();
+    expect(atlasService.uploadTalkingCardAvatarImage).toHaveBeenCalledWith('new-avatar', jasmine.any(File));
+    await editor.completeSave();
+    fixture.destroy();
+  });
+
   it('restores interview questions before editing and uses a separate avatar step',async()=>{
     const saved={...structuredClone(INTERVIEW_DEFAULTS),title:'Local visitor feedback'};
     draftStore.load.and.resolveTo({key:'board:interview-board:interview',version:1,boardId:'interview-board',mode:'existing',selectedAtlasId:'',createdAtlasId:'',name:'',role:'Interviewer',personaPrompt:'Neutral interviewer',openingMessage:'Welcome',ctaLabel:'Start interview',placement:'end',actions:[],catalogVoiceId:'',voiceChoice:'wiki',publishAvatar:false,imageFile:null,uploadedImageUrl:'',documentFiles:[],updatedAt:new Date().toISOString(),interviewDraft:saved} as any);

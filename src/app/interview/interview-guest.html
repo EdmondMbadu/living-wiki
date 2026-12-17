@@ -240,7 +240,7 @@
             }
             <div>
               <strong>{{ hostName() }}</strong
-              ><small>Up to {{ q.minutes ?? 2 }} min · Talk or type</small>
+              ><small>About {{ q.minutes ?? 2 }} min · Talk or type</small>
             </div>
             <button type="button" class="voice-control" (click)="listen()" [disabled]="busy()">
               {{
@@ -267,7 +267,7 @@
                     ? 'Your discussion timer is running.'
                     : 'The timer starts when you choose how to answer.'
                 }}
-                You can finish at any time.
+                You can finish early or take a little longer to complete your answer.
               </p>
               <div class="formats">
                 <button
@@ -284,16 +284,12 @@
               </div>
             } @else {
               <p class="notice">
-                This discussion has ended.
-                {{
-                  hasReplies()
-                    ? 'Your sent replies are saved.'
-                    : 'You can still add a written reply.'
-                }}
+                @if (hasReplies()) { Your sent replies are saved. }
+                @if (!v.discussion?.complete || unsent) { You can still finish your answer in writing. }
               </p>
-              @if (!hasReplies() || unsent) {
+              @if (!v.discussion?.complete || unsent) {
                 <label
-                  >Your reply<textarea
+                  >{{ hasReplies() ? 'Anything to add? (optional)' : 'Your reply' }}<textarea
                     rows="4"
                     maxlength="6000"
                     [(ngModel)]="response"

@@ -2,6 +2,12 @@
 
 Choose **Add card → Interview Talking Card**. The interview editor shares the avatar, voice, image and interruption controls with Talking Cards. The board badge reads **Interview Card** in both formats. Cards created before the format selector default to **Conversation** mode. Each new session keeps a snapshot of the settings, question IDs and question version, even after the organizer changes the card.
 
+## Convert a regular card
+
+Choose **Edit card → Convert this card → Talking Card** for an open conversation or **Interview Card** for a questionnaire. Use the prefilled avatar or select an existing one. Review the suggested instructions before saving. The Talking Card suggestion uses the card’s title, subtitle and up to 12,000 characters of its notes. New avatars start private.
+
+Choose **Convert to Talking Card** or **Convert to Interview Card** to save the change. The original card keeps its ID, position, photos, notes, links and boards inside. If it has no photo, the avatar portrait can fill that space. Cancel returns to the original edit form with your edits intact.
+
 ## Author and share
 
 1. Choose **Conversation** for guided voice or text, or **Quick questions** for a structured questionnaire. An interview contains 1–12 ordered questions.
@@ -15,9 +21,11 @@ Choose **Add card → Interview Talking Card**. The interview editor shares the 
 
 In **Quick questions**, add a question, select **Open Field Conversation** and write the exact opening you want the interviewer to speak. For example, “Thanks for your feedback. Is there anything else you’d like to discuss before we wrap up?” The default is optional with two minutes and up to three neutral follow-ups. Choose 1, 2, 3 or 5 minutes and zero to three follow-ups. The discussion can appear anywhere in the sequence and can be used more than once.
 
-Guests hear or read the question before choosing voice or text. The timer starts on that choice. The server keeps a deadline for the session and question so a reload or a change of input method does not grant another discussion period. The timer includes connection time. Voice availability and voice credit limits still apply. A guest can use text without granting microphone permission. The interviewer receives only the current discussion as context. During the last 15 seconds the interviewer is asked to wrap up.
+Guests hear or read the question before choosing voice or text. The timer starts on that choice and includes connection time. Reloading or changing input methods keeps the same target time. The interviewer receives only the current discussion as context.
 
-**Finish discussion** returns to the next question or the review screen after any voice verification completes. Closing the conversation window returns to the question, where guests can resume with the time remaining. A timeout preserves unsent text for the guest to check. A required discussion with no saved reply offers a written response after expiry. Guests can edit their own individual replies before they confirm the whole survey. No timer submits the survey.
+**Start wrapping up after** sets a target. A notice appears 15 seconds before it. The avatar gets a reminder to let the guest finish, thank them and close without another question. At zero the app leaves the microphone connected for the final exchange, or accepts a final typed reply. Voice availability and voice credit limits still apply. Guests can use text without granting microphone permission.
+
+**Finish discussion** returns to the next question or the review screen after voice verification. Closing the window returns to the question with any unsent text for review. Guests can reconnect before the target time. A required discussion with no saved reply offers a written response afterwards. Guests can edit their own replies before confirming the whole survey. No timer submits the survey.
 
 ## Question Wizard
 

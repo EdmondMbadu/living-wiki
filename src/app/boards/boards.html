@@ -10217,7 +10217,7 @@
     </div>
   }
 
-  @if (cardDialogOpen()) {
+  @if (cardDialogOpen() && !talkingCardEditorBoard()) {
     <div class="boards-modal-backdrop" appBackdropDismiss (backdropDismiss)="closeCardDialog()">
       <section class="boards-modal boards-modal--wide" aria-label="Card form" (click)="$event.stopPropagation()" i18n-aria-label>
         <div class="boards-modal__head">
@@ -10236,6 +10236,26 @@
         </div>
 
         <form class="boards-form" (submit)="saveCard($event)">
+          @if (canConvertEditingCard()) {
+            @let conversionBusy = cardPhotosLoading() || cardTalkDropUploading() || cardWizardLoading() || cardImageApplying() || cardImageGenerating() || !cardDraft().title.trim();
+            <section class="related-card-shortcut" aria-label="Convert this card">
+              <span class="related-card-shortcut__mark material-symbols-outlined" aria-hidden="true">record_voice_over</span>
+              <span class="related-card-shortcut__copy">
+                <strong>Convert this card</strong>
+                <em>Keep its content and position. Choose or create an avatar.</em>
+              </span>
+              <span class="related-card-shortcut__actions">
+                <button type="button" class="boards-primary-action" [disabled]="conversionBusy" (click)="saveCard($event, 'talking')" aria-label="Convert to Talking Card">
+                  <span class="material-symbols-outlined" aria-hidden="true">forum</span>
+                  <span>Talking Card</span>
+                </button>
+                <button type="button" class="boards-ghost-action" [disabled]="conversionBusy" (click)="saveCard($event, 'interview')" aria-label="Convert to Interview Card">
+                  <span class="material-symbols-outlined" aria-hidden="true">assignment</span>
+                  <span>Interview Card</span>
+                </button>
+              </span>
+            </section>
+          }
           @if (!teamContextId()) {
           @if (editingCardId(); as parentCardId) {
             @if (editingParentCard(); as parentCard) {
@@ -10327,7 +10347,7 @@
                 <label class="card-memory-gallery__add">
                   <span class="material-symbols-outlined">add_photo_alternate</span>
                   {{ cardDraftImages().length ? templateText.message133 : templateText.message50 }}
-                  <input type="file" accept="image/*" multiple (change)="onCardImageSelected($event)" />
+                  <input type="file" accept="image/*" multiple [disabled]="cardPhotosLoading()" (change)="onCardImageSelected($event)" />
                 </label>
               </div>
               @if (cardDraftImages().length) {
@@ -10352,7 +10372,7 @@
                     <label class="card-memory-gallery__tile-add">
                       <span class="material-symbols-outlined">add</span>
                       <span i18n>Add more</span>
-                      <input type="file" accept="image/*" multiple (change)="onCardImageSelected($event)" />
+                      <input type="file" accept="image/*" multiple [disabled]="cardPhotosLoading()" (change)="onCardImageSelected($event)" />
                     </label>
                   }
                 </div>
@@ -10657,7 +10677,7 @@
                 <label class="card-memory-gallery__add">
                   <span class="material-symbols-outlined">add_photo_alternate</span>
                   {{ cardDraftImages().length ? templateText.message133 : templateText.message50 }}
-                  <input type="file" accept="image/*" multiple (change)="onCardImageSelected($event)" />
+                  <input type="file" accept="image/*" multiple [disabled]="cardPhotosLoading()" (change)="onCardImageSelected($event)" />
                 </label>
               </div>
               @if (cardDraftImages().length) {
@@ -10682,7 +10702,7 @@
                     <label class="card-memory-gallery__tile-add">
                       <span class="material-symbols-outlined">add</span>
                       <span i18n>Add more</span>
-                      <input type="file" accept="image/*" multiple (change)="onCardImageSelected($event)" />
+                      <input type="file" accept="image/*" multiple [disabled]="cardPhotosLoading()" (change)="onCardImageSelected($event)" />
                     </label>
                   }
                 </div>
@@ -10934,7 +10954,7 @@
 
           <div class="boards-form__actions">
             <button type="button" class="boards-ghost-action" (click)="closeCardDialog()" i18n>Cancel</button>
-            <button type="submit" class="boards-primary-action" [disabled]="cardTalkDropUploading()">
+            <button type="submit" class="boards-primary-action" [disabled]="cardTalkDropUploading() || cardPhotosLoading()">
               <span class="material-symbols-outlined">check</span>
               <span>{{ isSongCardForm() ? templateText.message328 : editingListingContactCard() ? templateText.message329 : templateText.message330 }}</span>
             </button>

@@ -3,8 +3,10 @@
     <header class="talking-editor__header">
       <div>
         <span class="talking-editor__eyebrow">{{ boardTitle() }}</span>
-        <h2 id="talking-editor-title">{{ isInterviewSetup() ? (isEditing() ? 'Edit Interview Talking Card' : 'Add Interview Talking Card') : isAlterEgoSetup() ? (isEditing() ? 'Edit Alter Ego Talking Card' : 'Add Alter Ego Talking Card') : isEventSetup() ? eventEditorTitle() : isEditing() ? templateText.message1 : isRealEstateSetup() ? templateText.message2 : templateText.message3 }}</h2>
-        @if (isEventSetup()) {
+        <h2 id="talking-editor-title">{{ conversionLabel() || (isInterviewSetup() ? (isEditing() ? 'Edit Interview Talking Card' : 'Add Interview Talking Card') : isAlterEgoSetup() ? (isEditing() ? 'Edit Alter Ego Talking Card' : 'Add Alter Ego Talking Card') : isEventSetup() ? eventEditorTitle() : isEditing() ? templateText.message1 : isRealEstateSetup() ? templateText.message2 : templateText.message3) }}</h2>
+        @if (conversionLabel()) {
+          <p>“{{ prefill()?.name }}” keeps its title, photos, notes and position. Your edits are saved when you convert.</p>
+        } @else if (isEventSetup()) {
           <p i18n>Add the schedule and event details, then choose or create the guide.</p>
         } @else {
           <p>{{ isEditing() ? templateText.message4 : isRealEstateSetup() ? templateText.message5 : templateText.message6 }}</p>
@@ -323,12 +325,15 @@
           <p class="talking-editor__notice" i18n>You do not have an avatar yet. Choose “Create a new avatar” to make one here.</p>
         }
         @if (selectedAtlas(); as avatar) {
+          @let avatarName = conversionLabel() ? (avatar.chat_guide?.name || avatar.name) : name();
+          @let avatarRole = conversionLabel() ? (avatar.chat_guide?.label || avatar.description) : role();
+          @let avatarImage = conversionLabel() ? (avatar.chat_guide?.image_url || avatar.logo_url || avatar.hero_url) : imagePreviewUrl();
           <div class="talking-editor__avatar-summary">
             @if (!isEventSetup()) { <div class="talking-editor__avatar-image">
-              @if (imagePreviewUrl()) { <img [src]="imagePreviewUrl()" [alt]="name()" /> }
+              @if (avatarImage) { <img [src]="avatarImage" [alt]="avatarName" /> }
               @else { <span class="material-symbols-outlined">record_voice_over</span> }
             </div> }
-            <div><strong>{{ name() }}</strong><span>{{ role() || templateText.message18 }}</span><small i18n>Selected avatar</small></div>
+            <div><strong>{{ avatarName }}</strong><span>{{ avatarRole || templateText.message18 }}</span><small i18n>Selected avatar</small></div>
           </div>
           @if (isEventSetup()) { <ng-container [ngTemplateOutlet]="eventPortrait" /> }
           @if (!selectedAtlasEditable()) {
@@ -348,6 +353,9 @@
         }
         <label>
           <span i18n>System prompt *</span>
+          @if (conversionLabel() && !isInterviewSetup()) {
+            <small>Review the card notes in these instructions. Remove anything the avatar should keep private.</small>
+          }
           <textarea [id]="isEventSetup() ? 'event-avatar-prompt' : ''" [attr.aria-invalid]="eventAvatarErrors()['event-avatar-prompt'] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()['event-avatar-prompt'] ? 'event-avatar-prompt-error' : null" rows="7" maxlength="40000" [ngModel]="personaPrompt()" (ngModelChange)="personaPrompt.set($event)" placeholder="You are Maya. Speak in the first person. Answer from the supplied documents, be candid about uncertainty, and never invent property facts." i18n-placeholder></textarea>
           <ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: 'event-avatar-prompt' }" />
           @if (isEventSetup()) { <small i18n>Paste the SOUL file text here, or write how the guide should speak and answer questions.</small> }
@@ -605,9 +613,11 @@
       @if (!isEditing() && !isRealEstateSetup()) {
       <div class="talking-editor__grid">
         @if (!isInterviewSetup()) { <ng-container [ngTemplateOutlet]="openingMessageField" /> }
+        @if (!conversionLabel()) {
         <div>
           <label><span i18n>Place card</span><select [ngModel]="placement()" (ngModelChange)="placement.set($event)"><option value="end" i18n>At the end</option><option value="start" i18n>At the beginning</option></select></label>
         </div>
+        }
       </div>
       }
 
@@ -764,6 +774,7 @@
       } @else {
       <button type="button" class="talking-editor__primary" [disabled]="isEventSetup() ? saving() || !!eventBusyMessage() : !canSave()" [attr.aria-describedby]="isEventSetup() && eventIssue ? 'event-editor-status' : null" (click)="save()">
         @if (saving()) { <span class="material-symbols-outlined talking-editor__spin">progress_activity</span> {{ saveStage() || templateText.message42 }} }
+        @else if (conversionLabel()) { <span class="material-symbols-outlined" aria-hidden="true">save</span>{{ conversionLabel() }} }
         @else { <span class="material-symbols-outlined">{{ isEditing() ? 'save' : 'record_voice_over' }}</span> {{ isEditing() ? templateText.message43 : isRealEstateSetup() ? templateText.message44 : isEventSetup() ? eventEditorTitle() : templateText.message45 }} }
       </button>
       }
