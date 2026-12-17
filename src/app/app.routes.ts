@@ -217,6 +217,7 @@ export const routes: Routes = [
   },
   {
     path: 'answer-card/:cardId',
+    data: { hideAssistant: true },
     loadComponent: () => import('./answer-card/answer-card').then((m) => m.AnswerCardComponent),
     title: $localize`Answer Card | LivingWiki`,
   },

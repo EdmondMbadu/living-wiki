@@ -1,3 +1,5 @@
+import { RecapLandscape } from '../recap-landscape';
+import { recapReturnPath } from '../../../functions/src/recap-visual';
 import { answerRecapParagraphs } from '../../../functions/src/answer-card-recap';
 import { isPlatformBrowser } from '@angular/common';
 import { Component, computed, inject, PLATFORM_ID, signal } from '@angular/core';
@@ -13,7 +15,7 @@ import { getPublicAppUrl } from '../firebase.config';
 
 @Component({
   selector: 'app-answer-card',
-  imports: [RouterLink, ThemeToggleComponent, ChatLocationMapComponent, CardProgress],
+  imports: [RecapLandscape, RouterLink, ThemeToggleComponent, ChatLocationMapComponent, CardProgress],
   templateUrl: './answer-card.html',
   styleUrl: './answer-card.css',
 })
@@ -46,6 +48,15 @@ export class AnswerCardComponent {
   readonly liking = signal(false);
   readonly liked = signal(false);
   readonly creatingQuiz = signal(false);
+
+  // Angular has already decoded the fragment. Do not carry it into the share URL.
+  readonly resume = computed(() => {
+    if (!this.card()?.visual) return null;
+    const fragment = this.route.snapshot.fragment ?? '';
+    if (!fragment.startsWith('resume=')) return null;
+    const [path, card] = recapReturnPath(fragment.slice(7)).split('?card=');
+    return path ? { path, params: card ? { card } : null } : null;
+  });
 
   readonly shareUrl = computed(() => {
     const card = this.card();

@@ -597,3 +597,71 @@ textarea:focus-visible,
     font-size: 12px;
   }
 }
+
+.review-context {
+  margin-block: 12px 20px;
+  color: var(--muted, #486051);
+}
+.review-context summary {
+  cursor: pointer;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.review-reflection {
+  margin: 28px 0 18px;
+  padding-inline-start: 20px;
+  border-inline-start: 3px solid #bb964c;
+}
+.review-reflection p {
+  margin: 6px 0 0;
+  font: italic clamp(21px, 3vw, 28px)/1.4 Georgia, serif;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.report {
+  overflow-wrap: anywhere;
+}
+.report h1 {
+  text-wrap: balance;
+  margin-bottom: 12px;
+}
+.report .tag {
+  white-space: normal;
+}
+.report .lead {
+  margin-top: 10px;
+}
+.report .review-context {
+  margin-top: 18px;
+  background: transparent;
+  padding: 0;
+  border: 0;
+}
+.report .prose,
+.report .review-context p,
+.report .feedback p {
+  margin-block: 12px;
+}
+.report h3 {
+  margin: 20px 0 7px;
+  line-height: 1.4;
+}
+.report ul,
+.report ol {
+  padding-inline-start: 1.25em;
+  list-style: disc;
+}
+.report ol {
+  list-style: decimal;
+}
+.report li {
+  margin-block: 6px;
+  padding-inline-start: 4px;
+}
+.report li::marker {
+  color: #a68235;
+  font-weight: 700;
+}
+.report .review-reflection {
+  margin-bottom: 0;
+}

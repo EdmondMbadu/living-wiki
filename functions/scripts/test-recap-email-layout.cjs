@@ -9,14 +9,16 @@ const base = { recipientEmail:'edmond@example.test',recipientName:'Edmond',atlas
  answerCardUrl:'https://example.test/recap',continueChatUrl:'https://example.test/board',placeLinks:[] };
 const sponsor={name:'William Penn Foundation',message:'Approved sponsor acknowledgement.',banner:{imageUrl:'https://example.test/sponsor.png',storagePath:`sponsor-banners/board/${'a'.repeat(64)}.png`,url:'https://sponsor.example',width:1000,height:1000}};
 
-test('email uses the real LivingWiki logo, ordered sections, complete transcript and one bounded sponsor footer',()=>{
+test('visual recap keeps the full transcript attached and one bounded sponsor footer',()=>{
  const turns=Array.from({length:24},(_,index)=>({role:index%2?'assistant':'user',text:`Message ${index+1}: <literal> & exact wording.`}));
  const tracking=`https://www.livingwiki.com/sponsor-click/${'b'.repeat(64)}`;
  const email=buildVoiceConversationSummaryEmail({...base,transcriptTurns:turns,sponsorship:sponsor,sponsorTrackingUrl:tracking});
  const doc=new JSDOM(email.html).window.document;
  assert.equal(doc.querySelectorAll('img[alt="LivingWiki"]').length,1);
  assert.match(doc.querySelector('img[alt="LivingWiki"]').src,/livingwiki-email-logo.png$/);
- assert.ok(doc.body.textContent.includes('Message 24: <literal> & exact wording.'));
+ assert.doesNotMatch(doc.body.textContent,/Message 24/);
+ assert.ok(email.transcript.includes('Message 24: <literal> & exact wording.'));
+ assert.match(doc.querySelector('img[alt=""]').src,/assets\/recaps\/v1\/history-02\.jpg$/);
  assert.ok(!doc.body.textContent.includes(base.summary.contextualAnswer));
  assert.equal(doc.body.textContent.split(sponsor.message).length-1,1);
  const logo=doc.querySelector('img[alt="William Penn Foundation"]');
@@ -24,13 +26,14 @@ test('email uses the real LivingWiki logo, ordered sections, complete transcript
  assert.equal(logo.closest('a').href,tracking);
  assert.equal([...doc.querySelectorAll('a')].filter(a=>a.href===tracking).length,2);
  const body=doc.body.textContent;
- assert.ok(body.indexOf('Key takeaways')<body.indexOf('Questions you explored'));
- assert.ok(body.indexOf('Open full recap')<body.indexOf('Conversation transcript'));
- assert.ok(body.indexOf('Message 24')<body.indexOf(sponsor.message));
+ assert.ok(body.includes('A question to carry with you'));
+ assert.ok(body.indexOf('Open full recap')<body.indexOf('Conversation transcript attached'));
+ assert.ok(body.indexOf('Conversation transcript attached')<body.indexOf(sponsor.message));
  const attachment=recapTranscriptAttachments(email.transcript)[0];
  assert.equal(attachment.filename,'conversation-transcript.txt');
  assert.equal(Buffer.from(attachment.content,'base64').toString('utf8'),email.transcript);
- assert.ok(email.text.includes('Message 24: <literal> & exact wording.'));
+ assert.doesNotMatch(email.text,/Message 24/);
+ assert.match(email.text,/Conversation transcript attached/);
 });
 
 test('long Unicode transcripts keep email HTML bounded and include all words in text and attachment',()=>{

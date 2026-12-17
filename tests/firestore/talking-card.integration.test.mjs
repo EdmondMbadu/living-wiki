@@ -255,7 +255,7 @@ test('recap email includes the saved acknowledgement exactly once even when the 
     assert.equal(sent.attachments?.[0]?.filename, 'conversation-transcript.txt');
     assert.match(Buffer.from(sent.attachments[0].content,'base64').toString('utf8'), /What can I learn about history\?/);
     assert.match(sent.html, /https:\/\/www.livingwiki.com\/sponsor-click\/[a-f0-9]{64}/);
-    assert.ok(sent.html.indexOf('alt="William Penn Foundation"') > sent.html.indexOf('The Living Wiki Team'));
+    assert.ok(sent.html.indexOf('alt="William Penn Foundation"') > sent.html.indexOf('Conversation transcript attached'));
     assert.equal((await sendVoiceConversationSummary.run(recapRequest)).sent, true);
     assert.equal(submissions, 1, 'retry must not submit another sponsored email');
     const tracked = await db.collection('sponsor_email_links').where('board_id', '==', boardId).get();
@@ -266,6 +266,32 @@ test('recap email includes the saved acknowledgement exactly once even when the 
     assert.ok(!sent.html.includes('FORGED SPONSOR')); assert.ok(!sent.text.includes('FORGED SPONSOR'));
     const detail = await getCardConversation.run({ data: { ...target, conversationId: conversation.ref.id }, auth: { uid: 'talking-owner' } });
     assert.deepEqual(detail.conversation.participant, { recapEmail: 'visitor@example.test' });
+    const followUp = { ...recapRequest.data, requestId:'recap-illustrated-followup', createAnswerCard:true,
+      transcript: [{role:'user',text:'Private transcript sentinel'}, {role:'agent',text:'Private answer sentinel',
+        excerpts:[{location:'Page 3',text:'Private excerpt sentinel'}]}] };
+    const saved = await sendVoiceConversationSummary.run({data:followUp});
+    assert.ok(saved.answerCardId);
+    const publicCard = await db.doc('answer_cards/' + saved.answerCardId).get();
+    assert.doesNotMatch(JSON.stringify(publicCard.data()),/sentinel|visitor@example|#resume/);
+    assert.ok(sent.html.includes('/assets/recaps/v1/' + publicCard.get('visual.art') + '.jpg'));
+    assert.ok(sent.html.includes(saved.answerCardUrl + '#resume='));
+    assert.match(sent.html,/Private excerpt sentinel/);
+    assert.doesNotMatch(sent.html,/Private transcript sentinel/);
+    assert.match(Buffer.from(sent.attachments[0].content,'base64').toString(),/Private transcript sentinel/);
+    await publicCard.ref.delete();
+    gemini.generateVoiceConversationRecap = async () => ({
+      fallback:true, title:'Recap', summary:'Recap', contextual_answer:'', suggested_places:[], useful_takeaways:[], key_questions:[]
+    });
+    const offline = await sendVoiceConversationSummary.run({data:{...followUp, requestId:'offline-recap-example', language:'fr',
+      transcript:[{role:'user',text:'Que signifie cette phrase ?'}, {role:'agent',text:'Elle invite à réfléchir par soi-même.'}]}});
+    assert.equal(offline.answerCardId,null);
+    assert.match(sent.html,/Extrait de la conversation/);
+    assert.match(sent.html,/Elle invite à réfléchir par soi-même/);
+    assert.match(sent.html,/Poursuivre la conversation/);
+    assert.match(sent.html,/assets\/recaps\/v1/);
+    assert.doesNotMatch(sent.html,/answer-card\//);
+    const cleanup = await db.collection('sponsor_email_links').where('board_id', '==', boardId).get();
+    for (const doc of cleanup.docs) await doc.ref.delete();
     await db.recursiveDelete(conversation.ref);
     const summaries = await db.collection('voice_conversation_summaries').where('board_id', '==', boardId).get();
     for (const doc of summaries.docs) { assert.deepEqual(doc.data().sponsorship, sponsor); await doc.ref.delete(); }

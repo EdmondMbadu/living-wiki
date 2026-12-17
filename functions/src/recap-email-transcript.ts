@@ -17,12 +17,13 @@ export function parseRecapTranscript(text: string): RecapTranscriptTurn[] {
 }
 
 /** Preserve the actual words spoken; localization applies only to interface labels. */
-export function recapEmailTranscript(turns: readonly RecapTranscriptTurn[], copy: RecapEmailCopy, guideName = 'Living Wiki', resources: string[] = []) {
+export function recapEmailTranscript(turns: readonly RecapTranscriptTurn[], copy: RecapEmailCopy, guideName = 'Living Wiki', resources: string[] = [], inline = true) {
   const meaningful = turns.filter(turn => turn.text.trim());
   if (!meaningful.length) return { html: '', text: '', transcript: '', complete: true };
   const you = copy('You');
   const transcript = meaningful.map(turn => `${turn.role === 'user' ? you : guideName}: ${turn.text}`).join('\n\n');
   const links = recapResources(meaningful.map(t=>t.text).join('\n'), resources, copy);
+  if (!inline) return { html: links.html, text: links.text, transcript, complete: false };
   const fragments: string[] = [];
   let bytes = 0;
   for (const turn of meaningful) {

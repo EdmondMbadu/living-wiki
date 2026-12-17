@@ -27,26 +27,41 @@
         <a routerLink="/discover" i18n="@@recapExplore">Explore LivingWiki</a>
       </section>
     } @else if (card(); as card) {
-      <nav class="answer-card-context" aria-label="Recap context" i18n-aria-label="@@recapContext">
-        <a routerLink="/discover" i18n="@@recapExplore">Explore LivingWiki</a>
-        <span aria-hidden="true">/</span>
-        <span>{{ contextName() }}</span>
-      </nav>
+      @if (!card.visual) {
+        <nav
+          class="answer-card-context"
+          aria-label="Recap context"
+          i18n-aria-label="@@recapContext"
+        >
+          <a routerLink="/discover" i18n="@@recapExplore">Explore LivingWiki</a>
+          <span aria-hidden="true">/</span>
+          <span>{{ contextName() }}</span>
+        </nav>
+      }
       <div class="answer-card-layout">
         <article class="recap-article" aria-labelledby="recap-title">
+          @if (card.visual; as visual) {
+            <app-recap-landscape [visual]="visual" />
+          }
           <header class="recap-hero">
-            <span class="recap-eyebrow" i18n="@@recapPageLabel">Conversation recap</span>
-            <h1 id="recap-title">{{ card.title }}</h1>
+            @if (card.visual) {
+              <span class="recap-subject">{{ contextName() }}</span>
+            } @else {
+              <span class="recap-eyebrow" i18n="@@recapPageLabel">Conversation recap</span>
+            }
+            <h1 dir="auto" id="recap-title">{{ card.title }}</h1>
             @if (card.subtitle) {
               <p class="recap-subtitle">{{ card.subtitle }}</p>
             }
-            <div class="recap-origin">
-              <span class="recap-origin__mark" aria-hidden="true">{{ contextInitials() }}</span>
-              <div>
-                <span class="recap-origin__label" i18n="@@recapFrom">From your conversation</span>
-                <strong>{{ contextName() }}</strong>
+            @if (!card.visual) {
+              <div class="recap-origin">
+                <span class="recap-origin__mark" aria-hidden="true">{{ contextInitials() }}</span>
+                <div>
+                  <span class="recap-origin__label" i18n="@@recapFrom">From your conversation</span>
+                  <strong>{{ contextName() }}</strong>
+                </div>
               </div>
-            </div>
+            }
           </header>
 
           @if (card.keyFacts.length) {
@@ -112,6 +127,23 @@
             </section>
           }
 
+          @if (card.visual?.question || resume()) {
+            <section class="recap-reflection">
+              @if (card.visual?.question) {
+                <p dir="auto">{{ card.visual?.question }}</p>
+              }
+              @if (resume(); as target) {
+                <a [routerLink]="target.path" [queryParams]="target.params">
+                  @if (target.path.startsWith('/boards/')) {
+                    <span i18n>Return to board</span>
+                  } @else {
+                    <span i18n>Continue chat</span>
+                  }
+                  <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+                </a>
+              }
+            </section>
+          }
           @if (card.question) {
             <details class="recap-question">
               <summary i18n="@@recapOriginal">Original question</summary>

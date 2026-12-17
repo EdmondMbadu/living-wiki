@@ -1,3 +1,7 @@
+export { refreshRecapArtwork } from './recap-art-library';
+import { libraryVisual } from './recap-art-library';
+import { selectVisual } from './recap-selection';
+import { readVisual, type RecapVisual } from './recap-visual';
 export { mastermindReview, runMastermindJob, maintainMastermindReviews } from './mastermind-functions';
 import { mastermindVoiceContext, registerMastermindVoice } from './mastermind-functions';
 export { syncCommunitySummaryCards } from './community-summary';
@@ -4393,6 +4397,8 @@ function buildVoiceConversationSummary(params: {
 }
 
 async function createVoiceConversationAnswerCard(params: {
+  visual?: RecapVisual;
+  takeaways?: string[];
   uid: string | null;
   atlasId: string | null;
   atlasName: string | null;
@@ -4401,11 +4407,14 @@ async function createVoiceConversationAnswerCard(params: {
   answer: string;
   locations: MappableLocation[];
 }): Promise<{ id: string; url: string } | null> {
-  if (!params.answer.trim() || params.answer.length < 120) {
-    return null;
-  }
-
-  const generated = await generateAnswerCard({
+  if (!params.visual && params.answer.length < 120) return null;
+  // The visual summary already contains the public fields. Do not summarize the transcript twice.
+  const generated = params.visual ? {
+    title: params.visual.headline,
+    subtitle: params.visual.lead,
+    key_facts: params.takeaways ?? [],
+    did_you_know: [],
+  } : await generateAnswerCard({
     question: params.question.slice(0, 2000),
     answer: params.answer.slice(0, 8000),
     atlasName: params.atlasName,
@@ -4413,6 +4422,7 @@ async function createVoiceConversationAnswerCard(params: {
     locations: params.locations,
   });
   const record: AnswerCardRecord = {
+    ...(params.visual && {visual: params.visual}),
     owner_user_id: params.uid,
     atlas_id: params.atlasId,
     atlas_name: params.atlasName,
@@ -18702,6 +18712,7 @@ function serializeTimestamp(value: unknown): string | null {
 function serializeAnswerCard(id: string, data: Record<string, unknown>) {
   return {
     id,
+    visual: readVisual(data.visual),
     atlasId: typeof data.atlas_id === 'string' ? data.atlas_id : null,
     atlasName: typeof data.atlas_name === 'string' ? data.atlas_name : null,
     question: String(data.question ?? ''),
@@ -19177,7 +19188,7 @@ export const sendVoiceConversationSummary = onCall(
       transcript,
       recap,
     });
-    const extractedLocations = await extractMappableLocations({
+    const extractedLocations = recap.fallback ? [] : await extractMappableLocations({
       question: transcript.filter((item) => item.role === 'user').map((item) => item.text).join('\n').slice(0, 2000),
       answer: summary.contextualAnswer,
       atlasName,
@@ -19217,7 +19228,7 @@ export const sendVoiceConversationSummary = onCall(
         : '',
       `VirtualTalkThru: ${continueChatUrl}`,
     ].filter(Boolean).join('\n') : '';
-    const cardAnswer = [
+    const cardAnswer = realEstate ? [
       realEstateAnswerContext,
       summary.contextualAnswer,
       summary.summary,
@@ -19226,8 +19237,7 @@ export const sendVoiceConversationSummary = onCall(
       resolvedPlaces.links.length
         ? `Places and links:\n${resolvedPlaces.links.map((place) => `- ${place.name}${place.address ? `, ${place.address}` : ''}${place.websiteUrl ? `\n  Website: ${place.websiteUrl}` : ''}\n  Maps: ${place.googleMapsUrl}`).join('\n')}`
         : '',
-      `Transcript:\n${summary.transcriptText}`,
-    ].filter(Boolean).join('\n\n');
+    ].filter(Boolean).join('\n\n') : '';
     const sponsorDeliveryKey = typeof request.data?.requestId === 'string' && /^[A-Za-z0-9_-]{12,100}$/.test(request.data.requestId)
       ? `voice:${JSON.stringify([requesterUid || anonymousVisitorId, talkingCardContext?.boardId, talkingCardContext?.cardId, recipientEmail, request.data.requestId])}` : undefined;
     const sponsorTracking = talkingCardContext ? await reserveSponsorEmail(talkingCardContext.sponsorship, talkingCardContext.boardId, talkingCardContext.cardId, sponsorDeliveryKey) : null;
@@ -19244,8 +19254,12 @@ export const sendVoiceConversationSummary = onCall(
         }
       }
     }
+    const excerptOnly = !!recap.fallback && !realEstate;
+    const visual = realEstate || excerptOnly ? undefined : recap.visual ?? selectVisual({
+      headline: summary.title, lead: summary.summary,
+    }, subjectName + ' ' + summary.title);
     const emailDetails = {
-      excerpts,
+      visual, excerptOnly, excerpts, cardId: talkingCardContext?.cardId,
       recipientEmail, recipientName, atlasName, cityName, subjectName, source, summary,
       resources: recap.resources,
       placeLinks: resolvedPlaces.links, continueChatUrl,
@@ -19253,11 +19267,18 @@ export const sendVoiceConversationSummary = onCall(
       realEstate, talkingCardAvatar, sponsorship: sponsorTracking?.sponsor ?? talkingCardContext?.sponsorship ?? null,
       transcriptTurns: transcript.map(turn => ({ role: turn.role === 'user' ? 'user' as const : 'assistant' as const, text: turn.text })),
     };
-    const createAnswerCard = request.data?.createAnswerCard !== false;
+    const createAnswerCard = request.data?.createAnswerCard !== false && !recap.fallback;
     // Collect the recap link labels before creating an answer card so translation failures leave no orphaned card.
-    const copy = await prepareRecapEmailCopy(emailLanguage, translate => buildVoiceConversationSummaryEmail({
-      ...emailDetails, answerCardUrl: createAnswerCard ? continueChatUrl : null,
-    }, emailLanguage, translate), translateRecapEmailTextSegments).catch(() => {
+    const highlights = recap.useful_takeaways.slice(0, 3);
+    const copy = excerptOnly ? (source: string) => source : await prepareRecapEmailCopy(emailLanguage, translate => {
+      if (createAnswerCard && visual) {
+        highlights.forEach(translate);
+        if (recap.contextual_answer) translate(recap.contextual_answer);
+      }
+      return buildVoiceConversationSummaryEmail({
+        ...emailDetails, answerCardUrl: createAnswerCard ? continueChatUrl : null,
+      }, emailLanguage, translate);
+    }, translateRecapEmailTextSegments).catch(() => {
       logger.warn('Talking Card email translation could not be prepared.', { language: emailLanguage });
       throw new HttpsError('unavailable', 'Your recap could not be translated. Try again.');
     });
@@ -19271,19 +19292,31 @@ export const sendVoiceConversationSummary = onCall(
     let answerCardId: string | null = null;
     let answerCardUrl: string | null = null;
 
+    if (visual) {
+      emailDetails.visual = await libraryVisual(visual, transcript.length >= 4);
+      if (!emailDetails.visual.question) emailDetails.visual.question = 'What would you like to explore next?';
+    }
     if (createAnswerCard) {
       try {
         const card = await createVoiceConversationAnswerCard({
+          visual: emailDetails.visual ? {
+            ...emailDetails.visual,
+            headline: copy(emailDetails.visual.headline), lead: copy(emailDetails.visual.lead),
+            question: copy(emailDetails.visual.question), steps: emailDetails.visual.steps.map(copy),
+          } : undefined,
+          takeaways: visual ? highlights.map(copy) : undefined,
           uid: requesterUid,
           atlasId,
           atlasName,
           cityHint,
-          question: firstUserQuestion,
-          answer: cardAnswer,
+          question: visual ? '' : firstUserQuestion,
+          answer: visual ? copy(recap.contextual_answer) : cardAnswer,
           locations: resolvedPlaces.locations,
         });
         answerCardId = card?.id ?? null;
-        answerCardUrl = card?.url ?? null;
+        answerCardUrl = card?.url && visual && emailLanguage !== 'en'
+          ? card.url.replace(publicAppUrl + '/', publicAppUrl + '/' + emailLanguage + '/')
+          : card?.url ?? null;
       } catch (error) {
         logger.warn('Voice conversation recap card generation failed; continuing with email only.', {
           atlasId,
@@ -19300,7 +19333,8 @@ export const sendVoiceConversationSummary = onCall(
       text: email.text,
       html: email.html,
       ...(email.transcript ? { attachments: recapTranscriptAttachments(email.transcript) } : {}),
-      ...(sponsorTracking ? { trackingSettings: { clickTracking: { enable: false, enableText: false } } } : {}),
+      // Keep the in-app return fragment intact and preserve direct sponsor tracking.
+      ...(!realEstate || sponsorTracking ? { trackingSettings: { clickTracking: { enable: false, enableText: false } } } : {}),
     }).catch(async error => {
       await failSponsorEmailSend(sponsorTracking, error);
       throw error;

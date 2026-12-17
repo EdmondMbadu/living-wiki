@@ -44,6 +44,7 @@ export type ExpertFeedback = {
   discussed: boolean;
 };
 export type ReviewSynthesis = {
+  visual?: import('./recap-visual').RecapVisual;
   fallback?: boolean;
   text: string;
   agreements: string[];

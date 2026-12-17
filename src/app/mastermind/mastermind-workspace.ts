@@ -10,6 +10,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { RecapLandscape } from '../recap-landscape';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { AuthService } from '../auth.service';
@@ -38,6 +39,7 @@ import type { BoardTranslationLanguage } from '../boards/board-translation';
   selector: 'app-mastermind-workspace',
   imports: [
     FormsModule,
+    RecapLandscape,
     ReviewCitations,
     RecapExcerpts,
     CardProgress,

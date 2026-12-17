@@ -82,6 +82,36 @@ describe('Universal answer recaps', () => {
     expect(el.querySelector('blockquote')?.textContent).toBe(card.question);
     f.destroy();
   });
+  it('keeps the email return route out of shared links and falls back when custom artwork fails', async () => {
+    const route = TestBed.inject(ActivatedRoute);
+    Object.assign(route.snapshot, { fragment: 'resume=/boards/my-reading?card=emerson' });
+    const f = await render({
+      ...card,
+      question: '',
+      visual: {
+        headline: card.title,
+        lead: card.subtitle,
+        art: 'literature-01',
+        steps: [],
+        variant: 'dedca41a-e530-4ef9-aa62-c7b8d21f0a20',
+        question: 'What changed your mind?',
+      },
+    });
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('.recap-reflection p')?.textContent).toContain('What changed');
+    expect(el.querySelector('.recap-reflection a')?.getAttribute('href')).toBe(
+      '/boards/my-reading?card=emerson',
+    );
+    expect(f.componentInstance.shareUrl()).not.toContain('my-reading');
+    const image = el.querySelector('app-recap-landscape img')!;
+    image.dispatchEvent(new Event('error'));
+    f.detectChanges();
+    expect(el.querySelector('app-recap-landscape img')?.getAttribute('src')).toBe(
+      '/assets/recaps/v1/literature-01.jpg',
+    );
+    f.destroy();
+  });
+
   it('handles missing subject and empty optional sections without invented facts or numbered gaps', async () => {
     const f = await render({
       ...card,

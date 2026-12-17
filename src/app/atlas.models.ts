@@ -378,6 +378,7 @@ export interface TravelGuideStructuredResponse {
 }
 
 export interface AnswerCardItem {
+  visual?: import('../../functions/src/recap-visual').RecapVisual | null;
   id: string;
   atlasId: string | null;
   atlasName: string | null;

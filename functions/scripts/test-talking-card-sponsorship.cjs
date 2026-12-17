@@ -63,7 +63,7 @@ test('standard and event email layouts append one banner after their final foote
     source: 'talking_card', summary: { title: 'Recap', summary: 'Summary', keyQuestions: [], takeaways: [], contextualAnswer: '', transcriptText: '' },
     answerCardUrl: null, placeLinks: [], continueChatUrl: 'https://example.com/board', sponsorship: branded, sponsorTrackingUrl: tracking });
   assert.equal(standard.html.split('alt="William Penn Foundation"').length - 1, 1);
-  assert.ok(standard.html.indexOf('alt="William Penn Foundation"') > standard.html.indexOf('The Living Wiki Team'));
+  assert.ok(standard.html.indexOf('alt="William Penn Foundation"') > standard.html.lastIndexOf('Return to board'));
   assert.ok(standard.text.trim().endsWith(tracking));
   const settings = { datasetId: 'a'.repeat(64), name: 'Event', startDate: '2027-01-05', endDate: '2027-01-06', timeZone: 'UTC', informationUrl: '', privacyUrl: '', travelMinutes: 30 };
   for (const emailDesign of [undefined, { theme: 'spotlight', bannerUrl: 'https://example.com/hero.jpg' }, { theme: 'custom', filename: 'custom.html', template: '<html><body><main><!-- livingwiki:recap --></main><p>Custom shell footer</p></body></html>' }]) {

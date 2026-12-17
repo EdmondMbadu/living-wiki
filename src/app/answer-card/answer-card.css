@@ -655,3 +655,44 @@ summary:focus-visible {
     margin-top: 36px;
   }
 }
+
+.recap-reflection {
+  margin-top: 32px;
+  padding-inline-start: clamp(16px, 3vw, 28px);
+  border-inline-start: 3px solid #bb964c;
+}
+.recap-reflection p {
+  font:
+    italic clamp(1.3rem, 2.4vw, 1.75rem) / 1.36 Georgia,
+    serif;
+  text-wrap: pretty;
+  margin: 0 0 18px;
+  overflow-wrap: anywhere;
+}
+.recap-reflection a {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  border-radius: 10px;
+  padding: 13px 21px;
+  background: #10523b;
+  color: white;
+  font-weight: 650;
+  text-decoration: none;
+}
+.recap-reflection a:hover {
+  background: #0b422f;
+}
+.recap-subject {
+  color: color-mix(in srgb, #b38b36 64%, var(--text));
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.recap-subject + h1 {
+  text-wrap: balance;
+  margin-top: 10px;
+  color: color-mix(in srgb, var(--text) 60%, #1d7248);
+}

@@ -1,3 +1,4 @@
+import { readVisual } from '../../functions/src/recap-visual';
 import { isPlatformBrowser } from '@angular/common';
 import { inject, Injectable, PLATFORM_ID } from '@angular/core';
 import { httpsCallable } from 'firebase/functions';
@@ -102,6 +103,7 @@ export class AnswerCardService {
       atlasName: typeof data['atlasName'] === 'string' ? data['atlasName'] : null,
       question: String(data['question'] ?? ''),
       answerPreview: String(data['answerPreview'] ?? ''),
+      visual: readVisual(data['visual']),
       title: String(data['title'] ?? 'An Answer Worth Remembering'),
       subtitle: String(data['subtitle'] ?? 'Highlights from your LivingWiki conversation.'),
       keyFacts: this.hydrateStringList(data['keyFacts'], 5),

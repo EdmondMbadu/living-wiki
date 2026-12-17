@@ -68,6 +68,7 @@
   >
     <main
       class="panel"
+      [class.report]="view()?.readOnly"
       [class.compact]="!view() || choosingChat() || compactReview()"
       [class.finish-panel]="compactReview()"
       [attr.role]="embedded() ? 'dialog' : null"
@@ -92,6 +93,9 @@
           </button>
         }
       </header>
+      @if (view()?.readOnly && view()?.synthesis?.visual; as visual) {
+        <app-recap-landscape [visual]="visual" />
+      }
       <h1 id="review-title" tabindex="-1">
         @if (resume(); as saved) {
           {{ saved.filename }}
@@ -110,7 +114,7 @@
         } @else if (choosingChat()) {
           {{ selectedAdvisor()?.name || 'Choose a conversation' }}
         } @else if (view(); as v) {
-          {{ v.boardTitle }}
+          {{ (v.readOnly && v.synthesis?.visual?.headline) || v.boardTitle }}
         } @else {
           Review with {{ hostName() }}
         }
@@ -449,10 +453,22 @@
           </button>
         }
         <div class="source-line">
-          <span class="tag">{{ v.state === 'ready' ? '✓ READY' : 'PRIVATE SOURCE' }}</span
-          ><strong>{{ v.filename }}</strong>
+          @if (v.readOnly && v.synthesis?.visual?.headline) {
+            <span class="tag">{{ v.boardTitle }}</span>
+          } @else {
+            <span class="tag">{{ v.state === 'ready' ? '✓ READY' : 'PRIVATE SOURCE' }}</span>
+          }
+          <strong>{{ v.filename }}</strong>
         </div>
-        <p class="lead">{{ v.goal }}</p>
+        @if (v.readOnly && v.synthesis?.visual?.lead) {
+          <p class="lead">{{ v.synthesis?.visual?.lead }}</p>
+          <details class="review-context">
+            <summary>Your goal</summary>
+            <p>{{ v.goal }}</p>
+          </details>
+        } @else {
+          <p class="lead">{{ v.goal }}</p>
+        }
         @if (v.warning) {
           <p class="notice">{{ v.warning }}</p>
         }
@@ -557,7 +573,9 @@
           }
           @if (v.feedback.length) {
             <section class="synthesis" aria-labelledby="synthesis-title">
-              <span class="eyebrow">BRING IT TOGETHER</span>
+              @if (!v.readOnly) {
+                <span class="eyebrow">BRING IT TOGETHER</span>
+              }
               <h2 id="synthesis-title">
                 {{ v.synthesis?.fallback ? 'Advisor notes' : 'Your summary' }}
               </h2>
@@ -585,12 +603,20 @@
                     <li>{{ item }}</li>
                   }
                 </ul>
-                <h3>Your next steps</h3>
+                @if (s.nextSteps.length) {
+                  <h3>Your next steps</h3>
+                }
                 <ol>
                   @for (item of s.nextSteps; track $index) {
                     <li>{{ item }}</li>
                   }
                 </ol>
+                @if (s.visual?.question && !summaryStale()) {
+                  <div class="review-reflection">
+                    <span class="eyebrow">A QUESTION TO CARRY WITH YOU</span>
+                    <p dir="auto">{{ s.visual?.question }}</p>
+                  </div>
+                }
                 @if (summaryStale()) {
                   <p class="notice">
                     New discussion has been saved since this synthesis. Update it to include your

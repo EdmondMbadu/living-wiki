@@ -46,6 +46,11 @@ ai.GoogleGenAI = class {
               }
             : prompt.startsWith('Synthesize ONE')
               ? {
+                  theme: 'business',
+                  headline: 'What should you test first?',
+                  lead: 'Your project needs a small field test.',
+                  next_question: 'How would you recognize success?',
+                  steps: ['Design it', 'Build it', 'Test it'],
                   text: 'Hill recommends a focused experiment; Edison proposes a prototype.',
                   agreements: ['Test before scaling'],
                   disagreements: ['Timing remains open'],
@@ -574,6 +579,9 @@ test('recap excerpts are sliced on the server, limited to the chosen receipt and
   await f.deliverReviewEmail(ref);
   const msg=sent.at(-1);
   assert.match(msg.html,/300 dollars/);
+  assert.match(msg.html,/What should you test first/);
+  assert.match(msg.html,/Design it/);
+  assert.doesNotMatch(msg.html,/Timing remains open/);
   assert.doesNotMatch(msg.html,/untrusted replacement|Other unrelated content/);
   assert.match(msg.html,/href="https:\/\/example.org\/books"/);
   assert.equal(msg.trackingSettings.clickTracking.enable,false);
@@ -586,6 +594,8 @@ test('recap excerpts are sliced on the server, limited to the chosen receipt and
   const view=await call('read',guest);
   assert.equal(view.readOnly,true);
   assert.equal(view.excerpts.length,1);
+  assert.ok(msg.html.includes('/assets/recaps/v1/' + view.synthesis.visual.art + '.jpg'));
+  assert.equal(view.synthesis.visual.question,'How would you recognize success?');
   assert.equal(view.excerpts[0].text,'300 dollars');
   assert.equal(view.passages,undefined);
   assert.equal(view.email,'');

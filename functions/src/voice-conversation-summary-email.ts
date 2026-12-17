@@ -1,3 +1,7 @@
+import { excerptLabels, recapExcerpt } from './recap-excerpt';
+import { visualRecapEmail } from './visual-recap-email';
+import { selectVisual } from './recap-selection';
+import { recapReturnPath, type RecapVisual } from './recap-visual';
 import { safeRecapHttpsUrl, type RealEstateTalkingCardRecapContext } from './real-estate-talking-card-recap';
 import { sponsorshipEmail, sponsorBannerEmail, type Sponsorship } from './talking-card-sponsorship';
 import { contentLanguageDetails, type ContentLanguage } from './content-language';
@@ -50,11 +54,14 @@ export function buildVoiceConversationSummaryEmail(params: {
   subjectName?: string | null;
   source?: VoiceConversationSummarySource;
   summary: VoiceConversationSummary;
+  visual?: RecapVisual;
+  excerptOnly?: boolean;
   resources?: string[];
   excerpts?: {location:string;text:string}[];
   answerCardUrl: string | null;
   placeLinks: VoiceConversationPlaceLink[];
   continueChatUrl: string;
+  cardId?: string;
   talkingCardActions?: TalkingCardSummaryAction[];
   realEstate?: RealEstateTalkingCardRecapContext | null;
   talkingCardAvatar?: { name: string; imageUrl: string | null } | null;
@@ -72,13 +79,12 @@ export function buildVoiceConversationSummaryEmail(params: {
   ) : { text: '', html: '' };
   const placeName = params.subjectName || params.cityName || params.atlasName || 'this wiki';
   const realEstate = isTalkingCard ? params.realEstate ?? null : null;
-  const subject = copy(realEstate ? '{place} — conversation recap & agent contact'
+  const excerpt = params.excerptOnly && !realEstate ? excerptLabels(language) : null;
+  const subject = excerpt ? 'LivingWiki · ' + placeName.replace(/[\r\n]/g,' ') : copy(realEstate ? '{place} — conversation recap & agent contact'
     : isTalkingCard ? 'Your Living Wiki conversation recap for {place}' : 'Your Living Wiki voice recap for {place}')
     .replace('{place}', () => realEstate?.propertyTitle ?? placeName);
   const greetingName = params.recipientName || params.recipientEmail;
   const greeting = copy('Hi {name},');
-  const safeTitle = htmlCopy(params.summary.title);
-  const safeSummary = htmlCopy(params.summary.summary);
   const safeContinueChatUrl = escapeHtml(params.continueChatUrl);
   const safeAnswerCardUrl = params.answerCardUrl ? escapeHtml(params.answerCardUrl) : null;
   const talkingCardActions = isTalkingCard ? params.talkingCardActions ?? [] : [];
@@ -180,13 +186,12 @@ export function buildVoiceConversationSummaryEmail(params: {
         `;
       }).join('')
     : '';
-  const keyQuestionsHtml = params.summary.keyQuestions.map(text => `<li style="margin:0 0 10px;padding-inline-start:4px;">${htmlCopy(text)}</li>`).join('');
-  const takeawaysHtml = params.summary.takeaways.map((text, index) => `<tr><td width="42" valign="top" style="width:42px;padding:0 12px 16px 0;"><span style="display:inline-block;border-radius:9px;padding:8px;background:#f0f5ed;color:#917334;font-size:14px;font-weight:bold;">${String(index + 1).padStart(2, '0')}</span></td><td valign="top" style="padding:5px 0 16px;font-size:15px;line-height:1.65;color:#34463a;overflow-wrap:anywhere;">${htmlCopy(text)}</td></tr>`).join('');
   const excerpts=params.excerpts?.slice(0,6) || [];
   const heading=excerpts.length?copy('Passages you saved'):'';
   const quotesHtml=excerpts.length?`<section style="margin:24px 0"><h2 style="color:#173f34;font:normal 24px Georgia,serif">${escapeHtml(heading)}</h2>${excerpts.map(p=>`<div style="padding:16px 18px;background:#faf7ed;border-left:3px solid #b68b42;margin-bottom:10px"><strong style="font: bold 13px Arial,sans-serif;color:#73531d">${escapeHtml(p.location)}</strong><p dir="auto" style="margin:8px 0 0;font:17px/1.55 Georgia,serif;color:#284236;white-space:pre-wrap">${escapeHtml(p.text)}</p></div>`).join('')}</section>`:'';
   const quotesText=excerpts.length?heading+'\n'+excerpts.map(p=>p.location+'\n'+p.text).join('\n\n')+'\n\n':'';
-  const transcript = recapEmailTranscript(params.transcriptTurns ?? parseRecapTranscript(params.summary.transcriptText), copy, 'Living Wiki', params.resources);
+  const turns = params.transcriptTurns ?? parseRecapTranscript(params.summary.transcriptText);
+  const transcript = recapEmailTranscript(turns, value => excerpt && value === 'You' ? excerpt.you : copy(value), 'Living Wiki', params.resources, !!realEstate);
   const propertyText = realEstate ? [
     `${copy('Property')}:\n${realEstate.propertyTitle}`,
     realEstate.propertyFacts.length ? realEstate.propertyFacts.map(copy).join(' · ') : copy(realEstate.propertySubtitle),
@@ -213,9 +218,52 @@ export function buildVoiceConversationSummaryEmail(params: {
     `  ${copy('Maps')}: ${place.googleMapsUrl}`,
   ].filter(Boolean).join('\n')).join('\n')}\n\n` : '';
 
+  if (!realEstate) {
+    const visual = excerpt ? recapExcerpt(placeName, turns, excerpt.notice)
+      : params.visual ?? selectVisual({}, placeName + ' ' + params.summary.title);
+    const reading = visual.art.startsWith('literature-');
+    const study = visual.art.startsWith('faith-');
+    const title = copy(visual.headline || params.summary.title);
+    const lead = copy(visual.lead || params.summary.summary);
+    const question = excerpt ? '' : copy(visual.question || 'What would you like to explore next?');
+    const steps = visual.steps.map(copy);
+    // Collect both actions on the translation pass, even if saving the web recap later fails.
+    const open = copy(reading ? 'Revisit my reading' : study ? 'Revisit my study' : 'Open full recap');
+    const resume = copy(isTalkingCard ? 'Return to board' : 'Continue the chat');
+    let path = '';
+    try {
+      const boardPath = decodeURIComponent(new URL(params.continueChatUrl).pathname);
+      path = recapReturnPath(boardPath + (params.cardId ? '?card=' + params.cardId : '')) || recapReturnPath(boardPath);
+    } catch { /* A missing return path must not prevent delivery. */ }
+    const url = params.answerCardUrl
+      ? params.answerCardUrl + (path ? '#resume=' + encodeURIComponent(path) : '')
+      : params.continueChatUrl + (params.cardId ? '?card=' + encodeURIComponent(params.cardId) : '');
+    const action = excerpt?.action ?? (params.answerCardUrl ? open : resume);
+    const notice = transcript.transcript && lead !== excerpt?.notice
+      ? excerpt?.notice ?? copy('Conversation transcript attached') : '';
+    const html = visualRecapEmail({
+      subject, language, preheader: excerpt?.notice, label: excerpt?.label ?? copy(reading ? 'Reading recap' : study ? 'Study recap' : isTalkingCard ? 'Conversation recap' : 'Voice recap'),
+      context: excerpt && title === placeName ? 'LivingWiki' : placeName, visual: { ...visual, headline: title, lead, question, steps },
+      questionLabel: copy('A question to carry with you'), action, url, notice,
+      extraHtml: quotesHtml + scheduleActionHtml + additionalActionsHtml
+        + (placeLinksHtml ? '<h2 style="font:normal 24px Georgia,serif;color:#173f34">' + htmlCopy('Places from your conversation') + '</h2>' + placeLinksHtml : '')
+        + transcript.html,
+      footerHtml: banner.html || sponsor.html,
+    });
+    const plain = [excerpt?.label ?? greeting.replace('{name}', () => greetingName), title !== placeName && placeName, title, lead,
+      steps.length ? steps.map((step, i) => (i + 1) + '. ' + step).join('\n') : question,
+      action + '\n' + url, notice, quotesText, scheduleText, additionalActionsText, placesText,
+      transcript.text, banner.text || sponsor.text].filter(Boolean).join('\n\n');
+    return { subject, text: plain, html, transcript: transcript.transcript };
+  }
+
+  const safeTitle = htmlCopy(params.summary.title);
+  const safeSummary = htmlCopy(params.summary.summary);
+  const keyQuestionsHtml = params.summary.keyQuestions.map(text => `<li style="margin:0 0 10px;padding-inline-start:4px;">${htmlCopy(text)}</li>`).join('');
+  const takeawaysHtml = params.summary.takeaways.map((text, index) => `<tr><td width="42" valign="top" style="width:42px;padding:0 12px 16px 0;"><span style="display:inline-block;border-radius:9px;padding:8px;background:#f0f5ed;color:#917334;font-size:14px;font-weight:bold;">${String(index + 1).padStart(2, '0')}</span></td><td valign="top" style="padding:5px 0 16px;font-size:15px;line-height:1.65;color:#34463a;overflow-wrap:anywhere;">${htmlCopy(text)}</td></tr>`).join('');
   const text = `${greeting.replace('{name}', () => greetingName)}
 
-${copy(realEstate ? 'Here is your property conversation recap.' : isTalkingCard ? 'Here is your Living Wiki conversation recap for {place}.' : 'Here is your Living Wiki voice recap for {place}.').replace('{place}', () => placeName)}
+${copy('Here is your property conversation recap.')}
 
 ${propertyText}${contactText}${copy(params.summary.summary)}
 
@@ -235,8 +283,7 @@ ${copy('The Living Wiki Team')}${banner.text || sponsor.text}`;
 
   const primaryUrl = safeAnswerCardUrl || safeContinueChatUrl;
   const primaryLabel = safeAnswerCardUrl ? htmlCopy('Open full recap') : isTalkingCard ? htmlCopy('Return to board') : escapeHtml(copy('Continue in {place}').replace('{place}', () => placeName));
-  const preheader = realEstate ? copy('Property details, photos, conversation highlights, and contact information for {name}.').replace('{name}', () => contactName)
-    : copy(isTalkingCard ? 'Your conversation recap for {place}.' : 'Your voice recap for {place}.').replace('{place}', () => placeName);
+  const preheader = copy('Property details, photos, conversation highlights, and contact information for {name}.').replace('{name}', () => contactName);
   const html = `<!doctype html><html lang="${locale.id}" dir="${locale.direction}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title><style>@media(max-width:480px){.recap-email-padding{padding:24px 20px!important}.recap-email-title{font-size:25px!important}}</style></head>
     <body style="margin:0;padding:0;background:#f3f4ef;font-family:Arial,Helvetica,sans-serif;">
     <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(preheader)}</div>
@@ -245,7 +292,7 @@ ${copy('The Living Wiki Team')}${banner.text || sponsor.text}`;
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="${locale.direction}" style="max-width:640px;border:1px solid #e1e7dd;border-radius:18px;background:#ffffff;table-layout:fixed;"><tr><td class="recap-email-padding" style="padding:28px 28px 24px;overflow-wrap:anywhere;word-break:break-word;">
       <a href="https://www.livingwiki.com" style="display:inline-block;text-decoration:none;"><img src="https://www.livingwiki.com/assets/image/livingwiki-email-logo.png" alt="LivingWiki" width="176" height="48" style="display:block;width:176px;max-width:100%;height:auto;border:0;"></a>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 24px;"><tr><td height="4" width="80%" bgcolor="#175239" style="height:4px;border-radius:3px 0 0 3px;"></td><td height="4" bgcolor="#b79b4d" style="height:4px;border-radius:0 3px 3px 0;"></td></tr></table>
-      <p style="margin:0 0 22px;color:#60715f;font-size:11px;font-weight:bold;letter-spacing:1.8px;text-transform:uppercase;">${htmlCopy(realEstate ? 'Property conversation recap' : isTalkingCard ? 'Conversation recap' : 'Voice recap')}</p>
+      <p style="margin:0 0 22px;color:#60715f;font-size:11px;font-weight:bold;letter-spacing:1.8px;text-transform:uppercase;">${htmlCopy('Property conversation recap')}</p>
       <p style="margin:0 0 18px;font-size:15px;line-height:1.65;color:#34443b;">${escapeHtml(greeting).replace('{name}', () => `<strong>${escapeHtml(greetingName)}</strong>`)}</p>
       ${propertyHeroHtml}${agentContactHtml}
       <h1 class="recap-email-title" style="margin:0 0 14px;color:#163c29;font-family:Georgia,serif;font-weight:normal;font-size:34px;line-height:1.25;letter-spacing:-0.5px;">${safeTitle}</h1>

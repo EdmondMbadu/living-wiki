@@ -185,6 +185,7 @@ export interface TravelGuideStructuredResponse {
 }
 
 export interface AnswerCardRecord {
+  visual?: import('./recap-visual').RecapVisual;
   owner_user_id: string | null;
   atlas_id: string | null;
   atlas_name: string | null;
