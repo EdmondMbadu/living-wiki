@@ -4,7 +4,7 @@ import { communityDraft, type SummaryCardOption } from '../interview/community-d
 import { INTERVIEW_DEFAULTS, interviewSettings, interviewWelcome, type InterviewSettings } from '../../../functions/src/interview-model';
 import { AlterEgoDesignEditor } from '../alter-ego/alter-ego-design-editor';
 import { transferSettings, type TalkingCardTransferSettings } from '../../../functions/src/talking-card-transfer-model';
-import { ALTER_EGO_DEFAULTS, alterEgoSettings, type AlterEgoSettings } from '../../../functions/src/alter-ego-model';
+import { ALTER_EGO_DEFAULTS, alterEgoSettings, effectiveAlterEgoDesign, type AlterEgoSettings } from '../../../functions/src/alter-ego-model';
 import { NgTemplateOutlet } from '@angular/common';
 import { normalizeSponsorship, resolveSponsorship, sponsorHttpsUrl, sponsorBannerEmail, sponsorBannerFileError, SPONSOR_BANNER_ACCEPT, type SponsorBanner, type Sponsorship, type SponsorshipChoice } from '../../../functions/src/talking-card-sponsorship';
 import { afterNextRender, Component, computed, effect, ElementRef, HostListener, inject, Injector, input, OnDestroy, OnInit, output, signal, viewChild } from '@angular/core';
@@ -82,7 +82,6 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     message3: $localize`Add a Talking Card`,
     message4: $localize`Deep-edit the card, avatar prompt, documents, voice, and visitor actions.`,
     message5: $localize`Visitors can ask about this home, hear from you, and contact you when they’re ready.`,
-    message6: $localize`Add a conversational guide anywhere in this board’s flow.`,
     message7: $localize`Replace profile photo`,
     message8: $localize`Add profile photo`,
     message9: $localize`Your voice`,
@@ -176,6 +175,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   readonly name = signal('');
   readonly role = signal('');
   readonly boardSponsorship = input<Sponsorship | null>(null);
+  protected readonly sponsorExpanded = signal(false);
   readonly sponsorMode = signal<'custom' | 'off'>('off');
   readonly sponsorName = signal('');
   readonly sponsorMessage = signal(SPONSOR_MESSAGE_PREFIX);
@@ -283,6 +283,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   readonly publicAtlasesLoaded = signal(false);
   readonly draftReady = signal(false);
   readonly draftStatus = signal<'restored' | 'saved' | null>(null);
+  private readonly editorDialog = viewChild.required<ElementRef<HTMLDialogElement>>('editorDialog');
   private readonly designEditor = viewChild(AlterEgoDesignEditor);
   readonly summaryCards = input<readonly SummaryCardOption[] | null>([]);
   readonly community = signal(communityDraft());
@@ -294,6 +295,12 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   readonly isCommunitySummary = computed(() => !!this.editingCard()?.conversation.communitySummary);
   readonly isInterviewSetup = computed(() => this.prefill()?.experience === 'interview' || !!this.editingCard()?.conversation.interview);
   readonly alterEgoDraft = signal<AlterEgoSettings>(structuredClone(ALTER_EGO_DEFAULTS));
+  protected readonly souvenirDesign = computed(() => effectiveAlterEgoDesign(this.alterEgoDraft()));
+  protected readonly incompleteDesign = computed(() => {
+    const design = this.souvenirDesign();
+    return !!this.designEditor()?.referenceError() || (!this.alterEgoDraft().portraitStyle.trim() && !design.reference);
+  });
+  protected readonly incompleteCharacterQuestions = computed(() => this.alterEgoDraft().questions.some(q => !q.text.trim() || !q.trait.trim()));
   readonly isAlterEgoSetup = computed(() => this.prefill()?.experience === 'alter-ego' || !!this.editingCard()?.conversation.alterEgo);
   updateAlterEgo(field: 'title'|'world'|'portraitStyle', value: string): void { this.alterEgoDraft.update(d => ({...d,[field]:value})); }
   updateAlterEgoQuestion(index: number, field: 'text'|'trait', value: string): void { this.alterEgoDraft.update(d=>({...d,questions:d.questions.map((q,i)=>i===index?{...q,[field]:value}:q)})); }
@@ -451,8 +458,12 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     this.eventEmailBannerObjectUrl.set(url);
   }
 
+  private readonly eventSetupAttempted = signal(false);
+  protected readonly visibleEventIssue = computed(() => this.eventSetupAttempted() || this.isEditing() ? this.eventSetupIssue() : null);
+
   showEventStep(step: 'event' | 'avatar'): void {
     if (this.saving() || this.eventImporting()) return;
+    if (step === 'avatar') this.eventSetupAttempted.set(true);
     const issue = this.eventSetupIssue();
     if (step === 'avatar' && issue) {
       this.errorMessage.set(null);
@@ -584,13 +595,17 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   });
 
   private revealEventIssue(step: 'event' | 'avatar', issue: EventEditorIssue): void {
-    if (step === 'event') this.stopVoicePreview();
+    if (step === 'event') {
+      this.eventSetupAttempted.set(true);
+      this.stopVoicePreview();
+    }
     this.eventStep.set(step);
     if (issue.section && this.isEditing()) this.setEditorSection(issue.section);
     this.focusEventField(issue.target);
   }
 
   private focusEventField(id: string): void {
+    if (id.startsWith('talking-sponsor-') || id === 'sponsor-settings-title') this.sponsorExpanded.set(true);
     afterNextRender(() => {
       const target = this.host.nativeElement.querySelector<HTMLElement>(`#${id}`);
       if (!target) return;
@@ -652,7 +667,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     : $localize`Current saved voice`);
   readonly filteredAvailableAtlases = computed(() => {
     const query = this.avatarSearch().trim().toLocaleLowerCase();
-    if (!query) return this.isEventSetup() && !this.selectedAtlas() ? this.ownedAtlases().slice(0, 6) : [];
+    if (!query) return this.selectedAtlas() ? [] : this.ownedAtlases().slice(0, 4);
     const terms = query.split(/\s+/).filter(Boolean);
     return this.availableAtlases()
       .filter((atlas) => {
@@ -709,6 +724,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   });
 
   constructor() {
+    afterNextRender(() => this.editorDialog().nativeElement.showModal());
     effect((onCleanup) => {
       if (!this.draftReady()) return;
       const record = this.currentDraftRecord();
@@ -913,6 +929,18 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     }
   }
 
+  protected navigateAvatarResults(event: KeyboardEvent): void {
+    if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    const dialog = this.editorDialog().nativeElement;
+    const options = Array.from(dialog.querySelectorAll<HTMLElement>('#talking-avatar-results [role="option"]'));
+    if (!options.length) return;
+    event.preventDefault();
+    const index = options.indexOf(event.target as HTMLElement);
+    const next = index + (event.key === 'ArrowDown' ? 1 : -1);
+    if (next < 0) dialog.querySelector<HTMLInputElement>('#talking-avatar-search')?.focus();
+    else options[Math.min(next, options.length - 1)].focus();
+  }
+
   onAvatarSearchChange(value: string): void {
     this.avatarSearch.set(value);
     if (value.trim()) void this.loadPublicAvatars();
@@ -1041,7 +1069,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     return [this.prefill()?.contactPhone?.trim(), this.prefill()?.contactEmail?.trim()].filter(Boolean).join(' · ');
   }
 
-  realEstateVoiceLabel(): string {
+  conversationVoiceLabel(): string {
     if (this.voiceConfigLoading() || this.personalVoiceLoading()) return 'Finding your voice…';
     if (this.voiceChoice() === 'personal') return this.selectedPersonalVoice()?.name || 'Your personal voice';
     if (this.voiceChoice() === 'catalog') return this.selectedCatalogVoice()?.name || 'Included voice';
@@ -1119,6 +1147,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   setSponsorEnabled(enabled: boolean): void {
     this.stopVoicePreview();
     this.sponsorPreviewError.set('');
+    if (enabled) this.sponsorExpanded.set(true);
     this.sponsorMode.set(enabled ? 'custom' : 'off');
     if (enabled && this.isEventSetup()) this.focusEventField('talking-sponsor-name');
   }
@@ -1409,7 +1438,6 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     }
   }
 
-  @HostListener('document:keydown.escape')
   onEscape(): void {
     void this.close();
   }

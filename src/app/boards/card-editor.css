@@ -181,7 +181,6 @@
   box-shadow: 0 0 0 3px var(--editor-tint);
 }
 .card-editor .off-grid-address-error { color: var(--error-text); }
-.card-editor .special-card-editor__purpose { background: var(--editor-tint); border-color: var(--line); }
 
 .card-editor__photos {
   display: grid;
@@ -277,7 +276,6 @@
 .card-editor__action > div:first-child { flex: 1; overflow-wrap: anywhere; }
 .card-editor__buttons { flex-wrap: wrap; gap: .5rem; }
 .card-editor__buttons:empty { display: none; }
-.card-editor__body .card-editor__hint { margin-bottom: 1rem; }
 .card-editor__footer {
   justify-content: end;
   flex-wrap: wrap;

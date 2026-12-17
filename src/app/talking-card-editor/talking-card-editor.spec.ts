@@ -360,6 +360,7 @@ describe('TalkingCardEditorComponent', () => {
     const nav: HTMLElement = fixture.nativeElement.querySelector('.talking-editor__event-nav');
     const next: HTMLButtonElement = fixture.nativeElement.querySelector('.talking-editor__footer .talking-editor__primary');
     expect(nav.querySelector('[aria-current]')?.textContent).toContain('Event setup');
+    expect(fixture.nativeElement.querySelector('#event-name').getAttribute('aria-invalid')).toBeNull();
     expect(next.disabled).toBeFalse();
     next.click();
     fixture.detectChanges();
@@ -744,6 +745,34 @@ describe('TalkingCardEditorComponent', () => {
     fixture.detectChanges();
     const saved = spyOn(page.saved, 'emit'); await page.save();
     expect(saved.calls.mostRecent().args[0].boardSponsorship).toBeUndefined(); fixture.destroy();
+  });
+
+  it('offers workspace avatars by keyboard and keeps optional settings out of the initial form', async () => {
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent);
+    fixture.componentRef.setInput('boardId', 'board-quick-pick');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const search = host.querySelector<HTMLInputElement>('#talking-avatar-search')!;
+    const first = host.querySelector<HTMLButtonElement>('#talking-avatar-results [role="option"]')!;
+    expect(first.textContent).toContain('George Washington');
+    expect(atlasService.listPublicAtlases).not.toHaveBeenCalled();
+    expect(host.querySelector('.talking-editor__opening textarea')?.closest('details')).toBeNull();
+    expect(host.querySelector('.talking-editor__actions-section')?.closest('details')?.open).toBeFalse();
+    const sponsor = host.querySelector<HTMLButtonElement>('[aria-controls="sponsor-settings"]')!;
+    expect(sponsor.getAttribute('aria-expanded')).toBe('false');
+    sponsor.click();
+    fixture.detectChanges();
+    expect(host.querySelector<HTMLElement>('#sponsor-settings')?.hidden).toBeFalse();
+    expect(fixture.componentInstance.sponsorMode()).toBe('off');
+    search.focus();
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    expect(document.activeElement).toBe(first);
+    first.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(host.querySelector('#talking-avatar-results')).toBeNull();
+    expect(fixture.componentInstance.canSave()).toBeTrue();
   });
 
   it('searches existing avatars without rendering a long select menu', () => {

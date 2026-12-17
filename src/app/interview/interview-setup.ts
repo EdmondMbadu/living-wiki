@@ -1,5 +1,5 @@
 import { InterviewService } from './interview.service';
-import { afterNextRender, Component, ElementRef, inject, Injector, input, model, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, Injector, input, model, signal, viewChild, viewChildren } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   INTERVIEW_DEFAULTS,
@@ -27,6 +27,7 @@ export class InterviewSetup {
   private readonly injector = inject(Injector);
   private readonly wizardHeading = viewChild<ElementRef<HTMLElement>>('wizardHeading');
   private readonly importButton = viewChild<ElementRef<HTMLElement>>('importButton');
+  private readonly questionRows = viewChildren<ElementRef<HTMLDetailsElement>>('questionRow');
   private requestId = 0;
   readonly maxQuestions = 12;
   readonly inputMode = signal<'file' | 'text'>('file');
@@ -204,12 +205,24 @@ export class InterviewSetup {
       return { ...s, questions };
     });
   }
+  protected incompleteQuestion(question: InterviewQuestion): boolean {
+    if (!question.text.trim()) return true;
+    if (this.settings().mode !== 'quick' || !['single', 'multiple'].includes(question.kind || '')) return false;
+    const options = (question.options || []).map(value => value.trim().toLowerCase());
+    return options.length < 2 || options.includes('') || new Set(options).size !== options.length;
+  }
   add() {
-    if (this.settings().questions.length < 12)
-      this.settings.update((s) => ({
-        ...s,
-        questions: [...s.questions, { id: crypto.randomUUID(), text: '', required: true }],
-      }));
+    if (this.settings().questions.length >= this.maxQuestions) return;
+    this.settings.update((s) => ({
+      ...s,
+      questions: [...s.questions, { id: crypto.randomUUID(), text: '', required: true }],
+    }));
+    afterNextRender(() => {
+      const row = this.questionRows().at(-1)?.nativeElement;
+      if (!row) return;
+      row.open = true;
+      row.querySelector('textarea')?.focus();
+    }, { injector: this.injector });
   }
   remove(index: number) {
     if (this.settings().questions.length > 1)

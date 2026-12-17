@@ -1,22 +1,4 @@
 <section class="interview-setup" [hidden]="wizard()">
-  <div class="section-heading">
-    <span class="material-symbols-outlined" aria-hidden="true">assignment</span>
-    <div>
-      <h3>Interview setup</h3>
-      <p>Collect private responses. Review confirmed interviews in Findings.</p>
-    </div>
-  </div>
-  <button #importButton type="button" class="full import-trigger" [disabled]="disabled()" (click)="openWizard()">
-    <span aria-hidden="true" class="material-symbols-outlined">upload_file</span>
-    Import questions with AI
-    <span aria-hidden="true" class="material-symbols-outlined">arrow_forward</span>
-  </button>
-  @if (imported()) {
-    <p class="import-success" role="status">
-      <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
-      {{ imported() }} {{ imported() === 1 ? 'question' : 'questions' }} imported. Review and edit them below.
-    </p>
-  }
   <div class="formats" role="group" aria-label="Interview style">
     <button
       type="button"
@@ -36,7 +18,7 @@
     </button>
   </div>
   <label
-    >Interview title<input
+    >Interview title *<input required
       [disabled]="disabled()"
       maxlength="160"
       [ngModel]="settings().title"
@@ -44,41 +26,43 @@
       placeholder="Tell us about your Atlantic City visit"
   /></label>
   <label
-    >What do you want to learn?<textarea
+    >What do you want to learn? *<textarea required
       [disabled]="disabled()"
       maxlength="2000"
-      rows="3"
+      rows="2"
       [ngModel]="settings().purpose"
       (ngModelChange)="update('purpose', $event)"
     ></textarea>
   </label>
-  <label
-    >Avatar welcome (optional)<textarea
-      rows="2"
-      maxlength="1000"
-      [disabled]="disabled()"
-      [ngModel]="settings().introduction"
-      (ngModelChange)="update('introduction', $event)"
-      placeholder="Hi! Help us choose a date and activities for our class reunion."
-    ></textarea>
-  </label>
-  <p class="hint">
-    Your avatar reads this script exactly. Leave it blank to use the interview purpose. Guests see
-    the question count separately.
-  </p>
-  <div class="section-heading">
-    <h4>Approved questions</h4>
-    <span>{{ settings().questions.length }} / 12</span>
+  <div class="question-heading">
+    <h3>Questions <small>{{ settings().questions.length }} / {{ maxQuestions }}</small></h3>
+    <button #importButton type="button" class="import-trigger" [disabled]="disabled()" (click)="openWizard()">
+      <span aria-hidden="true" class="material-symbols-outlined">upload_file</span>
+      Import questions with AI
+    </button>
   </div>
-  <p class="hint">
-    Questions are asked in order. New visits get the latest questions. Guests with saved answers can
-    continue their original draft.
-  </p>
+  @if (imported()) {
+    <p class="import-success" role="status">
+      <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+      {{ imported() }} {{ imported() === 1 ? 'question' : 'questions' }} imported. Review and edit them below.
+    </p>
+  }
+  <p class="hint">Select a question to edit it or change its order. Guests with saved answers keep their original questions.</p>
   @for (q of settings().questions; track q.id; let i = $index) {
-    <article class="question-editor">
+    <details #questionRow class="question-editor">
+      <summary>
+        <span class="question-index">{{ i + 1 }}</span>
+        <span class="question-copy">
+          {{ q.text.trim() || 'Write a question' }}
+          @if (settings().mode === 'quick') { <small>{{ labels[q.kind || 'short'] }}</small> }
+        </span>
+        @if (incompleteQuestion(q)) { <small class="incomplete">Incomplete</small> }
+        @else if (q.required) { <small>Required</small> }
+        <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+      </summary>
       <label
         >Question {{ i + 1
-        }}<textarea
+        }}<textarea required
           [disabled]="disabled()"
           rows="2"
           maxlength="600"
@@ -199,9 +183,9 @@
           </button>
         </div>
       </div>
-    </article>
+    </details>
   }
-  <button
+  <button class="add-question"
     type="button"
     [disabled]="disabled() || settings().questions.length >= 12"
     (click)="add()"
@@ -218,48 +202,71 @@
       />Allow one neutral clarifying follow-up per question when needed</label
     >
   }
-  <label class="check"
-    ><input
-      type="checkbox"
-      [disabled]="disabled()"
-      [ngModel]="settings().unnamed"
-      (ngModelChange)="update('unnamed', $event)"
-    />Collect without names or email</label
-  >
-  @if (!settings().unnamed) {
+  <details class="notice">
+    <summary>Welcome and thank-you messages</summary>
     <label
-      >Personal recap email<select
+      >Avatar welcome (optional)<textarea
+        rows="2"
+        maxlength="1000"
         [disabled]="disabled()"
-        [ngModel]="settings().emailPolicy || 'optional'"
-        (ngModelChange)="update('emailPolicy', $event)"
+        [ngModel]="settings().introduction"
+        (ngModelChange)="update('introduction', $event)"
+        placeholder="Hi! Help us choose a date and activities for our class reunion."
+      ></textarea>
+    </label>
+    <p class="hint">
+      Leave this blank to use the interview purpose as your welcome.
+    </p>
+    <label
+      >Spoken thank-you before review<textarea
+        [disabled]="disabled()"
+        rows="2"
+        maxlength="1000"
+        [ngModel]="settings().closing"
+        (ngModelChange)="update('closing', $event)"
+      ></textarea>
+    </label>
+  </details>
+  <details class="notice">
+    <summary>
+      Responses and privacy
+      <small>{{ settings().unnamed ? 'No names or email' : settings().emailPolicy === 'required' ? 'Email required' : settings().emailPolicy === 'disabled' ? 'Email off' : 'Email optional' }}</small>
+    </summary>
+    <label class="check"
+      ><input
+        type="checkbox"
+        [disabled]="disabled()"
+        [ngModel]="settings().unnamed"
+        (ngModelChange)="update('unnamed', $event)"
+      />Collect without names or email</label
+    >
+    @if (!settings().unnamed) {
+      <label
+        >Personal recap email<select
+          [disabled]="disabled()"
+          [ngModel]="settings().emailPolicy || 'optional'"
+          (ngModelChange)="update('emailPolicy', $event)"
+        >
+          <option value="optional">Optional · guest chooses</option>
+          <option value="required">Required to submit</option>
+          <option value="disabled">Off · do not collect email</option>
+        </select></label
       >
-        <option value="optional">Optional · guest chooses</option>
-        <option value="required">Required to submit</option>
-        <option value="disabled">Off · do not collect email</option>
+    }
+    <label
+      >Keep interview records<select
+        [disabled]="disabled()"
+        [ngModel]="settings().retentionDays"
+        (ngModelChange)="update('retentionDays', +$event)"
+      >
+        <option [ngValue]="0">Until deleted</option>
+        <option [ngValue]="30">30 days</option>
+        <option [ngValue]="90">90 days</option>
+        <option [ngValue]="365">1 year</option>
       </select></label
     >
-  }
-  <label
-    >Spoken thank-you before review<textarea
-      [disabled]="disabled()"
-      rows="2"
-      maxlength="1000"
-      [ngModel]="settings().closing"
-      (ngModelChange)="update('closing', $event)"
-    ></textarea>
-  </label>
-  <label
-    >Keep interview records<select
-      [disabled]="disabled()"
-      [ngModel]="settings().retentionDays"
-      (ngModelChange)="update('retentionDays', +$event)"
-    >
-      <option [ngValue]="0">Until deleted</option>
-      <option [ngValue]="30">30 days</option>
-      <option [ngValue]="90">90 days</option>
-      <option [ngValue]="365">1 year</option>
-    </select></label
-  >
+    <p class="hint">Only the board owner and authorized administrators can review individual interviews in Findings. Guests can see their own answers. Sharing combined insights requires a separate opt-in.</p>
+  </details>
   <details class="notice">
     <summary>Preview questions and closing</summary>
     <p class="lead">{{ welcome(settings()) }}</p>
@@ -288,11 +295,6 @@
     <p>Review answers → Confirm and submit</p>
     <small>This preview does not create responses or affect Findings.</small>
   </details>
-  <p class="notice">
-    Individual responses, names, emails and transcripts are private to this board’s owner and authorized administrators.
-    Guests can see their own answers. Sharing combined insights with visitors requires a separate opt-in. The Findings menu
-    is separate from Analytics.
-  </p>
 </section>
 
 @if (wizard()) {

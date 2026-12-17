@@ -10115,78 +10115,61 @@
   }
 
   @if (cardTypeChooserBoard(); as chooserBoard) {
-    <div class="boards-modal-backdrop card-type-chooser-backdrop" appBackdropDismiss (backdropDismiss)="closeCardTypeChooser()">
-      <section class="card-type-chooser" role="dialog" aria-modal="true" aria-labelledby="card-type-chooser-title" (click)="$event.stopPropagation()">
-        <header class="card-type-chooser__header">
-          <span>
-            <h3 id="card-type-chooser-title" i18n>Add a card</h3>
-            <small>{{ chooserBoard.title }}</small>
-          </span>
-          <button type="button" aria-label="Close card type chooser" (click)="closeCardTypeChooser($event)" i18n-aria-label>
-            <span class="material-symbols-outlined">close</span>
+    <dialog #cardEditor class="card-editor card-type-chooser" aria-labelledby="card-type-chooser-title" appBackdropDismiss
+      (backdropDismiss)="closeCardTypeChooser()" (cancel)="closeCardTypeChooser($event)"
+      (keydown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
+      <div class="card-type-chooser__layout">
+        <header class="card-editor__head">
+          <span class="card-editor__mark material-symbols-outlined" aria-hidden="true">add_box</span>
+          <div class="card-editor__heading">
+            <h2 id="card-type-chooser-title" tabindex="-1" autofocus i18n>Add a card</h2>
+            <p>{{ chooserBoard.title }}</p>
+          </div>
+          <button type="button" class="card-editor__close" aria-label="Close card type chooser" (click)="closeCardTypeChooser($event)" i18n-aria-label>
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
         </header>
-        <div class="card-type-chooser__body">
-          <div class="card-type-chooser__intro">
-            <h4 i18n>What kind of card are you adding?</h4>
-            <p i18n>Choose a starting point. You’ll add the details next.</p>
-          </div>
+        <div class="card-type-chooser__grid">
           @for (option of cardCreationOptions; track option.kind) {
-            @if (option.kind === 'general') {
-              <button type="button" class="card-type-option card-type-option--general" (click)="selectCardCreationType(option.kind, $event)">
-                <span class="card-type-option__icon material-symbols-outlined">{{ option.icon }}</span>
-                <span><strong>{{ option.title }}</strong><small>{{ option.description }}</small></span>
-                <span class="material-symbols-outlined">arrow_forward_ios</span>
-              </button>
-            }
+            <button type="button" class="card-type-option" [attr.data-kind]="option.kind" (click)="selectCardCreationType(option.kind, $event)">
+              <span class="card-type-option__icon material-symbols-outlined" aria-hidden="true">{{ option.icon }}</span>
+              <span><strong>{{ option.title }}</strong><small>{{ option.description }}</small></span>
+              <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+            </button>
           }
-          <div class="card-type-chooser__section-label"><span i18n>Special cards</span><i></i></div>
-          <div class="card-type-chooser__grid">
-            @for (option of cardCreationOptions; track option.kind) {
-              @if (option.kind !== 'general') {
-                <button type="button" class="card-type-option" (click)="selectCardCreationType(option.kind, $event)">
-                  <span class="card-type-option__icon material-symbols-outlined">{{ option.icon }}</span>
-                  <span><strong>{{ option.title }}</strong><small>{{ option.description }}</small></span>
-                  <span class="material-symbols-outlined">arrow_forward_ios</span>
-                </button>
-              }
-            }
-          </div>
         </div>
-        <footer class="card-type-chooser__footer">
-          <small i18n>Select a card type to continue.</small>
-          <button type="button" (click)="closeCardTypeChooser($event)" i18n>Cancel</button>
-        </footer>
-      </section>
-    </div>
+      </div>
+    </dialog>
   }
 
   @if (specialCardEditorBoard(); as specialBoard) {
-    <div class="boards-modal-backdrop special-card-editor-backdrop" appBackdropDismiss (backdropDismiss)="closeSpecialCardEditor()">
-      <section class="special-card-editor" role="dialog" aria-modal="true" aria-labelledby="special-card-editor-title" (click)="$event.stopPropagation()">
-        <header class="special-card-editor__header">
-          <button type="button" class="special-card-editor__back" aria-label="Back to card types" [disabled]="specialCardSaving()" (click)="backToCardTypeChooser($event)" i18n-aria-label>
-            <span class="material-symbols-outlined">arrow_back</span>
+    <dialog #cardEditor class="card-editor special-card-editor" aria-labelledby="special-card-editor-title" appBackdropDismiss
+      (backdropDismiss)="closeSpecialCardEditor()" (cancel)="closeSpecialCardEditor($event)"
+      (keydown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
+      <form class="boards-form" (submit)="saveSpecialCard($event)">
+        <header class="card-editor__head">
+          <button type="button" class="card-editor__close" aria-label="Back to card types" [disabled]="specialCardSaving()" (click)="backToCardTypeChooser($event)" i18n-aria-label>
+            <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
           </button>
-          <span>
-            <small>{{ specialBoard.title }}</small>
-            <h3 id="special-card-editor-title">
+          <div class="card-editor__heading">
+            <h2 id="special-card-editor-title" tabindex="-1" autofocus>
               {{ specialCardDraft().kind === 'intro' ? templateText.message301 : specialCardDraft().kind === 'contact' ? templateText.message302 : templateText.message303 }}
-            </h3>
-          </span>
-          <button type="button" aria-label="Close card editor" [disabled]="specialCardSaving()" (click)="closeSpecialCardEditor($event)" i18n-aria-label>
-            <span class="material-symbols-outlined">close</span>
+            </h2>
+            <p>{{ specialBoard.title }}</p>
+          </div>
+          <button type="button" class="card-editor__close" aria-label="Close card editor" [disabled]="specialCardSaving()" (click)="closeSpecialCardEditor($event)" i18n-aria-label>
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
         </header>
-        <form class="special-card-editor__form" (submit)="saveSpecialCard($event)">
+        <div class="card-editor__body">
           @if (specialCardDraft().kind === 'intro') {
             <div class="special-card-editor__purpose">
               <span class="material-symbols-outlined">waving_hand</span>
               <span><strong i18n>Welcome visitors in your own words</strong><small i18n>This card will be placed at the beginning of the board.</small></span>
             </div>
-            <label>
+            <label class="special-card-editor__message">
               <span i18n>Welcome message</span>
-              <textarea rows="7" maxlength="800" required placeholder="Welcome! Here’s what I’d love you to notice as you explore this board…" [value]="specialCardDraft().message" (input)="updateSpecialCardDraft('message', $any($event.target).value)" i18n-placeholder></textarea>
+              <textarea rows="5" minlength="12" maxlength="800" required placeholder="Welcome! Here’s what I’d love you to notice as you explore this board…" [value]="specialCardDraft().message" (input)="updateSpecialCardDraft('message', $any($event.target).value)" i18n-placeholder></textarea>
               <small>{{ specialCardDraft().message.length }}/800</small>
             </label>
           } @else if (specialCardDraft().kind === 'contact') {
@@ -10216,17 +10199,17 @@
               </span>
             </div>
           }
-          @if (specialCardError()) { <p class="boards-form__soft-error" role="alert">{{ specialCardError() }}</p> }
-          <footer class="special-card-editor__actions">
-            <button type="button" class="boards-ghost-action" [disabled]="specialCardSaving()" (click)="closeSpecialCardEditor($event)" i18n>Cancel</button>
-            <button type="submit" class="boards-primary-action" [disabled]="specialCardSaving()">
-              <span class="material-symbols-outlined">{{ specialCardSaving() ? 'progress_activity' : specialCardDraft().kind === 'qr-code' ? 'qr_code_2' : 'check' }}</span>
-              {{ specialCardSaving() ? templateText.message205 : specialCardDraft().kind === 'intro' ? templateText.message304 : specialCardDraft().kind === 'contact' ? templateText.message305 : templateText.message306 }}
-            </button>
-          </footer>
-        </form>
-      </section>
-    </div>
+        </div>
+        <footer class="card-editor__footer">
+          @if (specialCardError()) { <p class="boards-form__error" role="alert">{{ specialCardError() }}</p> }
+          <button type="button" class="card-editor__cancel" [disabled]="specialCardSaving()" (click)="closeSpecialCardEditor($event)" i18n>Cancel</button>
+          <button type="submit" class="boards-primary-action" [disabled]="specialCardSaving()">
+            <span class="material-symbols-outlined" aria-hidden="true">{{ specialCardSaving() ? 'progress_activity' : specialCardDraft().kind === 'qr-code' ? 'qr_code_2' : 'check' }}</span>
+            {{ specialCardSaving() ? templateText.message205 : specialCardDraft().kind === 'intro' ? templateText.message304 : specialCardDraft().kind === 'contact' ? templateText.message305 : templateText.message306 }}
+          </button>
+        </footer>
+      </form>
+    </dialog>
   }
 
   @if (cardDialogOpen() && !talkingCardEditorBoard()) {
@@ -10750,8 +10733,6 @@
                 </section>
               }
             </details>
-          } @else if (!teamContextId() && !editingCardId()) {
-            <small class="card-editor__hint" i18n>Board inside becomes available after this card is saved</small>
           }
         </div>
 
@@ -10764,6 +10745,8 @@
             <span class="material-symbols-outlined" aria-hidden="true">{{ cardEditorSaving() ? 'progress_activity' : 'check' }}</span>
             @if (cardEditorSaving()) {
               <span i18n>Saving...</span>
+            } @else if (!editingCardId() && !relatedCardEditingId()) {
+              <span>{{ song ? templateText.message70 : templateText.message71 }}</span>
             } @else {
               <span>{{ song ? templateText.message328 : contact ? templateText.message329 : templateText.message330 }}</span>
             }

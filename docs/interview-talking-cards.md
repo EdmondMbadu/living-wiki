@@ -1,6 +1,6 @@
 # Interview Talking Cards
 
-Choose **Add card → Interview Talking Card**. The interview editor shares the avatar, voice, image and interruption controls with Talking Cards. The board badge reads **Interview Card** in both formats. Cards created before the format selector default to **Conversation** mode. Each new session keeps a snapshot of the settings, question IDs and question version, even after the organizer changes the card.
+Choose **Add card → Interview Card**. The interview editor shares the avatar, voice, image and interruption controls with Talking Cards. The board badge reads **Interview Card** in both formats. Cards created before the format selector default to **Conversation** mode. Each new session keeps a snapshot of the settings, question IDs and question version, even after the organizer changes the card.
 
 ## Convert a regular card
 
@@ -11,15 +11,15 @@ Choose **Convert to Talking Card** or **Convert to Interview Card** to save the 
 ## Author and share
 
 1. Choose **Conversation** for guided voice or text, or **Quick questions** for a structured questionnaire. An interview contains 1–12 ordered questions.
-2. Write a title, purpose and optional avatar welcome. The avatar reads the welcome exactly as written. If you leave it blank, the script uses the purpose. Guests see the question count and instructions separately. Browsers that block autoplay show **Play intro**. **Read intro** stops playback and reveals the text. Guests can start immediately, even while audio is loading.
+2. Write a title and purpose. Select a question to edit or reorder it, or choose **Import questions with AI** to preview a list from a document or pasted text. Open **Welcome and thank-you messages** to customize the optional avatar welcome. The avatar reads the welcome exactly as written. If you leave it blank, the script uses the purpose. Guests see the question count and instructions separately. Browsers that block autoplay show **Play intro**. **Read intro** stops playback and reveals the text. Guests can start immediately, even while audio is loading.
 3. For quick questions, choose yes/no, one choice, several choices, short text, long text, rating from 1 to 5, date or **Open Field Conversation**. Custom choices require 2–20 distinct labels. The server validates selections against the version the guest started. Optional questions can be skipped. For conversations, choose whether to allow one neutral clarification per question. An explicit refusal counts as a response.
-4. Choose **Optional**, **Required**, or **Off** for personal email. Collecting without names uses the label Guest and disables email collection. Avoid asking for identifying details in the prompts if names are unnecessary. A participant can still identify themselves in a response or voice recording.
-5. Set the avatar thank-you and retention period, then preview the interview. The preview does not create a session.
+4. Open **Responses and privacy** to set the retention period and choose **Optional**, **Required**, or **Off** for personal email. Collecting without names uses the label Guest and disables email collection. Avoid asking for identifying details in the prompts if names are unnecessary. A participant can still identify themselves in a response or voice recording.
+5. Choose **Preview questions and closing** to review the guest experience without creating a session. Select **Continue to avatar**, choose or create an avatar, then select **Add Interview Card**.
 6. Use **Card actions → Findings → Share interview** to copy a guest link, download a QR code, or open an email or WhatsApp invitation. These options use one permanent LivingWiki short link. If the short link is unavailable, the original card URL still works. Sharing does not grant board access. A top-level, visible card link opens the interview welcome. The sender must send any invitation themselves.
 
 ## Community Summary Talking Cards
 
-On a personal board, open **Add card → Interview Talking Card → Questions** and scroll to **Community Summary Talking Card**. Choose **Create a new summary card** or select an available summary on this board. Set the name, welcome, avatar and audience. Save the interview and both cards appear together. The summary initially uses the interviewer’s avatar and voice unless you select another avatar. Voice settings are shared wherever that avatar speaks.
+On a personal board, open **Add card → Interview Card → Questions** and scroll to **Community Summary Talking Card**. Choose **Create a new summary card** or select an available summary on this board. Set the name, welcome, avatar and audience. Save the interview and both cards appear together. The summary initially uses the interviewer’s avatar and voice unless you select another avatar. Voice settings are shared wherever that avatar speaks.
 
 For an existing interview, use **Card actions → Community Summary Card**. After linking, choose **Manage Community Summary** to change the audience, switch cards or disconnect. An interview has one summary at a time. Disconnecting hides the summary, removes its knowledge and preserves the original interviews. Disconnected cards can be reused. Duplicates start disconnected. Removing a summary leaves interview records intact.
 

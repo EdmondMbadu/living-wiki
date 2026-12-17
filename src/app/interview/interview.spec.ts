@@ -78,6 +78,33 @@ describe('Interview setup and additive card contract', () => {
       expect(isPrivateLinkPath(`${locale}/interview-recap/private-session`)).toBeTrue();
     expect(isPrivateLinkPath('/boards/public-board')).toBeFalse();
   });
+  it('opens and focuses an added question and marks unfinished choices in the list', async () => {
+    TestBed.configureTestingModule({
+      imports: [InterviewSetup],
+      providers: [provideZonelessChangeDetection(), { provide: InterviewService, useValue: {} }],
+    });
+    const fixture = TestBed.createComponent(InterviewSetup);
+    const setup = fixture.componentInstance;
+    const host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    expect(host.querySelector('.question-editor[open]')).toBeNull();
+    host.querySelector<HTMLButtonElement>('.add-question')!.click();
+    fixture.detectChanges();
+    const row = host.querySelector<HTMLDetailsElement>('.question-editor[open]')!;
+    expect(document.activeElement).toBe(row.querySelector('textarea'));
+    const last = setup.settings().questions.length - 1;
+    setup.question(last, 'text', 'Which day?');
+    setup.update('mode', 'quick');
+    setup.kind(last, 'single');
+    fixture.detectChanges();
+    expect(row.querySelector('.incomplete')).not.toBeNull();
+    setup.option(last, 0, 'Tuesday');
+    setup.option(last, 1, 'Wednesday');
+    fixture.detectChanges();
+    expect(row.querySelector('.incomplete')).toBeNull();
+    expect(setup.valid).toBeTrue();
+  });
+
   it('previews imports before applying them and keeps identity and retention settings', async () => {
     const questions = Array.from({ length: 13 }, (_, i) => ({
       id: 'new-' + i,

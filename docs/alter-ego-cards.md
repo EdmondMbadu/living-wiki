@@ -1,6 +1,6 @@
 # Alter Ego Talking Cards
 
-An additive talking-card experience. Create it from **Add card → Alter Ego Talking Card**. The existing avatar picker, avatar/voice setup, editing, draft persistence, conversation window, language selection, voice credits, interruption and closing handling remain shared with other talking cards. Existing cards have no `conversation.alterEgo` property and retain their current behavior.
+Choose **Add card → Alter Ego Card**. Open **Approved questions** to adjust the interview and **Souvenir design** to change the portrait and card style. The existing avatar picker, avatar/voice setup, editing, draft persistence, conversation window, language selection, voice credits, interruption and closing handling remain shared with other talking cards. Existing cards have no `conversation.alterEgo` property and retain their current behavior.
 
 Creators configure a title, world, portrait direction and 3–8 ordered questions. Each question has a stable ID and a trait hint; questions can be edited, reordered, added and removed. Visitors receive a fictional role, nickname, description, six playful stats and signature moves. Outcomes are generated from their answers, never their appearance. The session snapshots the published settings, so editing the host card does not change an ongoing interview.
 

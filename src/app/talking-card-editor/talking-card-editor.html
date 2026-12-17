@@ -1,15 +1,18 @@
-<div class="talking-editor-backdrop" appBackdropDismiss (backdropDismiss)="close()">
-  <section class="talking-editor" [class.talking-editor--event]="isEventSetup()" [class.talking-editor--wizard]="interviewWizard()" role="dialog" aria-modal="true" [attr.aria-labelledby]="interviewWizard() ? 'question-wizard-title' : 'talking-editor-title'" (click)="$event.stopPropagation()">
+<dialog #editorDialog class="talking-editor-backdrop" role="dialog" aria-modal="true"
+  [attr.aria-labelledby]="interviewWizard() ? 'question-wizard-title' : 'talking-editor-title'"
+  appBackdropDismiss (backdropDismiss)="close()" (cancel)="$event.preventDefault(); onEscape()"
+  (keydown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
+  <section class="talking-editor" [class.talking-editor--event]="isEventSetup()" [class.talking-editor--wizard]="interviewWizard()">
+    @let cardIcon = isInterviewSetup() ? 'assignment' : isAlterEgoSetup() ? 'theater_comedy' : isEventSetup() ? 'event_available' : 'record_voice_over';
     <header class="talking-editor__header">
+      <span class="material-symbols-outlined talking-editor__mark" aria-hidden="true">{{ cardIcon }}</span>
       <div>
+        <h2 id="talking-editor-title" tabindex="-1" autofocus>{{ conversionLabel() || (isInterviewSetup() ? (isEditing() ? 'Edit Interview Talking Card' : 'Add an Interview Card') : isAlterEgoSetup() ? (isEditing() ? 'Edit Alter Ego Talking Card' : 'Add an Alter Ego Card') : isEventSetup() ? eventEditorTitle() : isEditing() ? templateText.message1 : isRealEstateSetup() ? templateText.message2 : templateText.message3) }}</h2>
         <span class="talking-editor__eyebrow">{{ boardTitle() }}</span>
-        <h2 id="talking-editor-title">{{ conversionLabel() || (isInterviewSetup() ? (isEditing() ? 'Edit Interview Talking Card' : 'Add Interview Talking Card') : isAlterEgoSetup() ? (isEditing() ? 'Edit Alter Ego Talking Card' : 'Add Alter Ego Talking Card') : isEventSetup() ? eventEditorTitle() : isEditing() ? templateText.message1 : isRealEstateSetup() ? templateText.message2 : templateText.message3) }}</h2>
         @if (conversionLabel()) {
           <p>“{{ prefill()?.name }}” keeps its title, photos, notes and position. Your edits are saved when you convert.</p>
-        } @else if (isEventSetup()) {
-          <p i18n>Add the schedule and event details, then choose or create the guide.</p>
-        } @else {
-          <p>{{ isEditing() ? templateText.message4 : isRealEstateSetup() ? templateText.message5 : templateText.message6 }}</p>
+        } @else if (isEditing() || isRealEstateSetup()) {
+          <p>{{ isEditing() ? templateText.message4 : templateText.message5 }}</p>
         }
       </div>
       <button type="button" class="talking-editor__icon" aria-label="Close Talking Card editor" [disabled]="saving()" (click)="close()" i18n-aria-label>
@@ -20,16 +23,16 @@
     @if (isEventSetup()) {
       <nav class="talking-editor__event-nav" aria-label="Event Talking Card setup" i18n-aria-label>
         <button type="button" [attr.aria-current]="eventStep() === 'event' ? 'step' : null" [disabled]="saving() || eventImporting()" (click)="showEventStep('event')">
-          <span aria-hidden="true">1.</span><span i18n>Event setup</span>
+          <span aria-hidden="true">1</span><span i18n>Event setup</span>
         </button>
         <button type="button" [attr.aria-current]="eventStep() === 'avatar' ? 'step' : null" [disabled]="saving() || eventImporting()" (click)="showEventStep('avatar')">
-          <span aria-hidden="true">2.</span><span i18n>Avatar &amp; card</span>
+          <span aria-hidden="true">2</span><span i18n>Avatar &amp; card</span>
         </button>
       </nav>
 
       <div class="talking-editor__body" [hidden]="eventStep() !== 'event'">
         @defer (on immediate) {
-          <app-event-guide-setup [boardId]="boardId()" [cardId]="editingCard()?.id || ''" [disabled]="saving() || eventImporting()" [invalidField]="eventSetupIssue()?.target || ''" [validationMessage]="eventSetupIssue()?.message || ''"
+          <app-event-guide-setup [boardId]="boardId()" [cardId]="editingCard()?.id || ''" [disabled]="saving() || eventImporting()" [invalidField]="visibleEventIssue()?.target || ''" [validationMessage]="visibleEventIssue()?.message || ''"
             [(settings)]="eventSettingsDraft" [(dataset)]="eventDatasetDraft" [(importing)]="eventImporting" [(reviewing)]="eventReviewing" />
         }
         @if (!isEditing() && !eventSettingsDraft().name.trim() && !eventSettingsDraft().datasetId && !eventDatasetDraft().sessions?.length && !eventReviewing()) {
@@ -41,8 +44,8 @@
     } @else {
       @if (isInterviewSetup()) {
         <nav class="talking-editor__event-nav" aria-label="Interview Talking Card setup">
-          <button type="button" [attr.aria-current]="interviewStep() === 'questions' ? 'step' : null" [disabled]="saving()" (click)="interviewStep.set('questions')"><span>1. Questions</span></button>
-          <button type="button" [attr.aria-current]="interviewStep() === 'avatar' ? 'step' : null" [disabled]="saving() || !draftReady() || !interviewQuestionsValid()" (click)="interviewStep.set('avatar')"><span>2. Avatar &amp; card</span></button>
+          <button type="button" [attr.aria-current]="interviewStep() === 'questions' ? 'step' : null" [disabled]="saving()" (click)="interviewStep.set('questions')"><span aria-hidden="true">1</span><span>Questions</span></button>
+          <button type="button" [attr.aria-current]="interviewStep() === 'avatar' ? 'step' : null" [disabled]="saving() || !draftReady() || !interviewQuestionsValid()" (click)="interviewStep.set('avatar')"><span aria-hidden="true">2</span><span>Avatar &amp; card</span></button>
         </nav>
         @if (interviewStep() === 'questions') {
           <div class="talking-editor__body">
@@ -55,7 +58,6 @@
           </div>
         }
       }
-      @if (!isInterviewSetup() || interviewStep() === 'avatar') { <ng-container [ngTemplateOutlet]="avatarNavigation" /> }
     }
 
     <ng-template #avatarNavigation>
@@ -113,33 +115,57 @@
     <ng-template #openingMessageField>
       <label>
         <span i18n>Opening message *</span>
-        <textarea [id]="isEventSetup() ? 'event-opening-message' : ''" [attr.aria-invalid]="eventAvatarErrors()['event-opening-message'] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()['event-opening-message'] ? 'event-opening-message-error' : null" rows="3" maxlength="500" [ngModel]="openingMessage()" (ngModelChange)="openingMessage.set($event)"></textarea>
+        <textarea [id]="isEventSetup() ? 'event-opening-message' : ''" [attr.aria-invalid]="eventAvatarErrors()['event-opening-message'] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()['event-opening-message'] ? 'event-opening-message-error' : null" rows="2" required maxlength="500" [ngModel]="openingMessage()" (ngModelChange)="openingMessage.set($event)"></textarea>
         <ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: 'event-opening-message' }" />
       </label>
     </ng-template>
 
     <div class="talking-editor__body" [hidden]="(isEventSetup() && eventStep() !== 'avatar') || (isInterviewSetup() && interviewStep() !== 'avatar')">
+      @if (isEditing() && !isEventSetup()) { <ng-container [ngTemplateOutlet]="avatarNavigation" /> }
       @if (isAlterEgoSetup() && (!isEditing() || editorSection() === 'card')) {
         <section class="talking-editor__alter-ego" aria-labelledby="ego-setup-title">
           <h3 id="ego-setup-title">Character interview &amp; souvenir</h3>
-          <p>Choose or create the host below. Visitors upload their own photo, answer your approved questions, and receive a front-and-back character card that automatically joins this board after their acknowledgement. Questions stay fixed; AI invents the fictional result.</p>
-          <label>Experience title<input maxlength="120" [ngModel]="alterEgoDraft().title" (ngModelChange)="updateAlterEgo('title',$event)" /></label>
-          <label>World &amp; setting<textarea rows="3" maxlength="1200" [ngModel]="alterEgoDraft().world" (ngModelChange)="updateAlterEgo('world',$event)"></textarea></label>
-          <app-alter-ego-design-editor [settings]="alterEgoDraft()" [boardId]="boardId()" [disabled]="saving() || !draftReady()" (settingsChange)="alterEgoDraft.set($event)" />
-          <h4>Approved questions (3–8)</h4><p>Ask one at a time, in this order. The host can react and clarify. Traits are playful story stats, not a personality assessment.</p>
-          @for(question of alterEgoDraft().questions; track question.id; let i=$index) {
-            <fieldset><legend>Question {{i+1}}</legend><label>Question<textarea maxlength="400" rows="2" [ngModel]="question.text" (ngModelChange)="updateAlterEgoQuestion(i,'text',$event)"></textarea></label><label>What does it help reveal?<input maxlength="60" [ngModel]="question.trait" (ngModelChange)="updateAlterEgoQuestion(i,'trait',$event)" /></label>
-            <div><button type="button" [disabled]="i===0" (click)="moveAlterEgoQuestion(i,-1)">Move up</button><button type="button" [disabled]="i===alterEgoDraft().questions.length-1" (click)="moveAlterEgoQuestion(i,1)">Move down</button><button type="button" [disabled]="alterEgoDraft().questions.length<=3" (click)="removeAlterEgoQuestion(i)">Remove</button></div></fieldset>
-          }
-          <button type="button" [disabled]="alterEgoDraft().questions.length>=8" (click)="addAlterEgoQuestion()">Add question</button>
-          <p><strong>Souvenir:</strong> a personalized portrait and nickname on the front; six fictional stats and signature moves on the back. The email shows both sides in one image. The private web page supports flipping and downloads.</p>
-          <small>Required photo consent, private storage, deletion, and delivery-only email handling are enforced by LivingWiki. Visitor photos never become the host’s avatar image or shared knowledge.</small>
+          <p>Visitors answer in character and upload a photo. With their consent, their character card joins this board. Your host asks the questions in order and AI creates the fictional results.</p>
+          <div class="talking-editor__grid">
+            <label><span>Experience title *</span><input maxlength="120" [ngModel]="alterEgoDraft().title" (ngModelChange)="updateAlterEgo('title', $event)" /></label>
+            <label><span>World &amp; setting *</span><textarea rows="2" maxlength="1200" [ngModel]="alterEgoDraft().world" (ngModelChange)="updateAlterEgo('world', $event)"></textarea></label>
+          </div>
+          <details class="talking-editor__option">
+            <summary [class.needs-attention]="incompleteCharacterQuestions()">
+              <span class="material-symbols-outlined" aria-hidden="true">quiz</span>
+              <strong>Approved questions</strong>
+              @if (incompleteCharacterQuestions()) { <small>Incomplete</small> }
+              @else { <small>{{ alterEgoDraft().questions.length }} / 8</small> }
+              <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+            </summary>
+            <div class="talking-editor__edit-section">
+              <p>Choose 3–8 questions. Traits are playful story stats. The host can react and clarify.</p>
+              @for(question of alterEgoDraft().questions; track question.id; let i=$index) {
+                <fieldset><legend>Question {{i+1}}</legend><label>Question<textarea maxlength="400" rows="2" [ngModel]="question.text" (ngModelChange)="updateAlterEgoQuestion(i,'text',$event)"></textarea></label><label>What does it help reveal?<input maxlength="60" [ngModel]="question.trait" (ngModelChange)="updateAlterEgoQuestion(i,'trait',$event)" /></label>
+                <div><button type="button" [disabled]="i===0" (click)="moveAlterEgoQuestion(i,-1)">Move up</button><button type="button" [disabled]="i===alterEgoDraft().questions.length-1" (click)="moveAlterEgoQuestion(i,1)">Move down</button><button type="button" [disabled]="alterEgoDraft().questions.length<=3" (click)="removeAlterEgoQuestion(i)">Remove</button></div></fieldset>
+              }
+              <button type="button" [disabled]="alterEgoDraft().questions.length>=8" (click)="addAlterEgoQuestion()">Add question</button>
+            </div>
+          </details>
+          <details class="talking-editor__option">
+            <summary [class.needs-attention]="incompleteDesign()">
+              <span class="material-symbols-outlined" aria-hidden="true">palette</span>
+              <strong>Souvenir design</strong>
+              @if (incompleteDesign()) { <small>Incomplete</small> }
+              @else { <small>{{ souvenirDesign().mode === 'custom' ? 'Custom' : 'Classic' }}</small> }
+              <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+            </summary>
+            <div class="talking-editor__edit-section">
+              <app-alter-ego-design-editor [settings]="alterEgoDraft()" [boardId]="boardId()" [disabled]="saving() || !draftReady()" (settingsChange)="alterEgoDraft.set($event)" />
+              <p>The front shows a portrait and nickname. The back shows six fictional stats and signature moves. Visitors can download both sides and get a copy by email.</p>
+              <small>Required photo consent, private storage, deletion, and delivery-only email handling are enforced by LivingWiki. Visitor photos never become the host’s avatar image or shared knowledge.</small>
+            </div>
+          </details>
         </section>
       }
 
       @if (isEventSetup()) {
         <h3 id="event-avatar-heading" tabindex="-1" class="talking-editor__event-heading" i18n>Choose or create an avatar</h3>
-        @if (!isEditing()) { <p class="talking-editor__event-help" i18n>Select an existing avatar, or create one here with its own instructions.</p> }
         <ng-container [ngTemplateOutlet]="avatarNavigation" />
         <div class="talking-editor__event-shortcuts">
         @if (!isEditing()) {
@@ -163,13 +189,8 @@
             <span class="material-symbols-outlined" aria-hidden="true">arrow_downward</span>
           </button>
         </div>
-      }
-      @if (canListAvatar() && (mode() === 'new' || selectedAtlas())) {
-        <label class="talking-editor__check">
-          <input id="talking-avatar-publication" type="checkbox" [ngModel]="publishAvatar()" (ngModelChange)="publishAvatar.set($event)" />
-          <span i18n>List this avatar in the public directory (optional).</span>
-        </label>
-        <p class="talking-editor__notice" i18n>Visitors can talk to this avatar through your shared board without listing it in the public directory. Private boards remain accessible only to their owner.</p>
+      } @else if (!isEditing()) {
+        <ng-container [ngTemplateOutlet]="avatarNavigation" />
       }
       @if (isRealEstateSetup()) {
         <section class="talking-editor__real-estate" aria-labelledby="real-estate-agent-profile-heading">
@@ -221,7 +242,7 @@
             <header><span><small>3</small><strong i18n>Conversation voice</strong></span><em>{{ voiceChoice() === 'personal' ? templateText.message9 : templateText.message10 }}</em></header>
             <div class="talking-editor__real-estate-voice">
               <span class="material-symbols-outlined">graphic_eq</span>
-              <span><strong>{{ realEstateVoiceLabel() }}</strong><small>{{ realEstateVoiceDescription() }}</small></span>
+              <span><strong>{{ conversationVoiceLabel() }}</strong><small>{{ realEstateVoiceDescription() }}</small></span>
               <button type="button" [disabled]="voiceConfigLoading() || personalVoiceLoading()" (click)="previewRealEstateVoice()">
                 <span class="material-symbols-outlined">{{ voicePreviewPlayingKey() ? 'stop' : 'play_arrow' }}</span>
                 {{ voicePreviewPlayingKey() ? templateText.message11 : templateText.message12 }}
@@ -282,18 +303,25 @@
         </section>
       } @else if (!isEditing() && mode() === 'existing') {
         <div class="talking-editor__avatar-search">
-          <label for="talking-avatar-search"><span i18n>Conversational avatar</span></label>
+          <label for="talking-avatar-search">
+            <span i18n>Conversational avatar</span>
+            @if (publicAtlasesLoading()) { <small i18n>Searching the public avatar library…</small> }
+            @else if (publicAtlasesLoaded()) { <small>{{ availableAtlases().length }} avatars</small> }
+            @else { <small>Workspace &amp; public library</small> }
+          </label>
           <div class="talking-editor__search-field">
             <span class="material-symbols-outlined" aria-hidden="true">search</span>
             <input
               id="talking-avatar-search"
               type="search"
+              role="combobox"
+              (keydown)="navigateAvatarResults($event)"
               autocomplete="off"
               placeholder="Search avatars by name…"
               [ngModel]="avatarSearch()"
               (ngModelChange)="onAvatarSearchChange($event)"
               [attr.aria-expanded]="!!avatarSearch().trim() || !!filteredAvailableAtlases().length"
-              [attr.aria-invalid]="isEventSetup() && eventAvatarIssue()?.target === 'talking-avatar-search' ? 'true' : null"
+              [attr.aria-invalid]="isEventSetup() && eventAvatarErrors()['talking-avatar-search'] ? 'true' : null"
               [attr.aria-describedby]="eventAvatarErrors()['talking-avatar-search'] ? 'talking-avatar-search-error' : null"
               aria-controls="talking-avatar-results"
              i18n-placeholder/>
@@ -304,18 +332,19 @@
           <ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: 'talking-avatar-search' }" />
 
           @if (avatarSearch().trim() || filteredAvailableAtlases().length) {
-            <div id="talking-avatar-results" class="talking-editor__search-results" role="listbox" aria-label="Matching conversational avatars" i18n-aria-label>
+            <div id="talking-avatar-results" class="talking-editor__search-results" [class.is-shortlist]="!avatarSearch().trim()" role="listbox" aria-label="Matching conversational avatars" i18n-aria-label>
               @for (atlas of filteredAvailableAtlases(); track atlas.id) {
                 <button
                   type="button"
                   role="option"
+                  (keydown)="navigateAvatarResults($event)"
                   [attr.aria-selected]="selectedAtlasId() === atlas.id"
                   [class.is-selected]="selectedAtlasId() === atlas.id"
                   (click)="selectExistingAtlas(atlas.id)"
                 >
                   <span class="talking-editor__result-image">
                     @if (atlas.chat_guide?.image_url || atlas.logo_url || atlas.hero_url) {
-                      <img [src]="atlas.chat_guide?.image_url || atlas.logo_url || atlas.hero_url" alt="" />
+                      <img loading="lazy" [src]="atlas.chat_guide?.image_url || atlas.logo_url || atlas.hero_url" alt="" />
                     } @else {
                       <span class="material-symbols-outlined" aria-hidden="true">record_voice_over</span>
                     }
@@ -333,21 +362,13 @@
                 @else { <p i18n>No avatars match “{{ avatarSearch().trim() }}”.</p> }
               }
             </div>
-          } @else if (!selectedAtlas()) {
-            <small class="talking-editor__search-hint">
-              @if (publicAtlasesLoading()) { Loading the public avatar library… }
-              @else { Search {{ availableAtlases().length }} avatars from your workspace and the public library. }
-            </small>
           }
         </div>
-        @if (!availableAtlases().length && !publicAtlasesLoading()) {
-          <p class="talking-editor__notice" i18n>You do not have an avatar yet. Choose “Create a new avatar” to make one here.</p>
-        }
         @if (selectedAtlas(); as avatar) {
           @let avatarName = conversionLabel() ? (avatar.chat_guide?.name || avatar.name) : name();
           @let avatarRole = conversionLabel() ? (avatar.chat_guide?.label || avatar.description) : role();
           @let avatarImage = conversionLabel() ? (avatar.chat_guide?.image_url || avatar.logo_url || avatar.hero_url) : imagePreviewUrl();
-          <div class="talking-editor__avatar-summary">
+          <div class="talking-editor__avatar-summary" role="status">
             @if (!isEventSetup()) { <div class="talking-editor__avatar-image">
               @if (avatarImage) { <img [src]="avatarImage" [alt]="avatarName" /> }
               @else { <span class="material-symbols-outlined">record_voice_over</span> }
@@ -362,36 +383,42 @@
       } @else if (!isEditing()) {
         <div class="talking-editor__grid">
           <label><span i18n>Name *</span><input [id]="isEventSetup() ? 'event-avatar-name' : ''" [attr.aria-invalid]="eventAvatarErrors()['event-avatar-name'] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()['event-avatar-name'] ? 'event-avatar-name-error' : null" maxlength="120" [ngModel]="name()" (ngModelChange)="name.set($event)" placeholder="Maya Chen" i18n-placeholder /><ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: 'event-avatar-name' }" /></label>
-          <label><span i18n>Role or subtitle</span><input maxlength="240" [ngModel]="role()" (ngModelChange)="role.set($event)" placeholder="Listing specialist"  i18n-placeholder/></label>
+          <label><span i18n>Role or subtitle</span><input maxlength="240" [ngModel]="role()" (ngModelChange)="role.set($event)" [placeholder]="templateText.message18"/></label>
         </div>
-        @if (isEventSetup()) { <ng-container [ngTemplateOutlet]="eventPortrait" /> }
-        @else {
-        <label><span i18n>Avatar image</span><input type="file" accept="image/*" [disabled]="imageProcessing()" (change)="onImageSelected($event)" /></label>
-        @if (imageProcessing()) { <small i18n><span class="material-symbols-outlined talking-editor__spin" aria-hidden="true">progress_activity</span> Optimizing portrait for a faster, safer upload…</small> }
-        @if (imagePreviewUrl()) { <img class="talking-editor__preview" [src]="imagePreviewUrl()" alt="Avatar preview"  i18n-alt/> }
-        }
+        <ng-container [ngTemplateOutlet]="eventPortrait" />
         <label>
           <span i18n>System prompt *</span>
           @if (conversionLabel() && !isInterviewSetup()) {
             <small>Review the card notes in these instructions. Remove anything the avatar should keep private.</small>
           }
-          <textarea [id]="isEventSetup() ? 'event-avatar-prompt' : ''" [attr.aria-invalid]="eventAvatarErrors()['event-avatar-prompt'] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()['event-avatar-prompt'] ? 'event-avatar-prompt-error' : null" rows="7" maxlength="40000" [ngModel]="personaPrompt()" (ngModelChange)="personaPrompt.set($event)" placeholder="You are Maya. Speak in the first person. Answer from the supplied documents, be candid about uncertainty, and never invent property facts." i18n-placeholder></textarea>
+          <textarea [id]="isEventSetup() ? 'event-avatar-prompt' : ''" [attr.aria-invalid]="eventAvatarErrors()['event-avatar-prompt'] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()['event-avatar-prompt'] ? 'event-avatar-prompt-error' : null" rows="3" maxlength="40000" [ngModel]="personaPrompt()" (ngModelChange)="personaPrompt.set($event)" placeholder="Describe who this avatar is, how it should answer, and what it must never invent." i18n-placeholder></textarea>
           <ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: 'event-avatar-prompt' }" />
           @if (isEventSetup()) { <small i18n>Paste the SOUL file text here, or write how the guide should speak and answer questions.</small> }
           <small i18n>This becomes the avatar’s first-person persona. It is stored on the avatar, never copied into the board.</small>
         </label>
-        <label><span i18n>Knowledge documents (up to 10)</span><input type="file" multiple (change)="onDocumentsSelected($event)" /></label>
-        @if (documentFiles().length) { <small i18n>{{ documentFiles().length }} file(s) selected</small> }
       }
 
-      @if (!isCommunitySummary() && !isInterviewSetup() && (!isEditing() || editorSection() === 'card')) {
-        <details class="talking-editor__edit-section">
-          <summary>Pass the conversation · guides on this board</summary>
-          <p>Visitors can ask to switch guides. Relevant topics can suggest another guide on the same board.</p>
-          <label><input type="checkbox" [ngModel]="transferDraft().enabled" (ngModelChange)="setTransferEnabled($event)" /> Allow incoming transfers to this card</label>
-          <label><span>Specialties</span><input type="text" maxlength="960" placeholder="Constitution, diplomacy, Philadelphia" [ngModel]="transferTopicsText()" (ngModelChange)="updateTransferList('topics',$event)" /><small>Separate topics with commas. Leave empty to use the existing card description.</small></label>
-          <label><span>Other names visitors may use</span><input type="text" maxlength="960" placeholder="Ben Franklin, Dr. Franklin" [ngModel]="transferAliasesText()" (ngModelChange)="updateTransferList('aliases',$event)" /></label>
-          <label><span>When should another guide recommend this card?</span><textarea rows="2" maxlength="320" [ngModel]="transferDraft().recommendFor" (ngModelChange)="setTransferRecommendation($event)" placeholder="When someone asks about diplomacy or the Constitutional Convention."></textarea></label>
+      @if (!isEditing() && !isRealEstateSetup() && !(isInterviewSetup() && conversionLabel())) {
+        <div class="talking-editor__grid talking-editor__opening">
+          @if (!isInterviewSetup()) { <ng-container [ngTemplateOutlet]="openingMessageField" /> }
+          @if (!conversionLabel()) {
+            <label><span i18n>Place card</span><select [ngModel]="placement()" (ngModelChange)="placement.set($event)"><option value="end" i18n>At the end</option><option value="start" i18n>At the beginning</option></select></label>
+          }
+        </div>
+      }
+
+      @if (!isEditing() && mode() === 'new' && !isRealEstateSetup()) {
+        <details class="talking-editor__option">
+          <summary>
+            <span class="material-symbols-outlined" aria-hidden="true">library_books</span>
+            <strong i18n>Knowledge documents (up to 10)</strong>
+            <small>{{ documentFiles().length }} / 10</small>
+            <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+          </summary>
+          <div class="talking-editor__edit-section">
+            <label><span i18n>Knowledge documents (up to 10)</span><input type="file" multiple (change)="onDocumentsSelected($event)" /></label>
+            @if (documentFiles().length) { <small i18n>{{ documentFiles().length }} file(s) selected</small> }
+          </div>
         </details>
       }
       @if (isEditing() && editorSection() === 'knowledge') {
@@ -436,347 +463,412 @@
       }
 
       @if ((mode() === 'new' || (selectedAtlas() && selectedAtlasEditable())) && (!isEditing() || editorSection() === 'voice') && (!isRealEstateSetup() || realEstateVoiceOptionsOpen())) {
-        <section class="talking-editor__voice-picker" aria-labelledby="talking-editor-voice-title">
-          <header>
-            <div>
-              <span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span>
-              <span><strong id="talking-editor-voice-title" i18n>Conversation voice</strong><small i18n>Choose a voice and preview it before {{ isEditing() ? templateText.message46 : templateText.message19 }}.</small></span>
-            </div>
-            @if (voiceConfigLoading()) { <span class="talking-editor__voice-loading" i18n><span class="material-symbols-outlined talking-editor__spin">progress_activity</span>Loading saved voice…</span> }
-          </header>
+        <details class="talking-editor__option" [open]="isEditing() || isRealEstateSetup()" (toggle)="!$any($event.target).open && stopVoicePreview()">
+          <summary [hidden]="isEditing() || isRealEstateSetup()" [class.needs-attention]="selectedCatalogVoiceUnavailable()">
+            <span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span>
+            <strong i18n>Conversation voice</strong>
+            @if (voiceChoice() === 'default' && !voiceConfigLoading()) { <small i18n>Default</small> }
+            @else { <small>{{ conversationVoiceLabel() }}</small> }
+            <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+          </summary>
+          <section class="talking-editor__voice-picker" aria-labelledby="talking-editor-voice-title">
+            <header>
+              <div>
+                <span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span>
+                <span><strong id="talking-editor-voice-title" i18n>Conversation voice</strong><small i18n>Choose a voice and preview it before {{ isEditing() ? templateText.message46 : templateText.message19 }}.</small></span>
+              </div>
+              @if (voiceConfigLoading()) { <span class="talking-editor__voice-loading" i18n><span class="material-symbols-outlined talking-editor__spin">progress_activity</span>Loading saved voice…</span> }
+            </header>
 
-          <app-studio-voice-designer
-            usage="avatar"
-            [canAddVoice]="!personalVoiceLoading() && personalVoiceCanAdd()"
-            (voiceSaved)="applyPersonalVoiceLibrary($event)"
-            (useVoice)="selectPersonalVoice($event)"
-            (previewStarted)="stopVoicePreview(false)"
-          />
+            <app-studio-voice-designer
+              usage="avatar"
+              [canAddVoice]="!personalVoiceLoading() && personalVoiceCanAdd()"
+              (voiceSaved)="applyPersonalVoiceLibrary($event)"
+              (useVoice)="selectPersonalVoice($event)"
+              (previewStarted)="stopVoicePreview(false)"
+            />
 
-          @if (!voiceConfigLoading()) {
-            <div class="talking-editor__voice-option" [class.is-selected]="voiceChoice() === 'default'">
-              <button type="button" class="talking-editor__voice-select" (click)="selectDefaultVoice()">
-                <span class="talking-editor__voice-icon material-symbols-outlined">record_voice_over</span>
-                <span><strong i18n>Default conversation voice</strong><small i18n>Clear, neutral LivingWiki voice</small></span>
-                <span class="material-symbols-outlined">{{ voiceChoice() === 'default' ? 'check_circle' : 'radio_button_unchecked' }}</span>
-              </button>
-              <button
-                type="button"
-                class="talking-editor__voice-preview"
-                [disabled]="!!voicePreviewLoadingKey() && voicePreviewLoadingKey() !== 'default'"
-                [attr.aria-label]="voicePreviewPlayingKey() === 'default' ? templateText.message49 : templateText.message50"
-                (click)="toggleVoicePreview('default')"
-              ><span class="material-symbols-outlined" [class.talking-editor__spin]="voicePreviewLoadingKey() === 'default'">{{ voicePreviewLoadingKey() === 'default' ? 'progress_activity' : voicePreviewPlayingKey() === 'default' ? 'stop' : 'play_arrow' }}</span><span>{{ voicePreviewLoadingKey() === 'default' ? templateText.message20 : voicePreviewPlayingKey() === 'default' ? templateText.message11 : templateText.message12 }}</span></button>
-            </div>
-
-            @if (initialVoiceConfig()?.source === 'designed') {
-              <div class="talking-editor__voice-option" [class.is-selected]="voiceChoice() === 'saved'">
-                <button type="button" class="talking-editor__voice-select" (click)="keepSavedVoice()">
-                  <span class="talking-editor__voice-icon material-symbols-outlined">auto_awesome</span>
-                  <span><strong>{{ savedVoiceLabel() }}</strong><small i18n>Custom voice already saved to this avatar</small></span>
-                  <span class="material-symbols-outlined">{{ voiceChoice() === 'saved' ? 'check_circle' : 'radio_button_unchecked' }}</span>
+            @if (!voiceConfigLoading()) {
+              <div class="talking-editor__voice-option" [class.is-selected]="voiceChoice() === 'default'">
+                <button type="button" class="talking-editor__voice-select" (click)="selectDefaultVoice()">
+                  <span class="talking-editor__voice-icon material-symbols-outlined">record_voice_over</span>
+                  <span><strong i18n>Default conversation voice</strong><small i18n>Clear, neutral LivingWiki voice</small></span>
+                  <span class="material-symbols-outlined">{{ voiceChoice() === 'default' ? 'check_circle' : 'radio_button_unchecked' }}</span>
                 </button>
                 <button
                   type="button"
                   class="talking-editor__voice-preview"
-                  [disabled]="!!voicePreviewLoadingKey() && voicePreviewLoadingKey() !== 'saved'"
-                  [attr.aria-label]="voicePreviewPlayingKey() === 'saved' ? templateText.message51 : templateText.message52"
-                  (click)="toggleVoicePreview('saved')"
-                ><span class="material-symbols-outlined" [class.talking-editor__spin]="voicePreviewLoadingKey() === 'saved'">{{ voicePreviewLoadingKey() === 'saved' ? 'progress_activity' : voicePreviewPlayingKey() === 'saved' ? 'stop' : 'play_arrow' }}</span><span>{{ voicePreviewLoadingKey() === 'saved' ? templateText.message20 : voicePreviewPlayingKey() === 'saved' ? templateText.message11 : templateText.message12 }}</span></button>
+                  [disabled]="!!voicePreviewLoadingKey() && voicePreviewLoadingKey() !== 'default'"
+                  [attr.aria-label]="voicePreviewPlayingKey() === 'default' ? templateText.message49 : templateText.message50"
+                  (click)="toggleVoicePreview('default')"
+                ><span class="material-symbols-outlined" [class.talking-editor__spin]="voicePreviewLoadingKey() === 'default'">{{ voicePreviewLoadingKey() === 'default' ? 'progress_activity' : voicePreviewPlayingKey() === 'default' ? 'stop' : 'play_arrow' }}</span><span>{{ voicePreviewLoadingKey() === 'default' ? templateText.message20 : voicePreviewPlayingKey() === 'default' ? templateText.message11 : templateText.message12 }}</span></button>
               </div>
-            }
 
-            <section class="talking-editor__personal-library" aria-labelledby="talking-editor-personal-voices-title">
-              <header>
-                <span>
-                  <strong id="talking-editor-personal-voices-title" i18n>My voices</strong>
-                  <small i18n>Your private, reusable voice library · {{ personalVoiceUsageLabel() }}</small>
-                </span>
-                @if (personalVoiceLoading()) {
-                  <span class="material-symbols-outlined talking-editor__spin" aria-label="Loading your voices" i18n-aria-label>progress_activity</span>
-                } @else {
-                  <button type="button" class="talking-editor__personal-add" (click)="openPersonalVoiceSetup()">
-                    <span class="material-symbols-outlined">{{ personalVoiceCanAdd() ? 'add' : 'lock' }}</span>
-                    @if (personalVoiceCanAdd()) { <span i18n>Record or upload</span> }
-                    @else { {{ templateText.message23 }} }
+              @if (initialVoiceConfig()?.source === 'designed') {
+                <div class="talking-editor__voice-option" [class.is-selected]="voiceChoice() === 'saved'">
+                  <button type="button" class="talking-editor__voice-select" (click)="keepSavedVoice()">
+                    <span class="talking-editor__voice-icon material-symbols-outlined">auto_awesome</span>
+                    <span><strong>{{ savedVoiceLabel() }}</strong><small i18n>Custom voice already saved to this avatar</small></span>
+                    <span class="material-symbols-outlined">{{ voiceChoice() === 'saved' ? 'check_circle' : 'radio_button_unchecked' }}</span>
                   </button>
-                }
-              </header>
-
-              @if (!personalVoiceLoading() && personalVoices().length) {
-                <div class="talking-editor__personal-list" role="radiogroup" aria-label="Your personal conversation voices" i18n-aria-label>
-                  @for (voice of personalVoices(); track voice.id) {
-                    <article class="talking-editor__personal-voice" [class.is-selected]="voiceChoice() === 'personal' && personalVoiceId() === voice.id">
-                      <button type="button" class="talking-editor__personal-select" role="radio" [attr.aria-checked]="voiceChoice() === 'personal' && personalVoiceId() === voice.id" (click)="selectPersonalVoice(voice)">
-                        <span class="talking-editor__voice-icon material-symbols-outlined">spatial_audio_off</span>
-                        <span><strong>{{ voice.name }}</strong><small i18n>Private · available to your agents and boards</small></span>
-                        <span class="material-symbols-outlined">{{ voiceChoice() === 'personal' && personalVoiceId() === voice.id ? 'check_circle' : 'radio_button_unchecked' }}</span>
-                      </button>
-                      <div class="talking-editor__personal-actions">
-                        <button type="button" [disabled]="!!voicePreviewLoadingKey() && voicePreviewLoadingKey() !== 'personal:' + voice.id + ':' + voice.voiceRevision" (click)="toggleVoicePreview('personal:' + voice.id + ':' + voice.voiceRevision, undefined, voice.narratorVoiceId)">
-                          <span class="material-symbols-outlined" [class.talking-editor__spin]="voicePreviewLoadingKey() === 'personal:' + voice.id + ':' + voice.voiceRevision">{{ voicePreviewLoadingKey() === 'personal:' + voice.id + ':' + voice.voiceRevision ? 'progress_activity' : voicePreviewPlayingKey() === 'personal:' + voice.id + ':' + voice.voiceRevision ? 'stop' : 'play_arrow' }}</span>
-                          {{ voicePreviewPlayingKey() === 'personal:' + voice.id + ':' + voice.voiceRevision ? templateText.message11 : templateText.message12 }}
-                        </button>
-                        <button type="button" (click)="renamePersonalVoice(voice)" i18n>Rename</button>
-                        <button type="button" (click)="openPersonalVoiceSetup(voice)" i18n>Replace</button>
-                        <button type="button" class="is-danger" [disabled]="!!personalVoiceDeletingId()" (click)="deletePersonalVoice(voice)">{{ personalVoiceDeletingId() === voice.id ? templateText.message24 : templateText.message25 }}</button>
-                      </div>
-                    </article>
-                  }
+                  <button
+                    type="button"
+                    class="talking-editor__voice-preview"
+                    [disabled]="!!voicePreviewLoadingKey() && voicePreviewLoadingKey() !== 'saved'"
+                    [attr.aria-label]="voicePreviewPlayingKey() === 'saved' ? templateText.message51 : templateText.message52"
+                    (click)="toggleVoicePreview('saved')"
+                  ><span class="material-symbols-outlined" [class.talking-editor__spin]="voicePreviewLoadingKey() === 'saved'">{{ voicePreviewLoadingKey() === 'saved' ? 'progress_activity' : voicePreviewPlayingKey() === 'saved' ? 'stop' : 'play_arrow' }}</span><span>{{ voicePreviewLoadingKey() === 'saved' ? templateText.message20 : voicePreviewPlayingKey() === 'saved' ? templateText.message11 : templateText.message12 }}</span></button>
                 </div>
-              } @else if (!personalVoiceLoading()) {
-                <p class="talking-editor__personal-empty" i18n>Voices you design or record appear here, ready to use for your avatars and boards.</p>
               }
 
-              @if (!personalVoiceCanAdd() && personalVoices().length) {
-                <small class="talking-editor__personal-limit" i18n>Your existing voice remains available. Replace it here, or upgrade to add more voices.</small>
-              }
-              @if (publicBoard()) {
-                <small class="talking-editor__personal-disclosure" i18n><span class="material-symbols-outlined">public</span>Your library stays private, but visitors will hear the selected voice when this agent speaks.</small>
-              }
-            </section>
-
-            @if (personalVoiceSetupOpen()) {
-              <section class="talking-editor__voice-setup" aria-label="Create your personal conversation voice" i18n-aria-label>
+              <section class="talking-editor__personal-library" aria-labelledby="talking-editor-personal-voices-title">
                 <header>
-                  <span><strong>{{ personalVoiceSetupVoiceId() ? templateText.message26 : templateText.message27 }}</strong><small i18n>One speaker, a quiet room, and a natural delivery work best.</small></span>
-                  <button type="button" aria-label="Close personal voice setup" [disabled]="personalVoiceCreating()" (click)="closePersonalVoiceSetup()" i18n-aria-label><span class="material-symbols-outlined">close</span></button>
-                </header>
-                <div class="talking-editor__voice-script">
-                  <span class="material-symbols-outlined">article</span>
-                  <p i18n>Hello, and welcome to my LivingWiki. I enjoy sharing the people, places, and ideas that make every story memorable. As we explore these cards together, I will point out the details, connections, and moments that matter most.</p>
-                </div>
-                <label><span i18n>Voice name</span><input type="text" maxlength="48" [ngModel]="personalVoiceName()" (ngModelChange)="personalVoiceName.set($event)" /></label>
-                <div class="talking-editor__voice-capture">
-                  <button type="button" [class.is-recording]="personalVoiceRecording()" [disabled]="personalVoiceCreating()" (click)="personalVoiceRecording() ? stopPersonalVoiceRecording() : startPersonalVoiceRecording()">
-                    <span class="material-symbols-outlined">{{ personalVoiceRecording() ? 'stop_circle' : 'mic' }}</span>
-                    {{ personalVoiceRecording() ? templateText.message28 : templateText.message29 }}
-                    @if (personalVoiceRecording()) { <small>{{ personalVoiceRecordingSeconds() }}s / 120s</small> }
-                  </button>
-                  <span i18n>or</span>
-                  <label class="talking-editor__voice-upload" i18n><span class="material-symbols-outlined">upload_file</span>Upload audio<input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm" [disabled]="personalVoiceCreating()" (change)="choosePersonalVoiceFile($event)" /></label>
-                </div>
-                <div class="talking-editor__voice-file" [class.is-ready]="!!personalVoiceFile()">
-                  <span class="material-symbols-outlined">{{ personalVoiceFile() ? 'check_circle' : 'audio_file' }}</span>
-                  <span><strong>{{ personalVoiceFileLabel() }}</strong><small i18n>Audio only · 20–180 seconds · up to 60 MB</small></span>
-                </div>
-                <label class="talking-editor__voice-consent"><input type="checkbox" [ngModel]="personalVoiceOwnVoiceConfirmed()" (ngModelChange)="personalVoiceOwnVoiceConfirmed.set($event)" /><span i18n>I confirm this recording contains only my own voice.</span></label>
-                <label class="talking-editor__voice-consent"><input type="checkbox" [ngModel]="personalVoiceConsentConfirmed()" (ngModelChange)="personalVoiceConsentConfirmed.set($event)" /><span i18n>I consent to LivingWiki and ElevenLabs processing it to create my reusable voice.</span></label>
-                <button type="button" class="talking-editor__voice-create" [disabled]="personalVoiceCreating() || !personalVoiceFile() || !personalVoiceOwnVoiceConfirmed() || !personalVoiceConsentConfirmed()" (click)="createPersonalVoice()">
-                  <span class="material-symbols-outlined" [class.talking-editor__spin]="personalVoiceCreating()">{{ personalVoiceCreating() ? 'progress_activity' : 'auto_awesome' }}</span>
-                  {{ personalVoiceCreating()
-                    ? personalVoiceUploadProgress() !== null && personalVoiceUploadProgress()! < 100
-                      ? templateText.message30 + personalVoiceUploadProgress() + '%'
-                      : templateText.message31
-                    : personalVoiceSetupVoiceId() ? templateText.message26 : templateText.message32 }}
-                </button>
-              </section>
-            }
-
-            @if (selectedCatalogVoice(); as selectedVoice) {
-              <div class="talking-editor__selected-voice">
-                <span class="material-symbols-outlined">check_circle</span>
-                <span><small i18n>Selected included voice</small><strong>{{ selectedVoice.name }}</strong><em>{{ selectedVoice.accent }} · {{ selectedVoice.style }}</em></span>
-                <button type="button" [disabled]="selectedCatalogVoiceUnavailable() || (!!voicePreviewLoadingKey() && voicePreviewLoadingKey() !== 'catalog:' + selectedVoice.id)" (click)="toggleVoicePreview('catalog:' + selectedVoice.id, selectedVoice)">
-                  <span class="material-symbols-outlined" [class.talking-editor__spin]="voicePreviewLoadingKey() === 'catalog:' + selectedVoice.id">{{ voicePreviewLoadingKey() === 'catalog:' + selectedVoice.id ? 'progress_activity' : voicePreviewPlayingKey() === 'catalog:' + selectedVoice.id ? 'stop' : 'play_arrow' }}</span>
-                  {{ voicePreviewLoadingKey() === 'catalog:' + selectedVoice.id ? templateText.message20 : voicePreviewPlayingKey() === 'catalog:' + selectedVoice.id ? templateText.message11 : templateText.message12 }}
-                </button>
-              </div>
-            }
-
-            @if (selectedCatalogVoiceUnavailable()) {
-              <p class="talking-editor__error" role="alert" i18n>The selected voice is unavailable. Choose another voice below.</p>
-            }
-            @if (catalogVoicesError()) { <p class="talking-editor__error" role="alert">{{ catalogVoicesError() }}</p> }
-            <button type="button" [disabled]="catalogVoicesLoading()" (click)="loadAvailableCatalogVoices()" i18n>Refresh available voices</button>
-            @if (catalogVoicesLoading()) { <p role="status" i18n>Checking available voices…</p> }
-            <div class="talking-editor__voice-library">
-              <div class="talking-editor__voice-search">
-                <span class="material-symbols-outlined" aria-hidden="true">search</span>
-                <input type="search" autocomplete="off" [placeholder]="templateText.message53 + catalogVoiceCount() + templateText.message54" [ngModel]="voiceSearch()" (ngModelChange)="voiceSearch.set($event)" />
-                @if (voiceSearch()) { <button type="button" aria-label="Clear voice search" (click)="voiceSearch.set('')" i18n-aria-label><span class="material-symbols-outlined">close</span></button> }
-              </div>
-              <small class="talking-editor__voice-library-label">{{ voiceSearch().trim() ? displayedVoices().length + templateText.message33 : templateText.message34 + catalogVoiceCount() + templateText.message35 }}</small>
-              <div class="talking-editor__voice-results" role="radiogroup" aria-label="Included conversation voices" i18n-aria-label>
-                @for (voice of displayedVoices(); track voice.id) {
-                  <div class="talking-editor__voice-option" [class.is-selected]="voiceChoice() === 'catalog' && catalogVoiceId() === voice.id">
-                    <button type="button" class="talking-editor__voice-select" role="radio" [attr.aria-checked]="voiceChoice() === 'catalog' && catalogVoiceId() === voice.id" (click)="selectCatalogVoice(voice)">
-                      <span class="talking-editor__voice-icon material-symbols-outlined">{{ voice.icon }}</span>
-                      <span><strong>{{ voice.name }}</strong><small>{{ voice.presentation }} · {{ voice.accent }} · {{ voice.style }}</small></span>
-                      <span class="material-symbols-outlined">{{ voiceChoice() === 'catalog' && catalogVoiceId() === voice.id ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                  <span>
+                    <strong id="talking-editor-personal-voices-title" i18n>My voices</strong>
+                    <small i18n>Your private, reusable voice library · {{ personalVoiceUsageLabel() }}</small>
+                  </span>
+                  @if (personalVoiceLoading()) {
+                    <span class="material-symbols-outlined talking-editor__spin" aria-label="Loading your voices" i18n-aria-label>progress_activity</span>
+                  } @else {
+                    <button type="button" class="talking-editor__personal-add" (click)="openPersonalVoiceSetup()">
+                      <span class="material-symbols-outlined">{{ personalVoiceCanAdd() ? 'add' : 'lock' }}</span>
+                      @if (personalVoiceCanAdd()) { <span i18n>Record or upload</span> }
+                      @else { {{ templateText.message23 }} }
                     </button>
-                    <button
-                      type="button"
-                      class="talking-editor__voice-preview"
-                      [disabled]="!!voicePreviewLoadingKey() && voicePreviewLoadingKey() !== 'catalog:' + voice.id"
-                      [attr.aria-label]="voicePreviewPlayingKey() === 'catalog:' + voice.id ? templateText.message55 + voice.name + templateText.message56 : templateText.message57 + voice.name"
-                      (click)="toggleVoicePreview('catalog:' + voice.id, voice)"
-                    ><span class="material-symbols-outlined" [class.talking-editor__spin]="voicePreviewLoadingKey() === 'catalog:' + voice.id">{{ voicePreviewLoadingKey() === 'catalog:' + voice.id ? 'progress_activity' : voicePreviewPlayingKey() === 'catalog:' + voice.id ? 'stop' : 'play_arrow' }}</span><span>{{ voicePreviewLoadingKey() === 'catalog:' + voice.id ? templateText.message20 : voicePreviewPlayingKey() === 'catalog:' + voice.id ? templateText.message11 : templateText.message12 }}</span></button>
-                  </div>
-                } @empty {
-                  @if (!catalogVoicesLoading() && !catalogVoicesError()) {
-                    <p i18n>No available voices found. Try another search or refresh.</p>
                   }
+                </header>
+
+                @if (!personalVoiceLoading() && personalVoices().length) {
+                  <div class="talking-editor__personal-list" role="radiogroup" aria-label="Your personal conversation voices" i18n-aria-label>
+                    @for (voice of personalVoices(); track voice.id) {
+                      <article class="talking-editor__personal-voice" [class.is-selected]="voiceChoice() === 'personal' && personalVoiceId() === voice.id">
+                        <button type="button" class="talking-editor__personal-select" role="radio" [attr.aria-checked]="voiceChoice() === 'personal' && personalVoiceId() === voice.id" (click)="selectPersonalVoice(voice)">
+                          <span class="talking-editor__voice-icon material-symbols-outlined">spatial_audio_off</span>
+                          <span><strong>{{ voice.name }}</strong><small i18n>Private · available to your agents and boards</small></span>
+                          <span class="material-symbols-outlined">{{ voiceChoice() === 'personal' && personalVoiceId() === voice.id ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                        </button>
+                        <div class="talking-editor__personal-actions">
+                          <button type="button" [disabled]="!!voicePreviewLoadingKey() && voicePreviewLoadingKey() !== 'personal:' + voice.id + ':' + voice.voiceRevision" (click)="toggleVoicePreview('personal:' + voice.id + ':' + voice.voiceRevision, undefined, voice.narratorVoiceId)">
+                            <span class="material-symbols-outlined" [class.talking-editor__spin]="voicePreviewLoadingKey() === 'personal:' + voice.id + ':' + voice.voiceRevision">{{ voicePreviewLoadingKey() === 'personal:' + voice.id + ':' + voice.voiceRevision ? 'progress_activity' : voicePreviewPlayingKey() === 'personal:' + voice.id + ':' + voice.voiceRevision ? 'stop' : 'play_arrow' }}</span>
+                            {{ voicePreviewPlayingKey() === 'personal:' + voice.id + ':' + voice.voiceRevision ? templateText.message11 : templateText.message12 }}
+                          </button>
+                          <button type="button" (click)="renamePersonalVoice(voice)" i18n>Rename</button>
+                          <button type="button" (click)="openPersonalVoiceSetup(voice)" i18n>Replace</button>
+                          <button type="button" class="is-danger" [disabled]="!!personalVoiceDeletingId()" (click)="deletePersonalVoice(voice)">{{ personalVoiceDeletingId() === voice.id ? templateText.message24 : templateText.message25 }}</button>
+                        </div>
+                      </article>
+                    }
+                  </div>
+                } @else if (!personalVoiceLoading()) {
+                  <p class="talking-editor__personal-empty" i18n>Voices you design or record appear here, ready to use for your avatars and boards.</p>
                 }
+
+                @if (!personalVoiceCanAdd() && personalVoices().length) {
+                  <small class="talking-editor__personal-limit" i18n>Your existing voice remains available. Replace it here, or upgrade to add more voices.</small>
+                }
+                @if (publicBoard()) {
+                  <small class="talking-editor__personal-disclosure" i18n><span class="material-symbols-outlined">public</span>Your library stays private, but visitors will hear the selected voice when this agent speaks.</small>
+                }
+              </section>
+
+              @if (personalVoiceSetupOpen()) {
+                <section class="talking-editor__voice-setup" aria-label="Create your personal conversation voice" i18n-aria-label>
+                  <header>
+                    <span><strong>{{ personalVoiceSetupVoiceId() ? templateText.message26 : templateText.message27 }}</strong><small i18n>One speaker, a quiet room, and a natural delivery work best.</small></span>
+                    <button type="button" aria-label="Close personal voice setup" [disabled]="personalVoiceCreating()" (click)="closePersonalVoiceSetup()" i18n-aria-label><span class="material-symbols-outlined">close</span></button>
+                  </header>
+                  <div class="talking-editor__voice-script">
+                    <span class="material-symbols-outlined">article</span>
+                    <p i18n>Hello, and welcome to my LivingWiki. I enjoy sharing the people, places, and ideas that make every story memorable. As we explore these cards together, I will point out the details, connections, and moments that matter most.</p>
+                  </div>
+                  <label><span i18n>Voice name</span><input type="text" maxlength="48" [ngModel]="personalVoiceName()" (ngModelChange)="personalVoiceName.set($event)" /></label>
+                  <div class="talking-editor__voice-capture">
+                    <button type="button" [class.is-recording]="personalVoiceRecording()" [disabled]="personalVoiceCreating()" (click)="personalVoiceRecording() ? stopPersonalVoiceRecording() : startPersonalVoiceRecording()">
+                      <span class="material-symbols-outlined">{{ personalVoiceRecording() ? 'stop_circle' : 'mic' }}</span>
+                      {{ personalVoiceRecording() ? templateText.message28 : templateText.message29 }}
+                      @if (personalVoiceRecording()) { <small>{{ personalVoiceRecordingSeconds() }}s / 120s</small> }
+                    </button>
+                    <span i18n>or</span>
+                    <label class="talking-editor__voice-upload" i18n><span class="material-symbols-outlined">upload_file</span>Upload audio<input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm" [disabled]="personalVoiceCreating()" (change)="choosePersonalVoiceFile($event)" /></label>
+                  </div>
+                  <div class="talking-editor__voice-file" [class.is-ready]="!!personalVoiceFile()">
+                    <span class="material-symbols-outlined">{{ personalVoiceFile() ? 'check_circle' : 'audio_file' }}</span>
+                    <span><strong>{{ personalVoiceFileLabel() }}</strong><small i18n>Audio only · 20–180 seconds · up to 60 MB</small></span>
+                  </div>
+                  <label class="talking-editor__voice-consent"><input type="checkbox" [ngModel]="personalVoiceOwnVoiceConfirmed()" (ngModelChange)="personalVoiceOwnVoiceConfirmed.set($event)" /><span i18n>I confirm this recording contains only my own voice.</span></label>
+                  <label class="talking-editor__voice-consent"><input type="checkbox" [ngModel]="personalVoiceConsentConfirmed()" (ngModelChange)="personalVoiceConsentConfirmed.set($event)" /><span i18n>I consent to LivingWiki and ElevenLabs processing it to create my reusable voice.</span></label>
+                  <button type="button" class="talking-editor__voice-create" [disabled]="personalVoiceCreating() || !personalVoiceFile() || !personalVoiceOwnVoiceConfirmed() || !personalVoiceConsentConfirmed()" (click)="createPersonalVoice()">
+                    <span class="material-symbols-outlined" [class.talking-editor__spin]="personalVoiceCreating()">{{ personalVoiceCreating() ? 'progress_activity' : 'auto_awesome' }}</span>
+                    {{ personalVoiceCreating()
+                      ? personalVoiceUploadProgress() !== null && personalVoiceUploadProgress()! < 100
+                        ? templateText.message30 + personalVoiceUploadProgress() + '%'
+                        : templateText.message31
+                      : personalVoiceSetupVoiceId() ? templateText.message26 : templateText.message32 }}
+                  </button>
+                </section>
+              }
+
+              @if (selectedCatalogVoice(); as selectedVoice) {
+                <div class="talking-editor__selected-voice">
+                  <span class="material-symbols-outlined">check_circle</span>
+                  <span><small i18n>Selected included voice</small><strong>{{ selectedVoice.name }}</strong><em>{{ selectedVoice.accent }} · {{ selectedVoice.style }}</em></span>
+                  <button type="button" [disabled]="selectedCatalogVoiceUnavailable() || (!!voicePreviewLoadingKey() && voicePreviewLoadingKey() !== 'catalog:' + selectedVoice.id)" (click)="toggleVoicePreview('catalog:' + selectedVoice.id, selectedVoice)">
+                    <span class="material-symbols-outlined" [class.talking-editor__spin]="voicePreviewLoadingKey() === 'catalog:' + selectedVoice.id">{{ voicePreviewLoadingKey() === 'catalog:' + selectedVoice.id ? 'progress_activity' : voicePreviewPlayingKey() === 'catalog:' + selectedVoice.id ? 'stop' : 'play_arrow' }}</span>
+                    {{ voicePreviewLoadingKey() === 'catalog:' + selectedVoice.id ? templateText.message20 : voicePreviewPlayingKey() === 'catalog:' + selectedVoice.id ? templateText.message11 : templateText.message12 }}
+                  </button>
+                </div>
+              }
+
+              @if (selectedCatalogVoiceUnavailable()) {
+                <p class="talking-editor__error" role="alert" i18n>The selected voice is unavailable. Choose another voice below.</p>
+              }
+              @if (catalogVoicesError()) { <p class="talking-editor__error" role="alert">{{ catalogVoicesError() }}</p> }
+              <button type="button" [disabled]="catalogVoicesLoading()" (click)="loadAvailableCatalogVoices()" i18n>Refresh available voices</button>
+              @if (catalogVoicesLoading()) { <p role="status" i18n>Checking available voices…</p> }
+              <div class="talking-editor__voice-library">
+                <div class="talking-editor__voice-search">
+                  <span class="material-symbols-outlined" aria-hidden="true">search</span>
+                  <input type="search" autocomplete="off" [placeholder]="templateText.message53 + catalogVoiceCount() + templateText.message54" [ngModel]="voiceSearch()" (ngModelChange)="voiceSearch.set($event)" />
+                  @if (voiceSearch()) { <button type="button" aria-label="Clear voice search" (click)="voiceSearch.set('')" i18n-aria-label><span class="material-symbols-outlined">close</span></button> }
+                </div>
+                <small class="talking-editor__voice-library-label">{{ voiceSearch().trim() ? displayedVoices().length + templateText.message33 : templateText.message34 + catalogVoiceCount() + templateText.message35 }}</small>
+                <div class="talking-editor__voice-results" role="radiogroup" aria-label="Included conversation voices" i18n-aria-label>
+                  @for (voice of displayedVoices(); track voice.id) {
+                    <div class="talking-editor__voice-option" [class.is-selected]="voiceChoice() === 'catalog' && catalogVoiceId() === voice.id">
+                      <button type="button" class="talking-editor__voice-select" role="radio" [attr.aria-checked]="voiceChoice() === 'catalog' && catalogVoiceId() === voice.id" (click)="selectCatalogVoice(voice)">
+                        <span class="talking-editor__voice-icon material-symbols-outlined">{{ voice.icon }}</span>
+                        <span><strong>{{ voice.name }}</strong><small>{{ voice.presentation }} · {{ voice.accent }} · {{ voice.style }}</small></span>
+                        <span class="material-symbols-outlined">{{ voiceChoice() === 'catalog' && catalogVoiceId() === voice.id ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                      </button>
+                      <button
+                        type="button"
+                        class="talking-editor__voice-preview"
+                        [disabled]="!!voicePreviewLoadingKey() && voicePreviewLoadingKey() !== 'catalog:' + voice.id"
+                        [attr.aria-label]="voicePreviewPlayingKey() === 'catalog:' + voice.id ? templateText.message55 + voice.name + templateText.message56 : templateText.message57 + voice.name"
+                        (click)="toggleVoicePreview('catalog:' + voice.id, voice)"
+                      ><span class="material-symbols-outlined" [class.talking-editor__spin]="voicePreviewLoadingKey() === 'catalog:' + voice.id">{{ voicePreviewLoadingKey() === 'catalog:' + voice.id ? 'progress_activity' : voicePreviewPlayingKey() === 'catalog:' + voice.id ? 'stop' : 'play_arrow' }}</span><span>{{ voicePreviewLoadingKey() === 'catalog:' + voice.id ? templateText.message20 : voicePreviewPlayingKey() === 'catalog:' + voice.id ? templateText.message11 : templateText.message12 }}</span></button>
+                    </div>
+                  } @empty {
+                    @if (!catalogVoicesLoading() && !catalogVoicesError()) {
+                      <p i18n>No available voices found. Try another search or refresh.</p>
+                    }
+                  }
+                </div>
               </div>
-            </div>
-            <small class="talking-editor__voice-note">{{ mode() === 'existing' ? templateText.message36 : templateText.message37 }}</small>
-          }
-          @if (voiceErrorMessage()) { <p class="talking-editor__error" role="alert">{{ voiceErrorMessage() }}</p> }
-        </section>
+              <small class="talking-editor__voice-note">{{ mode() === 'existing' ? templateText.message36 : templateText.message37 }}</small>
+            }
+            @if (voiceErrorMessage()) { <p class="talking-editor__error" role="alert">{{ voiceErrorMessage() }}</p> }
+          </section>
+        </details>
       }
       @if (isEditing() && editorSection() === 'voice' && !selectedAtlasEditable()) {
         <p class="talking-editor__notice" i18n><span class="material-symbols-outlined">lock</span>This public avatar’s voice is managed by its creator. You can still edit this card’s presentation and links.</p>
       }
 
-      @if (!isEditing() && !isRealEstateSetup()) {
-      <div class="talking-editor__grid">
-        @if (!isInterviewSetup()) { <ng-container [ngTemplateOutlet]="openingMessageField" /> }
-        @if (!conversionLabel()) {
-        <div>
-          <label><span i18n>Place card</span><select [ngModel]="placement()" (ngModelChange)="placement.set($event)"><option value="end" i18n>At the end</option><option value="start" i18n>At the beginning</option></select></label>
-        </div>
-        }
-      </div>
-      }
-
       @if ((!isEditing() || editorSection() === 'actions') && !isRealEstateSetup()) {
-        <section class="talking-editor__edit-section talking-editor__actions-section" aria-labelledby="talking-editor-actions-heading">
-          <header class="talking-editor__section-heading">
-            <span class="material-symbols-outlined">ads_click</span>
-            <span><strong id="talking-editor-actions-heading" i18n>Visitor actions</strong><small i18n>Add scheduling or other useful links without changing the conversation.</small></span>
-          </header>
-          @if (!isEventSetup()) {
-            <label><span i18n>Conversation button</span><input maxlength="48" [ngModel]="ctaLabel()" (ngModelChange)="ctaLabel.set($event)" placeholder="Talk to me" i18n-placeholder /></label>
-          }
-
-          <div class="talking-editor__action-list">
-            @for (action of actions(); track action.id; let actionIndex = $index) {
-              <article class="talking-editor__action-card" [class.is-schedule]="action.kind === 'schedule'">
-                <header>
-                  <span class="material-symbols-outlined">{{ action.kind === 'schedule' ? 'calendar_month' : 'link' }}</span>
-                  <span><strong>{{ action.kind === 'schedule' ? templateText.message38 : templateText.message39 }}</strong><small>{{ action.kind === 'schedule' ? templateText.message40 : templateText.message41 }}</small></span>
-                  <button type="button" aria-label="Remove action" (click)="removeAction(actionIndex)" i18n-aria-label><span class="material-symbols-outlined">close</span></button>
-                </header>
-                <div class="talking-editor__grid">
-                  @let labelId = 'event-action-label-' + actionIndex;
-                  @let linkId = 'event-action-link-' + actionIndex;
-                  <label><span i18n>Button label</span><input [id]="isEventSetup() ? labelId : ''" [attr.aria-invalid]="eventAvatarErrors()[labelId] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()[labelId] ? labelId + '-error' : null" maxlength="48" [ngModel]="action.label" (ngModelChange)="updateAction(actionIndex, 'label', $event)" /><ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: labelId }" /></label>
-                  <label><span i18n>Secure link</span><input [id]="isEventSetup() ? linkId : ''" [attr.aria-invalid]="eventAvatarErrors()[linkId] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()[linkId] ? linkId + '-error' : null" type="url" maxlength="2000" inputmode="url" placeholder="https://calendly.com/your-name" [ngModel]="action.url" (ngModelChange)="updateAction(actionIndex, 'url', $event)" i18n-placeholder /><ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: linkId }" /></label>
-                </div>
-                <label><span i18n>Supporting text</span><input maxlength="180" [ngModel]="action.description || ''" (ngModelChange)="updateAction(actionIndex, 'description', $event)" [placeholder]="action.kind === 'schedule' ? templateText.message58 : templateText.message59" /></label>
-                <button type="button" class="talking-editor__test-link" (click)="testAction(action)" i18n><span class="material-symbols-outlined">open_in_new</span>Test link</button>
-              </article>
-            } @empty {
-              <p class="talking-editor__action-empty" i18n>No extra actions yet. The conversation button will remain the only visitor action.</p>
+        <details class="talking-editor__option" [open]="isEditing()">
+          <summary [hidden]="isEditing()" [class.needs-attention]="!!actionFormMessage() || !!actionValidationMessage()">
+            <span class="material-symbols-outlined" aria-hidden="true">ads_click</span>
+            <strong i18n>Visitor actions</strong>
+            @if (actions().length) { <small>{{ actions().length }} / 4</small> }
+            @else { <small i18n>Optional</small> }
+            <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+          </summary>
+          <section class="talking-editor__edit-section talking-editor__actions-section" aria-labelledby="talking-editor-actions-heading">
+            <header class="talking-editor__section-heading">
+              <span class="material-symbols-outlined">ads_click</span>
+              <span><strong id="talking-editor-actions-heading" i18n>Visitor actions</strong><small i18n>Add scheduling or other useful links without changing the conversation.</small></span>
+            </header>
+            @if (!isEventSetup()) {
+              <label><span i18n>Conversation button</span><input maxlength="48" [ngModel]="ctaLabel()" (ngModelChange)="ctaLabel.set($event)" placeholder="Talk to me" i18n-placeholder /></label>
             }
-          </div>
-          <div class="talking-editor__action-adds">
-            <button type="button" [disabled]="!!scheduleAction() || actions().length >= 4" (click)="addAction('schedule')" i18n><span class="material-symbols-outlined">calendar_add_on</span>Add scheduling</button>
-            <button type="button" [disabled]="actions().length >= 4" (click)="addAction('link')" i18n><span class="material-symbols-outlined">add_link</span>Add another link</button>
-            <small i18n>Up to four secure public links, including one scheduling action.</small>
-          </div>
-          @if (actionFormMessage()) { <small class="talking-editor__field-warning"><span class="material-symbols-outlined">info</span>{{ actionFormMessage() }}</small> }
-          @if (actionValidationMessage()) { <p class="talking-editor__error" role="alert">{{ actionValidationMessage() }}</p> }
-        </section>
-      }
-      @if (!isEventSetup() && errorMessage()) { <p class="talking-editor__error" role="alert">{{ errorMessage() }}</p> }
 
-      @if (!isEditing() || editorSection() === 'sponsorship') {
-        <section class="talking-editor__edit-section talking-editor__sponsorship" [class.needs-attention]="isEventSetup() && !sponsorValid()" aria-labelledby="sponsor-settings-title">
-          <header class="talking-editor__section-heading"><span class="material-symbols-outlined" aria-hidden="true">handshake</span><span><strong id="sponsor-settings-title" tabindex="-1">Sponsorship</strong><small>A clear acknowledgement at the end of the conversation and in the recap email.</small></span></header>
-          @if (!draftReady()) { <p role="status">Loading saved sponsorship settings…</p> }
-          <fieldset class="talking-editor__sponsor-fields" [disabled]="!draftReady() || saving()" aria-label="Sponsorship settings">
-            <div class="talking-editor__sponsor-options" role="group" aria-label="Include sponsorship">
-              <button type="button" [class.is-active]="sponsorMode() === 'off'" [attr.aria-pressed]="sponsorMode() === 'off'" (click)="setSponsorEnabled(false)">Off</button>
-              <button type="button" [class.is-active]="sponsorMode() === 'custom'" [attr.aria-pressed]="sponsorMode() === 'custom'" (click)="setSponsorEnabled(true)"><span class="material-symbols-outlined" aria-hidden="true">add</span>Add a sponsor</button>
+            <div class="talking-editor__action-list">
+              @for (action of actions(); track action.id; let actionIndex = $index) {
+                <article class="talking-editor__action-card" [class.is-schedule]="action.kind === 'schedule'">
+                  <header>
+                    <span class="material-symbols-outlined">{{ action.kind === 'schedule' ? 'calendar_month' : 'link' }}</span>
+                    <span><strong>{{ action.kind === 'schedule' ? templateText.message38 : templateText.message39 }}</strong><small>{{ action.kind === 'schedule' ? templateText.message40 : templateText.message41 }}</small></span>
+                    <button type="button" aria-label="Remove action" (click)="removeAction(actionIndex)" i18n-aria-label><span class="material-symbols-outlined">close</span></button>
+                  </header>
+                  <div class="talking-editor__grid">
+                    @let labelId = 'event-action-label-' + actionIndex;
+                    @let linkId = 'event-action-link-' + actionIndex;
+                    <label><span i18n>Button label</span><input [id]="isEventSetup() ? labelId : ''" [attr.aria-invalid]="eventAvatarErrors()[labelId] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()[labelId] ? labelId + '-error' : null" maxlength="48" [ngModel]="action.label" (ngModelChange)="updateAction(actionIndex, 'label', $event)" /><ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: labelId }" /></label>
+                    <label><span i18n>Secure link</span><input [id]="isEventSetup() ? linkId : ''" [attr.aria-invalid]="eventAvatarErrors()[linkId] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()[linkId] ? linkId + '-error' : null" type="url" maxlength="2000" inputmode="url" placeholder="https://calendly.com/your-name" [ngModel]="action.url" (ngModelChange)="updateAction(actionIndex, 'url', $event)" i18n-placeholder /><ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: linkId }" /></label>
+                  </div>
+                  <label><span i18n>Supporting text</span><input maxlength="180" [ngModel]="action.description || ''" (ngModelChange)="updateAction(actionIndex, 'description', $event)" [placeholder]="action.kind === 'schedule' ? templateText.message58 : templateText.message59" /></label>
+                  <button type="button" class="talking-editor__test-link" (click)="testAction(action)" i18n><span class="material-symbols-outlined">open_in_new</span>Test link</button>
+                </article>
+              }
             </div>
-            @if (sponsorMode() === 'custom') {
-              <label for="talking-sponsor-name"><span>Sponsor name{{ isEventSetup() ? ' *' : '' }}</span><input id="talking-sponsor-name" [attr.aria-invalid]="eventAvatarErrors()['talking-sponsor-name'] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()['talking-sponsor-name'] ? 'talking-sponsor-name-error' : null" maxlength="120" [ngModel]="sponsorName()" (ngModelChange)="updateSponsorName($event)" placeholder="For example: William Penn Foundation of Philadelphia" /><ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: 'talking-sponsor-name' }" /><small>We’ll fill in a message to start. You can change any of the wording below.</small></label>
-              <label for="talking-sponsor-message"><span>Sponsor message{{ isEventSetup() ? ' *' : '' }}</span><textarea id="talking-sponsor-message" [attr.aria-invalid]="eventAvatarErrors()['talking-sponsor-message'] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()['talking-sponsor-message'] ? 'talking-sponsor-message-error' : null" rows="4" maxlength="500" [ngModel]="sponsorMessage()" (ngModelChange)="updateSponsorMessage($event)"></textarea><ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: 'talking-sponsor-message' }" /><small>{{ sponsorMessage().length }}/500 characters · Spoken exactly as written.</small></label>
-              <small>This message is said at the end of the conversation and included in the recap email.</small>
-              <div class="talking-editor__sponsor-banner" [attr.aria-busy]="sponsorBannerBusy()">
-                <div><strong>Recap email sponsor banner <small>(optional)</small></strong><p>Add a clickable logo or banner at the very bottom of recap emails.</p></div>
-                @if (sponsorBanner(); as banner) {
-                  <div class="talking-editor__sponsor-banner-image"><img [src]="banner.imageUrl" [alt]="sponsorName() || 'Sponsor banner'" /></div>
-                }
-                <input #sponsorBannerInput type="file" [accept]="sponsorBannerAccept" hidden (change)="onSponsorBannerSelected(sponsorBannerInput)" />
-                <div class="talking-editor__sponsor-banner-actions">
-                  <button type="button" class="talking-editor__secondary" [disabled]="sponsorBannerBusy()" (click)="sponsorBannerInput.click()"><span class="material-symbols-outlined" aria-hidden="true">upload</span>{{ sponsorBannerBusy() ? 'Uploading…' : sponsorBanner() ? 'Replace image' : 'Upload image' }}</button>
-                  @if (sponsorBanner()) { <button type="button" class="talking-editor__secondary" [disabled]="sponsorBannerBusy()" (click)="removeSponsorBanner()">Remove</button> }
-                </div>
-                <small>Common image formats up to 10 MB. Recommended: 1200 × 300 px.</small>
-                <small>Transparency is preserved. Animated images use their first frame.</small>
-                @if (sponsorBannerBusy()) { <p role="status">Uploading your sponsor banner…</p> }
-                @if (sponsorBannerError()) { <p class="talking-editor__error" role="alert">{{ sponsorBannerError() }}</p> }
-                @if (sponsorBanner()) {
-                  <label for="talking-sponsor-url"><span>Sponsor website URL *</span><input id="talking-sponsor-url" type="url" inputmode="url" maxlength="4096" placeholder="https://sponsor.org" [ngModel]="sponsorUrl()" (ngModelChange)="sponsorUrl.set($event)" [attr.aria-invalid]="!sponsorUrlValid()" aria-describedby="talking-sponsor-url-help" /><small id="talking-sponsor-url-help">{{ sponsorUrlValid() ? 'The banner and a text link will open this website. Clicks appear in Card Analytics.' : 'Enter a secure public HTTPS link to make the banner clickable.' }}</small></label>
-                  @if (sponsorFooterPreview(); as preview) {
-                    <details class="talking-editor__sponsor-footer-preview"><summary>Preview email footer</summary><p>Preview links are disabled and do not count toward analytics.</p><iframe [srcdoc]="preview" sandbox="" title="Sponsor email footer preview"></iframe></details>
-                  }
-                }
+            <div class="talking-editor__action-adds">
+              <button type="button" [disabled]="!!scheduleAction() || actions().length >= 4" (click)="addAction('schedule')" i18n><span class="material-symbols-outlined">calendar_add_on</span>Add scheduling</button>
+              <button type="button" [disabled]="actions().length >= 4" (click)="addAction('link')" i18n><span class="material-symbols-outlined">add_link</span>Add another link</button>
+              <small i18n>Up to four secure public links, including one scheduling action.</small>
+            </div>
+            @if (actionFormMessage()) { <small class="talking-editor__field-warning"><span class="material-symbols-outlined">info</span>{{ actionFormMessage() }}</small> }
+            @if (actionValidationMessage()) { <p class="talking-editor__error" role="alert">{{ actionValidationMessage() }}</p> }
+          </section>
+        </details>
+      }
+      @if (!isCommunitySummary() && !isInterviewSetup() && (!isEditing() || editorSection() === 'card')) {
+        <details class="talking-editor__option">
+          <summary>
+            <span class="material-symbols-outlined" aria-hidden="true">swap_horiz</span>
+            <strong>Pass the conversation</strong>
+            @if (transferDraft().enabled) { <small i18n>On</small> } @else { <small i18n>Off</small> }
+            <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+          </summary>
+          <div class="talking-editor__edit-section">
+            <p>Visitors can ask to switch guides. Relevant topics can suggest another guide on the same board.</p>
+            <label class="talking-editor__check"><input type="checkbox" [ngModel]="transferDraft().enabled" (ngModelChange)="setTransferEnabled($event)" /> Allow incoming transfers to this card</label>
+            <label><span>Specialties</span><input type="text" maxlength="960" placeholder="Constitution, diplomacy, Philadelphia" [ngModel]="transferTopicsText()" (ngModelChange)="updateTransferList('topics',$event)" /><small>Separate topics with commas. Leave empty to use the existing card description.</small></label>
+            <label><span>Other names visitors may use</span><input type="text" maxlength="960" placeholder="Ben Franklin, Dr. Franklin" [ngModel]="transferAliasesText()" (ngModelChange)="updateTransferList('aliases',$event)" /></label>
+            <label><span>When should another guide recommend this card?</span><textarea rows="2" maxlength="320" [ngModel]="transferDraft().recommendFor" (ngModelChange)="setTransferRecommendation($event)" placeholder="When someone asks about diplomacy or the Constitutional Convention."></textarea></label>
+          </div>
+        </details>
+      }
+      @if (!isEditing() || editorSection() === 'sponsorship') {
+        <div class="talking-editor__option" [class.is-expanded]="sponsorExpanded()">
+          <button type="button" class="talking-editor__disclosure" [hidden]="isEditing()" [class.needs-attention]="!sponsorValid()"
+            [attr.aria-expanded]="sponsorExpanded()" aria-controls="sponsor-settings" (click)="sponsorExpanded.set(!sponsorExpanded())">
+            <span class="material-symbols-outlined" aria-hidden="true">handshake</span>
+            <strong>Sponsorship</strong>
+            @if (!sponsorValid()) { <small>Incomplete</small> }
+            @else if (effectiveSponsor(); as sponsor) { <small>{{ sponsor.name }}</small> }
+            @else { <small i18n>Off</small> }
+            <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+          </button>
+          <section id="sponsor-settings" [hidden]="!isEditing() && !sponsorExpanded()"
+            class="talking-editor__edit-section talking-editor__sponsorship" [class.needs-attention]="isEventSetup() && !sponsorValid()" aria-labelledby="sponsor-settings-title">
+            <header class="talking-editor__section-heading"><span class="material-symbols-outlined" aria-hidden="true">handshake</span><span><strong id="sponsor-settings-title" tabindex="-1">Sponsorship</strong><small>A clear acknowledgement at the end of the conversation and in the recap email.</small></span></header>
+            @if (!draftReady()) { <p role="status">Loading saved sponsorship settings…</p> }
+            <fieldset class="talking-editor__sponsor-fields" [disabled]="!draftReady() || saving()" aria-label="Sponsorship settings">
+              <div class="talking-editor__sponsor-options" role="group" aria-label="Include sponsorship">
+                <button type="button" [class.is-active]="sponsorMode() === 'off'" [attr.aria-pressed]="sponsorMode() === 'off'" (click)="setSponsorEnabled(false)">Off</button>
+                <button type="button" [class.is-active]="sponsorMode() === 'custom'" [attr.aria-pressed]="sponsorMode() === 'custom'" (click)="setSponsorEnabled(true)"><span class="material-symbols-outlined" aria-hidden="true">add</span>Add a sponsor</button>
               </div>
-              @if (selectedAtlasId() && effectiveSponsor()) { <div><button type="button" class="talking-editor__secondary" (click)="previewSponsorship()">{{ voicePreviewLoadingKey() === 'sponsorship' ? 'Cancel preview' : voicePreviewPlayingKey() === 'sponsorship' ? 'Stop preview' : 'Preview voice message' }}</button></div> }
-              @if (!isEventSetup() && !effectiveSponsor()) { <small>Enter the sponsor’s name and complete the message before saving.</small> }
-              @if (sponsorPreviewError()) { <p class="talking-editor__notice" role="status">{{ sponsorPreviewError() }}</p> }
-            } @else { <small>No sponsor message will be added.</small> }
-          </fieldset>
-        </section>
+              @if (sponsorMode() === 'custom') {
+                <label for="talking-sponsor-name"><span>Sponsor name{{ isEventSetup() ? ' *' : '' }}</span><input id="talking-sponsor-name" [attr.aria-invalid]="eventAvatarErrors()['talking-sponsor-name'] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()['talking-sponsor-name'] ? 'talking-sponsor-name-error' : null" maxlength="120" [ngModel]="sponsorName()" (ngModelChange)="updateSponsorName($event)" placeholder="For example: William Penn Foundation of Philadelphia" /><ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: 'talking-sponsor-name' }" /><small>We’ll fill in a message to start. You can change any of the wording below.</small></label>
+                <label for="talking-sponsor-message"><span>Sponsor message{{ isEventSetup() ? ' *' : '' }}</span><textarea id="talking-sponsor-message" [attr.aria-invalid]="eventAvatarErrors()['talking-sponsor-message'] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()['talking-sponsor-message'] ? 'talking-sponsor-message-error' : null" rows="4" maxlength="500" [ngModel]="sponsorMessage()" (ngModelChange)="updateSponsorMessage($event)"></textarea><ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: 'talking-sponsor-message' }" /><small>{{ sponsorMessage().length }}/500 characters · Spoken exactly as written.</small></label>
+                <small>This message is said at the end of the conversation and included in the recap email.</small>
+                <div class="talking-editor__sponsor-banner" [attr.aria-busy]="sponsorBannerBusy()">
+                  <div><strong>Recap email sponsor banner <small>(optional)</small></strong><p>Add a clickable logo or banner at the very bottom of recap emails.</p></div>
+                  @if (sponsorBanner(); as banner) {
+                    <div class="talking-editor__sponsor-banner-image"><img [src]="banner.imageUrl" [alt]="sponsorName() || 'Sponsor banner'" /></div>
+                  }
+                  <input #sponsorBannerInput type="file" [accept]="sponsorBannerAccept" hidden (change)="onSponsorBannerSelected(sponsorBannerInput)" />
+                  <div class="talking-editor__sponsor-banner-actions">
+                    <button type="button" class="talking-editor__secondary" [disabled]="sponsorBannerBusy()" (click)="sponsorBannerInput.click()"><span class="material-symbols-outlined" aria-hidden="true">upload</span>{{ sponsorBannerBusy() ? 'Uploading…' : sponsorBanner() ? 'Replace image' : 'Upload image' }}</button>
+                    @if (sponsorBanner()) { <button type="button" class="talking-editor__secondary" [disabled]="sponsorBannerBusy()" (click)="removeSponsorBanner()">Remove</button> }
+                  </div>
+                  <small>Common image formats up to 10 MB. Recommended: 1200 × 300 px.</small>
+                  <small>Transparency is preserved. Animated images use their first frame.</small>
+                  @if (sponsorBannerBusy()) { <p role="status">Uploading your sponsor banner…</p> }
+                  @if (sponsorBannerError()) { <p class="talking-editor__error" role="alert">{{ sponsorBannerError() }}</p> }
+                  @if (sponsorBanner()) {
+                    <label for="talking-sponsor-url"><span>Sponsor website URL *</span><input id="talking-sponsor-url" type="url" inputmode="url" maxlength="4096" placeholder="https://sponsor.org" [ngModel]="sponsorUrl()" (ngModelChange)="sponsorUrl.set($event)" [attr.aria-invalid]="!sponsorUrlValid()" aria-describedby="talking-sponsor-url-help" /><small id="talking-sponsor-url-help">{{ sponsorUrlValid() ? 'The banner and a text link will open this website. Clicks appear in Card Analytics.' : 'Enter a secure public HTTPS link to make the banner clickable.' }}</small></label>
+                    @if (sponsorFooterPreview(); as preview) {
+                      <details class="talking-editor__sponsor-footer-preview"><summary>Preview email footer</summary><p>Preview links are disabled and do not count toward analytics.</p><iframe [srcdoc]="preview" sandbox="" title="Sponsor email footer preview"></iframe></details>
+                    }
+                  }
+                </div>
+                @if (selectedAtlasId() && effectiveSponsor()) { <div><button type="button" class="talking-editor__secondary" (click)="previewSponsorship()">{{ voicePreviewLoadingKey() === 'sponsorship' ? 'Cancel preview' : voicePreviewPlayingKey() === 'sponsorship' ? 'Stop preview' : 'Preview voice message' }}</button></div> }
+                @if (!isEventSetup() && !effectiveSponsor()) { <small>Enter the sponsor’s name and complete the message before saving.</small> }
+                @if (sponsorPreviewError()) { <p class="talking-editor__notice" role="status">{{ sponsorPreviewError() }}</p> }
+              } @else { <small>No sponsor message will be added.</small> }
+            </fieldset>
+          </section>
+        </div>
       }
       @if (isEventSetup()) {
-        <section class="talking-editor__edit-section talking-editor__email-design" aria-labelledby="event-email-design-title">
-          <header class="talking-editor__section-heading">
+        <details class="talking-editor__option" [open]="isEditing()">
+          <summary [hidden]="isEditing()">
             <span class="material-symbols-outlined" aria-hidden="true">mail</span>
-            <span><strong id="event-email-design-title" tabindex="-1" i18n>Recap email design</strong><small i18n>Choose how the recap and itinerary look in a guest’s inbox.</small></span>
-          </header>
-          <fieldset [disabled]="!draftReady() || saving() || eventEmailImageBusy() || eventEmailTemplateBusy()" aria-labelledby="event-email-design-title">
-            <div class="talking-editor__email-options">
-              <label><input type="radio" name="event-email-design" [checked]="!eventSettingsDraft().emailDesign" (change)="setEventEmailTheme(false)" /><strong i18n>Default</strong></label>
-              <label><input type="radio" name="event-email-design" [checked]="eventEmailTheme() === 'spotlight'" (change)="setEventEmailTheme(true)" /><strong>Spotlight</strong></label>
-            </div>
-            @if (eventEmailTheme() === 'spotlight') {
-              @if (eventEmailBannerPreview(); as banner) {
-                <img class="talking-editor__email-banner" [src]="banner" alt="" />
-              }
-              <div class="talking-editor__email-buttons">
-                <label class="talking-editor__portrait-button"><span class="material-symbols-outlined" aria-hidden="true">add_photo_alternate</span><span i18n>Upload banner</span><input type="file" accept="image/jpeg,image/png,image/webp" (change)="onEventEmailBannerSelected($any($event.target))" /></label>
-                @if (eventSettingsDraft().name.toLowerCase().includes('ces 2027')) {
-                  <button type="button" class="talking-editor__secondary" (click)="useCesEmailBanner()" i18n>Use CES 2027 artwork</button>
-                }
-                @if (eventEmailBannerPreview()) { <button type="button" class="talking-editor__secondary" (click)="clearEventEmailBanner()" i18n>Remove banner</button> }
-              </div>
-              @if (eventEmailImageError()) { <p class="talking-editor__inline-error" role="alert">{{ eventEmailImageError() }}</p> }
+            <strong i18n>Recap email design</strong>
+            @switch (eventEmailTheme()) {
+              @case ('spotlight') { <small>Spotlight</small> }
+              @case ('custom') { <small>{{ eventEmailTemplateName() }}</small> }
+              @default { <small i18n>Default</small> }
             }
-            <div class="talking-editor__email-template" [class.is-selected]="eventEmailTheme() === 'custom'">
-              <div>
-                <strong i18n>Custom HTML template</strong>
-                @if (eventEmailTemplateName(); as filename) { <small>{{ filename }}</small> }
+            <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+          </summary>
+          <section class="talking-editor__edit-section talking-editor__email-design" aria-labelledby="event-email-design-title">
+            <header class="talking-editor__section-heading">
+              <span class="material-symbols-outlined" aria-hidden="true">mail</span>
+              <span><strong id="event-email-design-title" tabindex="-1" i18n>Recap email design</strong><small i18n>Choose how the recap and itinerary look in a guest’s inbox.</small></span>
+            </header>
+            <fieldset [disabled]="!draftReady() || saving() || eventEmailImageBusy() || eventEmailTemplateBusy()" aria-labelledby="event-email-design-title">
+              <div class="talking-editor__email-options">
+                <label><input type="radio" name="event-email-design" [checked]="!eventSettingsDraft().emailDesign" (change)="setEventEmailTheme(false)" /><strong i18n>Default</strong></label>
+                <label><input type="radio" name="event-email-design" [checked]="eventEmailTheme() === 'spotlight'" (change)="setEventEmailTheme(true)" /><strong>Spotlight</strong></label>
               </div>
-              <small i18n>Upload plain HTML with HTTPS images. Add the marker below to place the recap, or it will appear after your design.</small>
-              <code>{{ eventEmailTemplateSlot }}</code>
-              <div class="talking-editor__email-buttons">
-                <label class="talking-editor__portrait-button"><span class="material-symbols-outlined" aria-hidden="true">upload_file</span><span i18n>Upload HTML template</span><input type="file" accept=".html,.htm,text/html" (change)="onEventEmailTemplateSelected($any($event.target))" /></label>
+              @if (eventEmailTheme() === 'spotlight') {
+                @if (eventEmailBannerPreview(); as banner) {
+                  <img class="talking-editor__email-banner" [src]="banner" alt="" />
+                }
+                <div class="talking-editor__email-buttons">
+                  <label class="talking-editor__portrait-button"><span class="material-symbols-outlined" aria-hidden="true">add_photo_alternate</span><span i18n>Upload banner</span><input type="file" accept="image/jpeg,image/png,image/webp" (change)="onEventEmailBannerSelected($any($event.target))" /></label>
+                  @if (eventSettingsDraft().name.toLowerCase().includes('ces 2027')) {
+                    <button type="button" class="talking-editor__secondary" (click)="useCesEmailBanner()" i18n>Use CES 2027 artwork</button>
+                  }
+                  @if (eventEmailBannerPreview()) { <button type="button" class="talking-editor__secondary" (click)="clearEventEmailBanner()" i18n>Remove banner</button> }
+                </div>
+                @if (eventEmailImageError()) { <p class="talking-editor__inline-error" role="alert">{{ eventEmailImageError() }}</p> }
+              }
+              <div class="talking-editor__email-template" [class.is-selected]="eventEmailTheme() === 'custom'">
+                <div>
+                  <strong i18n>Custom HTML template</strong>
+                  @if (eventEmailTemplateName(); as filename) { <small>{{ filename }}</small> }
+                </div>
+                <small i18n>Upload plain HTML with HTTPS images. Add the marker below to place the recap, or it will appear after your design.</small>
+                <code>{{ eventEmailTemplateSlot }}</code>
+                <div class="talking-editor__email-buttons">
+                  <label class="talking-editor__portrait-button"><span class="material-symbols-outlined" aria-hidden="true">upload_file</span><span i18n>Upload HTML template</span><input type="file" accept=".html,.htm,text/html" (change)="onEventEmailTemplateSelected($any($event.target))" /></label>
+                </div>
+                @if (eventEmailTemplateError()) { <p class="talking-editor__inline-error" role="alert">{{ eventEmailTemplateError() }}</p> }
               </div>
-              @if (eventEmailTemplateError()) { <p class="talking-editor__inline-error" role="alert">{{ eventEmailTemplateError() }}</p> }
+            </fieldset>
+            <div class="talking-editor__email-buttons">
+              <button type="button" class="talking-editor__secondary" aria-controls="event-email-preview" [attr.aria-expanded]="eventEmailPreviewOpen()" (click)="toggleEventEmailPreview()" i18n>Preview</button>
             </div>
-          </fieldset>
-          <div class="talking-editor__email-buttons">
-            <button type="button" class="talking-editor__secondary" aria-controls="event-email-preview" [attr.aria-expanded]="eventEmailPreviewOpen()" (click)="toggleEventEmailPreview()" i18n>Preview</button>
+            @if (eventEmailPreview(); as preview) {
+              <iframe id="event-email-preview" title="Sample recap email" i18n-title sandbox referrerpolicy="no-referrer" [srcdoc]="preview"></iframe>
+            }
+          </section>
+        </details>
+      }
+      @if (canListAvatar() && (mode() === 'new' || selectedAtlas())) {
+        <details class="talking-editor__option">
+          <summary>
+            <span class="material-symbols-outlined" aria-hidden="true">public</span>
+            <strong>Public directory</strong>
+            @if (publishAvatar()) { <small i18n>On</small> } @else { <small i18n>Off</small> }
+            <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+          </summary>
+          <div class="talking-editor__edit-section">
+            <label class="talking-editor__check">
+              <input id="talking-avatar-publication" type="checkbox" [ngModel]="publishAvatar()" (ngModelChange)="publishAvatar.set($event)" />
+              <span i18n>List this avatar in the public directory (optional).</span>
+            </label>
+            <p class="talking-editor__notice" i18n>Visitors can talk to this avatar through your shared board without listing it in the public directory. Private boards remain accessible only to their owner.</p>
           </div>
-          @if (eventEmailPreview(); as preview) {
-            <iframe id="event-email-preview" title="Sample recap email" i18n-title sandbox referrerpolicy="no-referrer" [srcdoc]="preview"></iframe>
-          }
-        </section>
+        </details>
       }
     </div>
 
     <footer class="talking-editor__footer">
-      @let eventIssue = eventStep() === 'event' ? eventSetupIssue() : eventSetupIssue() || eventAvatarIssue();
+      @let eventIssue = eventStep() === 'event' ? visibleEventIssue() : eventSetupIssue() || eventAvatarIssue();
       @if (isEventSetup() && (errorMessage() || eventBusyMessage() || eventIssue?.message)) {
         <p id="event-editor-status" class="talking-editor__draft-state talking-editor__event-status" [class.is-error]="errorMessage() || (!eventBusyMessage() && eventIssue)" aria-live="polite">
           @if (errorMessage() || (!eventBusyMessage() && eventIssue)) { <span class="material-symbols-outlined" aria-hidden="true">error</span> }
           <span>{{ errorMessage() || eventBusyMessage() || eventIssue?.message }}</span>
         </p>
+      } @else if (errorMessage()) {
+        <p class="talking-editor__draft-state talking-editor__error" role="alert">{{ errorMessage() }}</p>
+      } @else if (isInterviewSetup() && interviewStep() === 'questions' && !interviewQuestionsValid()) {
+        <span class="talking-editor__draft-state" role="status">Complete the title, purpose and each question to continue.</span>
       } @else {
       <span class="talking-editor__draft-state" aria-live="polite">
         @if (draftStatus() === 'restored') { <span class="material-symbols-outlined" aria-hidden="true">history</span> Draft restored }
@@ -794,9 +886,11 @@
       <button type="button" class="talking-editor__primary" [disabled]="isEventSetup() ? saving() || !!eventBusyMessage() : !canSave()" [attr.aria-describedby]="isEventSetup() && eventIssue ? 'event-editor-status' : null" (click)="save()">
         @if (saving()) { <span class="material-symbols-outlined talking-editor__spin">progress_activity</span> {{ saveStage() || templateText.message42 }} }
         @else if (conversionLabel()) { <span class="material-symbols-outlined" aria-hidden="true">save</span>{{ conversionLabel() }} }
-        @else { <span class="material-symbols-outlined">{{ isEditing() ? 'save' : 'record_voice_over' }}</span> {{ isEditing() ? templateText.message43 : isRealEstateSetup() ? templateText.message44 : isEventSetup() ? eventEditorTitle() : templateText.message45 }} }
+        @else if (!isEditing() && isInterviewSetup()) { <span class="material-symbols-outlined" aria-hidden="true">{{ cardIcon }}</span>Add Interview Card }
+        @else if (!isEditing() && isAlterEgoSetup()) { <span class="material-symbols-outlined" aria-hidden="true">{{ cardIcon }}</span>Add Alter Ego Card }
+        @else { <span class="material-symbols-outlined" aria-hidden="true">{{ isEditing() ? 'save' : cardIcon }}</span> {{ isEditing() ? templateText.message43 : isRealEstateSetup() ? templateText.message44 : isEventSetup() ? eventEditorTitle() : templateText.message45 }} }
       </button>
       }
     </footer>
   </section>
-</div>
+</dialog>

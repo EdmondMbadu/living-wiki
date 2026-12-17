@@ -9116,7 +9116,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     const songMode = this.isSongBoard(board);
     this.selectedBoardId.set(boardId);
     this.imageUploadError.set(null);
-    this.resetCardWizard(true);
+    this.resetCardWizard(songMode);
     this.cardImageLocked.set(false);
     this.editingCardId.set(null);
     this.editingCardBoardId.set(board.id);
