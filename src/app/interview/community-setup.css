@@ -1,0 +1,125 @@
+:host {
+  display: block;
+}
+fieldset {
+  margin: 18px 0;
+  padding: 16px 18px;
+  border: 1px solid var(--interview-line);
+  background: color-mix(in srgb, var(--interview-green) 4%, var(--interview-surface));
+  border-radius: 16px;
+  min-width: 0;
+}
+legend {
+  padding: 0 6px;
+  font-weight: 700;
+  font-size: 15px;
+}
+.source {
+  font-family: Georgia, serif;
+  font-size: 22px;
+  overflow-wrap: anywhere;
+}
+dialog {
+  color: inherit;
+  background: var(--interview-surface);
+  width: min(520px, 94vw);
+  max-height: 90dvh;
+  border: 1px solid var(--interview-line);
+  border-radius: 22px;
+  padding: 22px;
+}
+dialog::backdrop {
+  background: rgb(12 28 24 / 54%);
+}
+.actions {
+  justify-content: flex-end;
+}
+input,
+select,
+textarea {
+  max-width: 100%;
+  min-width: 0;
+}
+
+fieldset.inline-summary {
+  --summary-accent: var(--success-text, var(--interview-green));
+  margin: 0;
+  padding: 0 1rem;
+  border-color: color-mix(in srgb, var(--summary-accent) 32%, var(--interview-line));
+  background: color-mix(in srgb, var(--summary-accent) 6%, var(--interview-surface));
+}
+
+.summary-toggle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .25rem .875rem;
+  width: 100%;
+  padding: .875rem 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  line-height: 1.4;
+}
+
+.summary-toggle strong {
+  color: var(--summary-accent);
+  font-size: .95rem;
+}
+
+#summary-toggle-hint {
+  color: var(--interview-muted);
+  font-size: .8125rem;
+}
+
+.switch-state {
+  grid-area: 1 / 2 / 3 / 3;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-weight: 650;
+}
+
+.switch-track {
+  display: flex;
+  width: 2.875rem;
+  padding: .1875rem;
+  background: var(--interview-muted);
+  border-radius: 2rem;
+}
+
+.switch-track::before {
+  content: '';
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--surface-strong, white);
+}
+
+[aria-checked='true'] .switch-track {
+  justify-content: flex-end;
+  background: var(--summary-accent);
+}
+
+.summary-toggle + label {
+  border-top: 1px solid var(--interview-line);
+  margin-top: 0;
+  padding-top: .875rem;
+}
+
+@media (max-width: 540px) {
+  .switch-state {
+    grid-row: 1;
+  }
+  #summary-toggle-hint {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (forced-colors: active) {
+  .switch-track {
+    outline: 1px solid ButtonText;
+  }
+  .switch-track::before {
+    background: ButtonText;
+  }
+}

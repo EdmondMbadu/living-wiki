@@ -7415,6 +7415,8 @@
     "3304972143698843178": "이벤트",
     "2919523844472770544": "인터뷰 카드",
     "6634231960955145278": "노래",
-    "4830155644263940201": "{$START_TAG_SPAN}assignment{$CLOSE_TAG_SPAN} 인터뷰 카드"
+    "4830155644263940201": "{$START_TAG_SPAN}assignment{$CLOSE_TAG_SPAN} 인터뷰 카드",
+    "includeCommunitySummaryCard": "커뮤니티 의견 요약 대화 카드 추가",
+    "communitySummaryCardHint": "두 번째 카드가 글이나 음성으로 질문에 답하며, 참여자가 응답을 확정할 때마다 내용이 업데이트됩니다."
   }
 }

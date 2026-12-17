@@ -7415,6 +7415,8 @@
     "3304972143698843178": "Evento",
     "2919523844472770544": "Cartão de entrevista",
     "6634231960955145278": "Música",
-    "4830155644263940201": "{$START_TAG_SPAN}assignment{$CLOSE_TAG_SPAN} Cartão de entrevista"
+    "4830155644263940201": "{$START_TAG_SPAN}assignment{$CLOSE_TAG_SPAN} Cartão de entrevista",
+    "includeCommunitySummaryCard": "Incluir cartão falante com o resumo da comunidade",
+    "communitySummaryCardHint": "Um segundo cartão responde a perguntas por texto ou voz e é atualizado à medida que as pessoas confirmam suas respostas."
   }
 }

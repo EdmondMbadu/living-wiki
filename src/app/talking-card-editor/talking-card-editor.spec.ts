@@ -151,7 +151,7 @@ describe('TalkingCardEditorComponent', () => {
     }).compileComponents();
   });
 
-  it('shows the same connection controls in the editor and existing-interview dialog, with private defaults', async () => {
+  it('offers a visible, opt-in private summary above the questions and keeps the selected card across steps', async () => {
     const card = (id: string, interviewCardId: string): SummaryCardOption => ({
       id, title: id, conversation: {version:1, provider:'atlas', atlasId:'atlas',openingMessage:'Ask about suggestions',
         communitySummary:{version:1, audience:'private', interviewCardId}},
@@ -163,19 +163,101 @@ describe('TalkingCardEditorComponent', () => {
     f.componentRef.setInput('prefill',{experience:'interview', draftKey:'interview'});
     f.detectChanges();
     await f.whenStable();
-    const select: HTMLSelectElement = f.nativeElement.querySelector('app-community-setup select');
-    expect(select.value).toBe('');
+    f.detectChanges();
+    const host = f.nativeElement as HTMLElement;
+    const toggle = host.querySelector<HTMLButtonElement>('app-community-setup [role="switch"]')!;
+    expect(toggle.matches(':disabled')).toBeFalse();
+    expect(host.querySelector('.talking-editor__body')!.firstElementChild?.contains(toggle)).toBeTrue();
+    expect(toggle.textContent).toContain('Include Community Summary Talking Card');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(host.querySelector('app-community-setup select')).toBeNull();
+    toggle.click();
+    await f.whenStable();
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    const select = host.querySelector<HTMLSelectElement>('app-community-setup select')!;
+    expect(select.value).toBe('+new');
+    expect(f.componentInstance.community().audience).toBe('private');
+    expect(host.textContent).toContain('Who can ask about these insights?');
     expect(select.textContent).toContain('Available');
     expect(select.textContent).not.toContain('Occupied');
     expect(select.textContent).not.toContain('Linked');
-    select.value = '+new';
+    select.value = 'Available';
     select.dispatchEvent(new Event('change'));
     await f.whenStable();
-    expect(f.componentInstance.community().audience).toBe('private');
-    expect(f.nativeElement.textContent).toContain('Who can ask about these insights?');
+    toggle.click();
+    await f.whenStable();
+    expect(f.componentInstance.community().choice).toBe('');
+    expect(host.querySelector('app-community-setup select')).toBeNull();
     f.componentInstance.interviewStep.set('avatar');
     f.detectChanges();
-    expect(f.componentInstance.community().choice).toBe('+new');
+    f.componentInstance.interviewStep.set('questions');
+    f.detectChanges();
+    host.querySelector<HTMLButtonElement>('app-community-setup [role="switch"]')!.click();
+    await f.whenStable();
+    expect(f.componentInstance.community().choice).toBe('Available');
+    expect(f.componentInstance.community().greeting).toBe('Ask about suggestions');
+    f.destroy();
+  });
+
+  it('requests a private summary on save without another connection choice on an empty board', async () => {
+    const f = TestBed.createComponent(TalkingCardEditorComponent);
+    const editor = f.componentInstance;
+    f.componentRef.setInput('boardId', 'new-board');
+    f.componentRef.setInput('summaryCards', []);
+    f.componentRef.setInput('prefill', { experience: 'interview', draftKey: 'interview' });
+    const saved = jasmine.createSpy('saved');
+    editor.saved.subscribe(saved);
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+    f.nativeElement.querySelector('app-community-setup [role="switch"]').click();
+    await f.whenStable();
+    expect(f.nativeElement.querySelector('app-community-setup')?.textContent).not.toContain('Connection');
+    f.nativeElement.querySelector('.talking-editor__footer .talking-editor__primary').click();
+    f.detectChanges();
+    expect(editor.interviewStep()).toBe('avatar');
+    editor.selectExistingAtlas('george');
+    await f.whenStable();
+    await editor.save();
+    expect(saved).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+      communityDraft: jasmine.objectContaining({ choice: '+new', audience: 'private', original: '' }),
+    }));
+    await editor.completeSave();
+    f.destroy();
+  });
+
+  it('keeps a linked summary on by default and warns before disconnecting it', async () => {
+    const cards: SummaryCardOption[] = [{
+      id: 'Linked', title: 'Voices', conversation: {
+        version: 1, provider: 'atlas', atlasId: 'george', openingMessage: 'Ask about suggestions',
+        communitySummary: { version: 1, audience: 'private', interviewCardId: 'source' },
+      },
+    }];
+    const f = TestBed.createComponent(TalkingCardEditorComponent);
+    f.componentRef.setInput('boardId', 'board');
+    f.componentRef.setInput('summaryCards', cards);
+    f.componentRef.setInput('editingCard', {
+      id: 'source', title: 'Interview', subtitle: '', imageUrl: '', placement: 'keep',
+      conversation: { version: 1, provider: 'atlas', atlasId: 'george', openingMessage: 'Hello', interview: INTERVIEW_DEFAULTS },
+    });
+    f.detectChanges();
+    // Loading the existing avatar and then its draft happens asynchronously in ngOnInit.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await f.whenStable();
+    f.detectChanges();
+    const toggle: HTMLButtonElement = f.nativeElement.querySelector('app-community-setup [role="switch"]');
+    expect(toggle.matches(':disabled')).toBeFalse();
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(f.componentInstance.community().choice).toBe('Linked');
+    toggle.click();
+    await f.whenStable();
+    expect(f.nativeElement.textContent).toContain('Saving disconnects');
+    expect(f.componentInstance.community().choice).toBe('');
+    expect(f.componentInstance.community().original).toBe('Linked');
+    toggle.click();
+    await f.whenStable();
+    expect(f.componentInstance.community().choice).toBe('Linked');
+    expect(f.nativeElement.textContent).not.toContain('Saving disconnects');
     f.destroy();
 
     const modal = TestBed.createComponent(CommunitySetup);
@@ -189,7 +271,7 @@ describe('TalkingCardEditorComponent', () => {
     modal.componentInstance.choose('');
     modal.detectChanges();
     expect(modal.nativeElement.textContent).toContain('Saving disconnects');
-    modal.componentInstance.choose('Available');
+    modal.componentInstance.choose('Linked');
     expect(modal.componentInstance.draft().greeting).toBe('Ask about suggestions');
     modal.destroy();
   });
@@ -226,6 +308,7 @@ describe('TalkingCardEditorComponent', () => {
         conversionCardId: 'Active-Card', placement: 'keep', atlasId: 'new-avatar',
       }));
       expect(!!saved.calls.mostRecent().args[0].interview).toBe(kind === 'interview');
+      expect(saved.calls.mostRecent().args[0].communityDraft).toBeUndefined();
       await editor.completeSave();
       fixture.destroy();
     });

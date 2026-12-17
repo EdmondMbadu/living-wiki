@@ -25,51 +25,7 @@ import { MIN_COMMUNITY_RESPONSES } from '../../../functions/src/community-summar
   selector: 'app-community-setup',
   imports: [FormsModule, NgTemplateOutlet],
   templateUrl: './community-setup.html',
-  styleUrl: './interview.css',
-  styles: `
-    :host {
-      display: block;
-    }
-    fieldset {
-      margin: 18px 0;
-      padding: 16px 18px;
-      border: 1px solid var(--interview-line);
-      background: color-mix(in srgb, var(--interview-green) 4%, var(--interview-surface));
-      border-radius: 16px;
-      min-width: 0;
-    }
-    legend {
-      padding: 0 6px;
-      font-weight: 700;
-      font-size: 15px;
-    }
-    .source {
-      font-family: Georgia, serif;
-      font-size: 22px;
-      overflow-wrap: anywhere;
-    }
-    dialog {
-      color: inherit;
-      background: var(--interview-surface);
-      width: min(520px, 94vw);
-      max-height: 90dvh;
-      border: 1px solid var(--interview-line);
-      border-radius: 22px;
-      padding: 22px;
-    }
-    dialog::backdrop {
-      background: rgb(12 28 24 / 54%);
-    }
-    .actions {
-      justify-content: flex-end;
-    }
-    input,
-    select,
-    textarea {
-      max-width: 100%;
-      min-width: 0;
-    }
-  `,
+  styleUrls: ['./interview.css', './community-setup.css'],
 })
 export class CommunitySetup {
   readonly cards = input<readonly SummaryCardOption[]>([]);
@@ -99,6 +55,13 @@ export class CommunitySetup {
   }
   update(patch: Partial<CommunityDraft>) {
     this.draft.update((value) => ({ ...value, ...patch }));
+  }
+  toggleSummary() {
+    const { choice, pausedChoice, original } = this.draft();
+    // Keep the selected card and its edits if the switch is turned back on before saving.
+    this.update(choice
+      ? { choice: '', pausedChoice: choice }
+      : { choice: pausedChoice || original || newSummary, pausedChoice: undefined });
   }
   choose(choice: string) {
     const card = this.available().find((c) => c.id === choice);

@@ -7415,6 +7415,8 @@
     "3304972143698843178": "Event",
     "2919523844472770544": "Interviewkarte",
     "6634231960955145278": "Song",
-    "4830155644263940201": "{$START_TAG_SPAN}assignment{$CLOSE_TAG_SPAN} Interviewkarte"
+    "4830155644263940201": "{$START_TAG_SPAN}assignment{$CLOSE_TAG_SPAN} Interviewkarte",
+    "includeCommunitySummaryCard": "Sprechende Karte mit Community-Zusammenfassung hinzufügen",
+    "communitySummaryCardHint": "Eine zweite Karte beantwortet Fragen per Text oder Sprache und wird aktualisiert, sobald Teilnehmende ihre Antworten bestätigen."
   }
 }

@@ -29650,5 +29650,13 @@
   "4830155644263940201": {
     "source": "{$START_TAG_SPAN}assignment{$CLOSE_TAG_SPAN} Interview Card",
     "file": "src/app/boards/boards.html"
+  },
+  "includeCommunitySummaryCard": {
+    "source": "Include Community Summary Talking Card",
+    "file": "src/app/interview/community-setup.html"
+  },
+  "communitySummaryCardHint": {
+    "source": "A second card answers questions by text or voice and updates as people confirm their responses.",
+    "file": "src/app/interview/community-setup.html"
   }
 }

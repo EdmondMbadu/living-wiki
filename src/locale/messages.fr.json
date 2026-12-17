@@ -7415,6 +7415,8 @@
     "3304972143698843178": "Événement",
     "2919523844472770544": "Carte d’entretien",
     "6634231960955145278": "Chanson",
-    "4830155644263940201": "{$START_TAG_SPAN}assignment{$CLOSE_TAG_SPAN} Carte d’entretien"
+    "4830155644263940201": "{$START_TAG_SPAN}assignment{$CLOSE_TAG_SPAN} Carte d’entretien",
+    "includeCommunitySummaryCard": "Ajouter une carte parlante de synthèse des entretiens",
+    "communitySummaryCardHint": "Une seconde carte répond aux questions par écrit ou à l’oral. Elle se met à jour à chaque confirmation de réponses."
   }
 }

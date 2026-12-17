@@ -19,7 +19,7 @@ Choose **Convert to Talking Card** or **Convert to Interview Card** to save the 
 
 ## Community Summary Talking Cards
 
-On a personal board, open **Add card → Interview Card → Questions** and scroll to **Community Summary Talking Card**. Choose **Create a new summary card** or select an available summary on this board. Set the name, welcome, avatar and audience. Save the interview and both cards appear together. The summary initially uses the interviewer’s avatar and voice unless you select another avatar. Voice settings are shared wherever that avatar speaks.
+On a personal board, open **Add card → Interview Card → Questions**. Turn on **Include Community Summary Talking Card** at the top. It starts off for new interviews and stays on for linked interviews. Turning it on creates a private summary when you save. If the board has an available summary, you can select it under **Connection**. Set the name, welcome, avatar and audience. Save the interview and both cards appear together. The summary initially uses the interviewer’s avatar and voice unless you select another avatar. Voice settings are shared wherever that avatar speaks.
 
 For an existing interview, use **Card actions → Community Summary Card**. After linking, choose **Manage Community Summary** to change the audience, switch cards or disconnect. An interview has one summary at a time. Disconnecting hides the summary, removes its knowledge and preserves the original interviews. Disconnected cards can be reused. Duplicates start disconnected. Removing a summary leaves interview records intact.
 

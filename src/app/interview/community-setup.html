@@ -1,24 +1,47 @@
 <ng-template #settings>
-  <fieldset [disabled]="disabled()">
-    <legend>Community Summary Talking Card</legend>
-    <p class="hint">
-      Give this interview a second card that answers questions by text or voice. It updates
-      automatically as people confirm their responses.
-    </p>
-    <label
-      >Connection
-      <select [ngModel]="draft().choice" (ngModelChange)="choose($event)">
-        <option value="">
-          {{ draft().original ? 'Disconnect summary card' : 'No summary card' }}
-        </option>
-        <option [value]="create">Create a new summary card</option>
-        @for (card of available(); track card.id) {
-          <option [value]="card.id">
-            {{ card.id === draft().original ? 'Connected' : 'Link existing' }} · {{ card.title }}
-          </option>
-        }
-      </select>
-    </label>
+  <fieldset [disabled]="disabled()" [class.inline-summary]="!modal()">
+    @if (modal()) {
+      <legend>Community Summary Talking Card</legend>
+      <p class="hint">
+        Give this interview a second card that answers questions by text or voice. It updates
+        automatically as people confirm their responses.
+      </p>
+    } @else {
+      <button
+        type="button"
+        class="summary-toggle"
+        role="switch"
+        [attr.aria-checked]="!!draft().choice"
+        aria-labelledby="summary-toggle-title"
+        aria-describedby="summary-toggle-hint"
+        (click)="toggleSummary()"
+      >
+        <strong id="summary-toggle-title" i18n="@@includeCommunitySummaryCard">Include Community Summary Talking Card</strong>
+        <span class="switch-state" aria-hidden="true">
+          @if (draft().choice) { <span i18n>On</span> } @else { <span i18n>Off</span> }
+          <span class="switch-track"></span>
+        </span>
+        <span id="summary-toggle-hint" i18n="@@communitySummaryCardHint">A second card answers questions by text or voice and updates as people confirm their responses.</span>
+      </button>
+    }
+    @if (modal() || (draft().choice && available().length)) {
+      <label
+        >Connection
+        <select [ngModel]="draft().choice" (ngModelChange)="choose($event)">
+          @if (modal()) {
+            <option value="">
+              {{ draft().original ? 'Disconnect summary card' : 'No summary card' }}
+            </option>
+          }
+          <option [value]="create">Create a new summary card</option>
+          @for (card of available(); track card.id) {
+            <option [value]="card.id">
+              {{ card.id === draft().original ? 'Connected' : 'Link existing' }} · {{ card.title }}
+            </option>
+          }
+        </select>
+      </label>
+    }
     @if (draft().choice) {
       <label
         >Card name
@@ -71,7 +94,7 @@
       }
     }
     @if (draft().original && draft().choice !== draft().original) {
-      <p class="notice">
+      <p class="notice" role="status">
         Saving disconnects the current summary and hides it from visitors. You can link the card
         again later. Interview records are kept.
       </p>

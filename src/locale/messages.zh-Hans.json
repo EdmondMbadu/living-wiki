@@ -7415,6 +7415,8 @@
     "3304972143698843178": "活动",
     "2919523844472770544": "访谈卡",
     "6634231960955145278": "歌曲",
-    "4830155644263940201": "{$START_TAG_SPAN}assignment{$CLOSE_TAG_SPAN} 访谈卡"
+    "4830155644263940201": "{$START_TAG_SPAN}assignment{$CLOSE_TAG_SPAN} 访谈卡",
+    "includeCommunitySummaryCard": "添加社区意见汇总对话卡",
+    "communitySummaryCardHint": "第二张卡片可通过文字或语音回答问题，并在参与者确认答复后自动更新。"
   }
 }

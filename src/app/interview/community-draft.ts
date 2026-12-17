@@ -9,6 +9,7 @@ export type SummaryCardOption = {
 export type CommunityDraft = {
   original: string;
   choice: string;
+  pausedChoice?: string;
   name: string;
   greeting: string;
   audience: CommunitySummary['audience'];
@@ -52,6 +53,7 @@ export function restoreCommunityDraft(value: unknown): CommunityDraft | null {
   return {
     original: data.original,
     choice: data.choice,
+    ...(!data.choice && typeof data.pausedChoice === 'string' ? { pausedChoice: data.pausedChoice } : {}),
     name: data.name.slice(0, 120),
     greeting: data.greeting.slice(0, 500),
     audience: data.audience,

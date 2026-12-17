@@ -49,12 +49,12 @@
         </nav>
         @if (interviewStep() === 'questions') {
           <div class="talking-editor__body">
-            <app-interview-setup [(wizard)]="interviewWizard" [boardId]="boardId()" [(settings)]="interviewDraft" [disabled]="saving() || !draftReady()" />
             @if (summaryCards(); as cards) {
               @if (!interviewWizard()) {
                 <app-community-setup [cards]="cards" [title]="interviewDraft().title" [(draft)]="community" [disabled]="saving() || !draftReady()" />
               }
             }
+            <app-interview-setup [(wizard)]="interviewWizard" [boardId]="boardId()" [(settings)]="interviewDraft" [disabled]="saving() || !draftReady()" />
           </div>
         }
       }
