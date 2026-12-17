@@ -10230,750 +10230,547 @@
   }
 
   @if (cardDialogOpen() && !talkingCardEditorBoard()) {
-    <div class="boards-modal-backdrop" appBackdropDismiss (backdropDismiss)="closeCardDialog()">
-      <section class="boards-modal boards-modal--wide" aria-label="Card form" (click)="$event.stopPropagation()" i18n-aria-label>
-        <div class="boards-modal__head">
-          <div>
+    @let song = isSongCardForm();
+    @let contact = editingListingContactCard();
+    @let general = !song && !contact;
+    @let photos = cardDraftImages();
+    @let parentCard = teamContextId() ? null : editingParentCard();
+    @let busy = cardEditorSaving() || cardTalkDropUploading() || cardPhotosLoading() || cardImageApplying() || cardWizardLoading();
+    <dialog #cardEditor class="card-editor" aria-labelledby="card-editor-title" appBackdropDismiss
+      (backdropDismiss)="!cardEditorSaving() && closeCardDialog()"
+      (cancel)="$event.preventDefault(); !cardEditorSaving() && closeCardDialog()"
+      (keydown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
+      <form class="boards-form" (submit)="submitCardEditor($event)">
+        <header class="card-editor__head">
+          <span class="card-editor__mark material-symbols-outlined" aria-hidden="true">{{ editingCardId() ? 'edit_square' : 'note_add' }}</span>
+          <div class="card-editor__heading">
+            <h2 id="card-editor-title" tabindex="-1" autofocus>
+              {{ editingCardId() ? (song ? 'Edit song' : contact ? 'Edit Contact Card' : templateText.message48) : (song ? 'New song' : templateText.message307) }}
+            </h2>
             @if (relatedCardEditorParent(); as collectionParent) {
-              <p>{{ relatedCardEditingId() ? templateText.message48 : templateText.message307 }}</p>
-              <h3 i18n>Inside {{ collectionParent.title }}</h3>
+              <p i18n>Inside {{ collectionParent.title }}</p>
             } @else {
-              <p>{{ editingCardId() ? (isSongCardForm() ? 'Edit song' : editingListingContactCard() ? 'Edit Contact Card' : 'Edit card') : (isSongCardForm() ? 'New song' : 'New card') }}</p>
-              <h3>{{ selectedBoardTitle() }}</h3>
+              <p>{{ selectedBoardTitle() }}</p>
             }
           </div>
-          <button type="button" class="boards-icon-button" aria-label="Close" (click)="closeCardDialog()" i18n-aria-label>
-            <span class="material-symbols-outlined">close</span>
+          @if (!contact) {
+            <button type="button" class="card-editor__wizard-toggle" [attr.aria-expanded]="cardEditorWizardOpen()"
+              [disabled]="cardEditorSaving()" (click)="cardEditorWizardOpen.set(!cardEditorWizardOpen()); editorBody.scrollTop = 0">
+              <span class="material-symbols-outlined" aria-hidden="true">{{ song ? 'music_note' : 'auto_awesome' }}</span>
+              @if (song) { <span i18n>Song Wizard</span> } @else { <span i18n>Card Wizard</span> }
+            </button>
+          }
+          <button type="button" class="card-editor__close" aria-label="Close" i18n-aria-label
+            [disabled]="cardEditorSaving()" (click)="closeCardDialog()">
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
-        </div>
+        </header>
 
-        <form class="boards-form" (submit)="saveCard($event)">
-          @if (canConvertEditingCard()) {
-            @let conversionBusy = cardPhotosLoading() || cardTalkDropUploading() || cardWizardLoading() || cardImageApplying() || cardImageGenerating() || !cardDraft().title.trim();
-            <section class="related-card-shortcut" aria-label="Convert this card">
-              <span class="related-card-shortcut__mark material-symbols-outlined" aria-hidden="true">record_voice_over</span>
-              <span class="related-card-shortcut__copy">
-                <strong>Convert this card</strong>
-                <em>Keep its content and position. Choose or create an avatar.</em>
-              </span>
-              <span class="related-card-shortcut__actions">
-                <button type="button" class="boards-primary-action" [disabled]="conversionBusy" (click)="saveCard($event, 'talking')" aria-label="Convert to Talking Card">
-                  <span class="material-symbols-outlined" aria-hidden="true">forum</span>
-                  <span>Talking Card</span>
-                </button>
-                <button type="button" class="boards-ghost-action" [disabled]="conversionBusy" (click)="saveCard($event, 'interview')" aria-label="Convert to Interview Card">
-                  <span class="material-symbols-outlined" aria-hidden="true">assignment</span>
-                  <span>Interview Card</span>
-                </button>
-              </span>
-            </section>
-          }
-          @if (!teamContextId()) {
-          @if (editingCardId(); as parentCardId) {
-            @if (editingParentCard(); as parentCard) {
-              <section class="related-card-shortcut" aria-label="Board inside this card" i18n-aria-label>
-                <span class="related-card-shortcut__mark material-symbols-outlined">account_tree</span>
-                <span class="related-card-shortcut__copy">
-                  <small i18n>Board inside</small>
-                  <strong>{{ hasBoardInside(parentCard) ? boardInsideTitle(parentCard) : templateText.message308 }}</strong>
-                  <em>
-                    {{ boardInsideCardCount(parentCard) }}
-                    {{ boardInsideCardCount(parentCard) === 1 ? templateText.message342 : templateText.message343 }}
-                  </em>
-                </span>
-                <span class="related-card-shortcut__actions">
-                  <button type="button" class="boards-primary-action" (click)="openBoardInside(parentCard, $event)">
-                    <span class="material-symbols-outlined">dashboard_customize</span>
-                    <span>{{ hasBoardInside(parentCard) ? templateText.message309 : templateText.message297 }}</span>
-                  </button>
-                </span>
-              </section>
-            }
-          } @else {
-            <section class="related-card-shortcut related-card-shortcut--locked">
-              <span class="related-card-shortcut__mark material-symbols-outlined">account_tree</span>
-              <span class="related-card-shortcut__copy">
-                <strong i18n>Board inside becomes available after this card is saved</strong>
-                <em i18n>Save the card first, then reopen it to create the board inside.</em>
-              </span>
-            </section>
-          }
-
-          }
-          @if (isSongCardForm()) {
-            <section class="boards-card-wizard">
-              <div class="boards-card-wizard__head">
-                <span class="material-symbols-outlined">music_note</span>
-                <div>
-                  <p i18n>Song Wizard</p>
-                  <h4>{{ editingCardId() ? templateText.message310 : templateText.message311 }}</h4>
-                </div>
-              </div>
-              <label>
-                <span i18n>Describe the song</span>
-                <textarea
-                  rows="4"
-                  maxlength="360"
-                  placeholder="Type a song title, artist, album, Spotify link, or a short description..."
-                  [value]="cardWizardPrompt()"
-                  (input)="cardWizardPrompt.set($any($event.target).value)"
-                 i18n-placeholder></textarea>
-              </label>
-              <div class="boards-card-wizard__actions">
-                <button type="button" class="boards-primary-action" [disabled]="!cardWizardCanGenerate()" (click)="runCardWizard()">
-                  <span class="material-symbols-outlined">{{ cardWizardLoading() ? 'progress_activity' : 'auto_awesome' }}</span>
-                  {{ cardWizardLoading() ? templateText.message312 : templateText.message313 }}
-                </button>
-                @if (cardDraft().audioPreviewUrl) {
-                  <button
-                    type="button"
-                    class="boards-ghost-action"
-                    [class.boards-wizard-card__action--playing]="isSongPreviewPlaying(cardDraftPreviewCard(), 'card-draft')"
-                    (click)="toggleSongPreview(cardDraftPreviewCard(), $event, 'card-draft')"
-                  >
-                    <span class="material-symbols-outlined">{{ isSongPreviewPlaying(cardDraftPreviewCard(), 'card-draft') ? 'pause' : 'play_arrow' }}</span>
-                    {{ isSongPreviewPlaying(cardDraftPreviewCard(), 'card-draft') ? templateText.message314 : templateText.message13 }}
-                  </button>
-                }
-              </div>
-              @if (cardWizardError()) {
-                <div class="boards-form__soft-error">{{ cardWizardError() }}</div>
-              }
-            </section>
-
-            <section class="boards-form-section boards-form-section--feature">
-              <div class="boards-form-section__head">
-                <span class="material-symbols-outlined">library_music</span>
-                <div>
-                  <p i18n>Review</p>
-                  <h4 i18n>Verify and save</h4>
-                </div>
-              </div>
-            <section id="card-photo-editor" class="card-memory-gallery" aria-label="Card photo memories" i18n-aria-label>
-              <div class="card-memory-gallery__head">
-                <div>
-                  <span class="card-memory-gallery__eyebrow" i18n><span class="material-symbols-outlined">photo_library</span> Photos & memories</span>
-                  <strong i18n>Add the moments behind this card</strong>
-                  <small i18n>The first photo is the cover. Extra photos automatically appear as memory cards inside Explore.</small>
-                </div>
-                <label class="card-memory-gallery__add">
-                  <span class="material-symbols-outlined">add_photo_alternate</span>
-                  {{ cardDraftImages().length ? templateText.message133 : templateText.message50 }}
-                  <input type="file" accept="image/*" multiple [disabled]="cardPhotosLoading()" (change)="onCardImageSelected($event)" />
-                </label>
-              </div>
-              @if (cardDraftImages().length) {
-                <div class="card-memory-gallery__grid">
-                  @for (photo of cardDraftImages(); track photo; let index = $index) {
-                    <figure [class.card-memory-gallery__item--cover]="index === 0">
-                      <img [src]="photo" [alt]="templateText.message452 + (index + 1)" />
-                      @if (index === 0) { <span i18n>Cover</span> }
-                      <div class="card-memory-gallery__item-actions">
-                        @if (index > 0) {
-                          <button type="button" title="Make cover" [attr.aria-label]="templateText.message453 + (index + 1) + templateText.message454" (click)="makeCardDraftImageCover(index)" i18n-title>
-                            <span class="material-symbols-outlined">wallpaper</span>
-                          </button>
-                        }
-                        <button type="button" title="Remove photo" [attr.aria-label]="templateText.message455 + (index + 1)" (click)="removeCardDraftImage(index)" i18n-title>
-                          <span class="material-symbols-outlined">close</span>
-                        </button>
-                      </div>
-                    </figure>
-                  }
-                  @if (cardDraftImages().length < 12) {
-                    <label class="card-memory-gallery__tile-add">
-                      <span class="material-symbols-outlined">add</span>
-                      <span i18n>Add more</span>
-                      <input type="file" accept="image/*" multiple [disabled]="cardPhotosLoading()" (change)="onCardImageSelected($event)" />
-                    </label>
-                  }
-                </div>
-              }
-            </section>
-            <div class="boards-card-image-actions boards-card-image-actions--creative" aria-label="More ways to add a photo" i18n-aria-label>
-                <button
-                  type="button"
-                  class="boards-card-image-action"
-                  [class.boards-card-image-action--active]="cardImageToolMode() === 'generate'"
-                  [attr.aria-expanded]="cardImageToolMode() === 'generate'"
-                  (click)="openCardImageTool('generate')"
-                 i18n>
-                  <span class="material-symbols-outlined">auto_awesome</span>
-                  Generate
-                </button>
-                <button
-                  type="button"
-                  class="boards-card-image-action"
-                  [class.boards-card-image-action--active]="cardImageToolMode() === 'search'"
-                  [attr.aria-expanded]="cardImageToolMode() === 'search'"
-                  (click)="openCardImageTool('search')"
-                >
-                  <span class="material-symbols-outlined">{{ cardImageSearchLoading() && cardImageToolMode() === 'search' ? 'progress_activity' : 'image_search' }}</span>
-                  {{ cardImageSearchLoading() && cardImageToolMode() === 'search' ? templateText.message315 : templateText.message316 }}
-                </button>
-            </div>
-
-            @if (cardImageToolMode() === 'generate') {
-              <section class="boards-card-image-tool" aria-label="Generate a card picture" i18n-aria-label>
-                <div class="boards-card-image-tool__head">
-                  <span class="material-symbols-outlined">auto_awesome</span>
-                  <div>
-                    <strong i18n>Nano Banana</strong>
-                    <small i18n>Generate original card art</small>
-                  </div>
-                </div>
-                <div class="boards-card-image-tool__prompt">
+        <div class="card-editor__body" #editorBody [inert]="cardEditorSaving()">
+          @if (!contact && cardEditorWizardOpen()) {
+            <section class="card-editor__wizard">
+              @if (song) {
+                <label>
+                  <span i18n>Describe the song</span>
                   <textarea
                     rows="2"
-                    maxlength="700"
-                    placeholder="Describe the picture you want..."
-                    [value]="cardImagePrompt()"
-                    (input)="cardImagePrompt.set($any($event.target).value)"
+                    maxlength="360"
+                    placeholder="Type a song title, artist, album, Spotify link, or a short description..."
+                    [value]="cardWizardPrompt()"
+                    (input)="cardWizardPrompt.set($any($event.target).value)"
                    i18n-placeholder></textarea>
-                  <button type="button" class="boards-primary-action" [disabled]="cardImageGenerating() || cardImagePrompt().trim().length < 3" (click)="generateCardImage()">
-                    <span class="material-symbols-outlined">{{ cardImageGenerating() ? 'progress_activity' : 'auto_awesome' }}</span>
-                    {{ cardImageGenerating() ? templateText.message317 : (cardGeneratedImageUrl() ? 'Generate again' : 'Generate') }}
-                  </button>
-                </div>
-                @if (cardGeneratedImageUrl()) {
-                  <div class="boards-card-image-candidate">
-                    <img [src]="cardGeneratedImageUrl()" alt="Generated card image preview"  i18n-alt/>
-                    <div>
-                      <span>{{ cardGeneratedImageModel() || templateText.message181 }}</span>
-                      <button type="button" class="boards-primary-action" (click)="useGeneratedCardImage()" i18n>
-                        <span class="material-symbols-outlined">check</span>
-                        Add to card
-                      </button>
-                    </div>
-                  </div>
-                }
-                @if (cardImageToolError()) {
-                  <div class="boards-form__soft-error">{{ cardImageToolError() }}</div>
-                }
-              </section>
-            } @else if (cardImageToolMode() === 'search') {
-              <section class="boards-card-image-tool" aria-label="Find a card picture" i18n-aria-label>
-                <div class="boards-card-image-tool__head">
-                  <span class="material-symbols-outlined">image_search</span>
-                  <div>
-                    <strong i18n>Find photo</strong>
-                    <small>{{ cardImageSearchLoading() ? templateText.message318 : templateText.message319 }}</small>
-                  </div>
-                </div>
-                <div class="boards-card-image-searchbox">
-                  <input
-                    type="search"
-                    maxlength="180"
-                    placeholder="Search for a picture..."
-                    [value]="cardImageSearchQuery()"
-                    (input)="cardImageSearchQuery.set($any($event.target).value)"
-                    (keydown.enter)="$event.preventDefault(); searchCardImages()"
-                   i18n-placeholder/>
-                  <button type="button" aria-label="Search pictures" title="Search pictures" [disabled]="cardImageSearchLoading() || cardImageSearchQuery().trim().length < 2" (click)="searchCardImages()" i18n-aria-label i18n-title>
-                    <span class="material-symbols-outlined">{{ cardImageSearchLoading() ? 'progress_activity' : 'search' }}</span>
-                  </button>
-                </div>
-                @if (cardImageSearchLoading()) {
-                  <div class="boards-card-image-searching" role="status" aria-live="polite">
-                    <span class="material-symbols-outlined">progress_activity</span>
-                    <div>
-                      <strong i18n>Searching photos...</strong>
-                      <small i18n>Finding the best matches for {{ cardImageSearchQuery() }}</small>
-                    </div>
-                  </div>
-                }
-                @if (currentCardImageSearchResult(); as result) {
-                  <div class="boards-card-image-browser">
-                    <button type="button" aria-label="Previous picture" (click)="stepCardImageSearch(-1)" i18n-aria-label>
-                      <span class="material-symbols-outlined">chevron_left</span>
-                    </button>
-                    <img [src]="result.imageUrl" [alt]="result.title" />
-                    <button type="button" aria-label="Next picture" (click)="stepCardImageSearch(1)" i18n-aria-label>
-                      <span class="material-symbols-outlined">chevron_right</span>
-                    </button>
-                  </div>
-                  <div class="boards-card-image-browser__meta">
-                    <span>{{ cardImageSearchPosition() }}</span>
-                    @if (result.sourceUrl) {
-                      <a [href]="result.sourceUrl" target="_blank" rel="noopener noreferrer">{{ result.sourceLabel || templateText.message182 }}</a>
-                    } @else {
-                      <span>{{ result.sourceLabel }}</span>
-                    }
-                    <button type="button" class="boards-primary-action" [disabled]="cardImageApplying()" (click)="useSearchedCardImage()">
-                      <span class="material-symbols-outlined">{{ cardImageApplying() ? 'progress_activity' : 'check' }}</span>
-                      {{ cardImageApplying() ? templateText.message320 : templateText.message321 }}
-                    </button>
-                  </div>
-                  <div class="boards-card-image-thumbs" aria-label="Image search results" i18n-aria-label>
-                    @for (item of cardImageSearchResults(); track item.token; let index = $index) {
-                      <button
-                        type="button"
-                        [class.boards-card-image-thumbs__active]="index === cardImageSearchIndex()"
-                        [attr.aria-label]="templateText.message429 + (index + 1)"
-                        [attr.aria-pressed]="index === cardImageSearchIndex()"
-                        (click)="selectCardImageSearchResult(index)"
-                      >
-                        <img [src]="item.thumbnailUrl" alt="" />
-                      </button>
-                    }
-                  </div>
-                }
-                @if (cardImageToolError()) {
-                  <div class="boards-form__soft-error">{{ cardImageToolError() }}</div>
-                }
-              </section>
-            }
-              <div class="boards-form__split">
-                <label>
-                  <span i18n>Song title</span>
-                  <input
-                    type="text"
-                    required
-                    maxlength="80"
-                    placeholder="Song title"
-                    [value]="cardDraft().title"
-                    (input)="updateCardDraft('title', $any($event.target).value)"
-                   i18n-placeholder/>
                 </label>
+              } @else {
                 <label>
-                  <span i18n>Artist</span>
-                  <input
-                    type="text"
-                    maxlength="120"
-                    placeholder="Artist"
-                    [value]="cardDraft().spotifyArtistName || cardDraft().subtitle"
-                    (input)="onSongArtistInput($any($event.target).value)"
-                   i18n-placeholder/>
+                  <span>{{ editingCardId() ? templateText.message322 : templateText.message323 }}</span>
+                  <textarea rows="2" maxlength="360" placeholder="Describe the card" i18n-placeholder
+                    [value]="cardWizardPrompt()" (input)="cardWizardPrompt.set($any($event.target).value)"></textarea>
                 </label>
-              </div>
-              <label>
-                <span i18n>Album</span>
-                <input
-                  type="text"
-                  maxlength="140"
-                  placeholder="Album"
-                  [value]="cardDraft().spotifyAlbumName"
-                  (input)="updateCardDraft('spotifyAlbumName', $any($event.target).value)"
-                 i18n-placeholder/>
-              </label>
-              <label>
-                <span i18n>Notes</span>
-                <textarea
-                  rows="3"
-                  placeholder="Why this song belongs here."
-                  [value]="cardDraft().notes"
-                  (input)="updateCardDraft('notes', $any($event.target).value)"
-                 i18n-placeholder></textarea>
-              </label>
-              @if (cardDraft().spotifyTrackUrl) {
-                <a class="boards-ghost-action" [href]="cardDraft().spotifyTrackUrl" target="_blank" rel="noopener" i18n>
-                  <span class="material-symbols-outlined">open_in_new</span>
-                  Open Spotify
-                </a>
               }
+              <button type="button" class="boards-primary-action" [disabled]="!cardWizardCanGenerate()" (click)="runCardWizard()">
+                <span class="material-symbols-outlined" aria-hidden="true">{{ cardWizardLoading() ? 'progress_activity' : 'auto_awesome' }}</span>
+                {{ cardWizardLoading() ? templateText.message312 : song ? templateText.message313 : templateText.message324 }}
+              </button>
             </section>
+          }
+          @if (cardWizardError()) {
+            <div class="boards-form__soft-error" role="alert">{{ cardWizardError() }}</div>
+          }
 
-          } @else {
-            @if (!editingListingContactCard()) {
-              <section class="boards-card-wizard">
-              <div class="boards-card-wizard__head">
-                <span class="material-symbols-outlined">auto_awesome</span>
-                <div>
-                  <p i18n>Card Wizard</p>
-                  <h4>{{ editingCardId() ? templateText.message322 : templateText.message323 }}</h4>
+          <div class="card-editor__main">
+            <div class="card-editor__fields">
+              @if (song) {
+                <div class="boards-form__split">
+                  <label>
+                    <span i18n>Song title</span>
+                    <input
+                      type="text"
+                      required
+                      pattern=".*\S.*"
+                      maxlength="80"
+                      placeholder="Song title"
+                      [value]="cardDraft().title"
+                      (input)="updateCardDraft('title', $any($event.target).value)"
+                     i18n-placeholder/>
+                  </label>
+                  <label>
+                    <span i18n>Artist</span>
+                    <input
+                      type="text"
+                      maxlength="120"
+                      placeholder="Artist"
+                      [value]="cardDraft().spotifyArtistName || cardDraft().subtitle"
+                      (input)="onSongArtistInput($any($event.target).value)"
+                     i18n-placeholder/>
+                  </label>
                 </div>
-              </div>
-              <label>
-                <span i18n>Describe the card</span>
-                <textarea
-                  rows="4"
-                  maxlength="360"
-                  placeholder="Type a place, restaurant, idea, memory, shop, or anything you want on this board..."
-                  [value]="cardWizardPrompt()"
-                  (input)="cardWizardPrompt.set($any($event.target).value)"
-                 i18n-placeholder></textarea>
-              </label>
-              <div class="boards-card-wizard__actions">
-                <button type="button" class="boards-primary-action" [disabled]="!cardWizardCanGenerate()" (click)="runCardWizard()">
-                  <span class="material-symbols-outlined">{{ cardWizardLoading() ? 'progress_activity' : 'auto_awesome' }}</span>
-                  {{ cardWizardLoading() ? templateText.message312 : templateText.message324 }}
-                </button>
-              </div>
-              @if (cardWizardError()) {
-                <div class="boards-form__soft-error">{{ cardWizardError() }}</div>
-              }
-              </section>
-            }
-
-            <section class="boards-form-section boards-form-section--feature">
-              <div class="boards-form-section__head">
-                <span class="material-symbols-outlined">{{ editingListingContactCard() ? 'contact_mail' : 'sticky_note_2' }}</span>
-                <div>
-                  <p i18n>Review</p>
-                  <h4>{{ editingListingContactCard() ? templateText.message325 : templateText.message326 }}</h4>
-                </div>
-              </div>
-            @if (editingListingContactCard()) {
-              <div class="special-card-editor__purpose">
-                <span class="material-symbols-outlined">contact_phone</span>
-                <span>
-                  <strong i18n>Restore the Call and Email buttons</strong>
-                  <small i18n>Add at least a phone number or email address. These details are saved separately from the narration.</small>
-                </span>
-              </div>
-              <div class="special-card-editor__split">
                 <label>
-                  <span i18n>Name</span>
-                  <input
-                    type="text"
-                    required
-                    maxlength="120"
-                    autocomplete="name"
-                    placeholder="Taylor Thornton"
-                    [value]="cardDraft().contactName"
-                    (input)="updateContactCardDraft('contactName', $any($event.target).value)"
-                   i18n-placeholder/>
-                </label>
-                <label>
-                  <span i18n>Organization <small>(optional)</small></span>
+                  <span i18n>Album</span>
                   <input
                     type="text"
                     maxlength="140"
-                    autocomplete="organization"
-                    placeholder="Realty company"
-                    [value]="cardDraft().contactOrganization"
-                    (input)="updateContactCardDraft('contactOrganization', $any($event.target).value)"
+                    placeholder="Album"
+                    [value]="cardDraft().spotifyAlbumName"
+                    (input)="updateCardDraft('spotifyAlbumName', $any($event.target).value)"
                    i18n-placeholder/>
                 </label>
-                <label>
-                  <span i18n>Phone</span>
-                  <input
-                    type="tel"
-                    maxlength="60"
-                    autocomplete="tel"
-                    placeholder="(303) 555-0198"
-                    [value]="cardDraft().contactPhone"
-                    (input)="updateContactCardDraft('contactPhone', $any($event.target).value)"
-                  />
-                </label>
-                <label>
-                  <span i18n>Email</span>
-                  <input
-                    type="email"
-                    maxlength="180"
-                    autocomplete="email"
-                    placeholder="taylor@example.com"
-                    [value]="cardDraft().contactEmail"
-                    (input)="updateContactCardDraft('contactEmail', $any($event.target).value)"
-                   i18n-placeholder/>
-                </label>
-              </div>
-              <label>
-                <span i18n>Script / narration <small>(optional)</small></span>
-                <textarea
-                  rows="5"
-                  placeholder="What should this card say when it is read aloud?"
-                  [value]="cardDraft().notes"
-                  (input)="updateContactCardDraft('notes', $any($event.target).value)"
-                 i18n-placeholder></textarea>
-                <small i18n>If left blank, LivingWiki creates a short invitation using the contact details above.</small>
-              </label>
-            }
-            <section id="card-photo-editor" class="card-memory-gallery" aria-label="Card photo memories" i18n-aria-label>
-              <div class="card-memory-gallery__head">
-                <div>
-                  <span class="card-memory-gallery__eyebrow" i18n><span class="material-symbols-outlined">photo_library</span> Photo memories</span>
-                  <strong i18n>Add the moments behind this card</strong>
-                  <small i18n>Choose several photos now or come back anytime. The first photo is the card cover.</small>
-                </div>
-                <label class="card-memory-gallery__add">
-                  <span class="material-symbols-outlined">add_photo_alternate</span>
-                  {{ cardDraftImages().length ? templateText.message133 : templateText.message50 }}
-                  <input type="file" accept="image/*" multiple [disabled]="cardPhotosLoading()" (change)="onCardImageSelected($event)" />
-                </label>
-              </div>
-              @if (cardDraftImages().length) {
-                <div class="card-memory-gallery__grid">
-                  @for (photo of cardDraftImages(); track photo; let index = $index) {
-                    <figure [class.card-memory-gallery__item--cover]="index === 0">
-                      <img [src]="photo" [alt]="templateText.message452 + (index + 1)" />
-                      @if (index === 0) { <span i18n>Cover</span> }
-                      <div class="card-memory-gallery__item-actions">
-                        @if (index > 0) {
-                          <button type="button" title="Make cover" [attr.aria-label]="templateText.message453 + (index + 1) + templateText.message454" (click)="makeCardDraftImageCover(index)" i18n-title>
-                            <span class="material-symbols-outlined">wallpaper</span>
-                          </button>
-                        }
-                        <button type="button" title="Remove photo" [attr.aria-label]="templateText.message455 + (index + 1)" (click)="removeCardDraftImage(index)" i18n-title>
-                          <span class="material-symbols-outlined">close</span>
-                        </button>
-                      </div>
-                    </figure>
-                  }
-                  @if (cardDraftImages().length < 12) {
-                    <label class="card-memory-gallery__tile-add">
-                      <span class="material-symbols-outlined">add</span>
-                      <span i18n>Add more</span>
-                      <input type="file" accept="image/*" multiple [disabled]="cardPhotosLoading()" (change)="onCardImageSelected($event)" />
-                    </label>
-                  }
-                </div>
-              }
-            </section>
-            @if (selectedBoard()?.kind === 'off-grid' || cardDraft().talkDrop) {
-              <app-talk-drop [editable]="true" [video]="cardDraft().talkDrop ?? null" [poster]="cardDraft().imageUrl"
-                (videoChange)="setCardTalkDrop($event)" (uploadingChange)="cardTalkDropUploading.set($event)" />
-            }
-            <div class="boards-card-image-actions boards-card-image-actions--creative" aria-label="More ways to add a photo" i18n-aria-label>
-                <button
-                  type="button"
-                  class="boards-card-image-action"
-                  [class.boards-card-image-action--active]="cardImageToolMode() === 'generate'"
-                  [attr.aria-expanded]="cardImageToolMode() === 'generate'"
-                  (click)="openCardImageTool('generate')"
-                 i18n>
-                  <span class="material-symbols-outlined">auto_awesome</span>
-                  Generate
-                </button>
-                <button
-                  type="button"
-                  class="boards-card-image-action"
-                  [class.boards-card-image-action--active]="cardImageToolMode() === 'search'"
-                  [attr.aria-expanded]="cardImageToolMode() === 'search'"
-                  (click)="openCardImageTool('search')"
-                >
-                  <span class="material-symbols-outlined">{{ cardImageSearchLoading() && cardImageToolMode() === 'search' ? 'progress_activity' : 'image_search' }}</span>
-                  {{ cardImageSearchLoading() && cardImageToolMode() === 'search' ? templateText.message315 : templateText.message316 }}
-                </button>
-            </div>
-
-            @if (cardImageToolMode() === 'generate') {
-              <section class="boards-card-image-tool" aria-label="Generate a card picture" i18n-aria-label>
-                <div class="boards-card-image-tool__head">
-                  <span class="material-symbols-outlined">auto_awesome</span>
-                  <div>
-                    <strong i18n>Nano Banana</strong>
-                    <small i18n>Generate original card art</small>
-                  </div>
-                </div>
-                <div class="boards-card-image-tool__prompt">
+                <label class="card-editor__notes">
+                  <span i18n>Notes</span>
                   <textarea
-                    rows="2"
-                    maxlength="700"
-                    placeholder="Describe the picture you want..."
-                    [value]="cardImagePrompt()"
-                    (input)="cardImagePrompt.set($any($event.target).value)"
+                    rows="3"
+                    placeholder="Why this song belongs here."
+                    [value]="cardDraft().notes"
+                    (input)="updateCardDraft('notes', $any($event.target).value)"
                    i18n-placeholder></textarea>
-                  <button type="button" class="boards-primary-action" [disabled]="cardImageGenerating() || cardImagePrompt().trim().length < 3" (click)="generateCardImage()">
-                    <span class="material-symbols-outlined">{{ cardImageGenerating() ? 'progress_activity' : 'auto_awesome' }}</span>
-                    {{ cardImageGenerating() ? templateText.message317 : (cardGeneratedImageUrl() ? 'Generate again' : 'Generate') }}
-                  </button>
-                </div>
-                @if (cardGeneratedImageUrl()) {
-                  <div class="boards-card-image-candidate">
-                    <img [src]="cardGeneratedImageUrl()" alt="Generated card image preview"  i18n-alt/>
-                    <div>
-                      <span>{{ cardGeneratedImageModel() || templateText.message181 }}</span>
-                      <button type="button" class="boards-primary-action" (click)="useGeneratedCardImage()" i18n>
-                        <span class="material-symbols-outlined">check</span>
-                        Add to card
-                      </button>
-                    </div>
-                  </div>
-                }
-                @if (cardImageToolError()) {
-                  <div class="boards-form__soft-error">{{ cardImageToolError() }}</div>
-                }
-              </section>
-            } @else if (cardImageToolMode() === 'search') {
-              <section class="boards-card-image-tool" aria-label="Find a card picture" i18n-aria-label>
-                <div class="boards-card-image-tool__head">
-                  <span class="material-symbols-outlined">image_search</span>
-                  <div>
-                    <strong i18n>Find photo</strong>
-                    <small>{{ cardImageSearchLoading() ? templateText.message318 : templateText.message319 }}</small>
-                  </div>
-                </div>
-                <div class="boards-card-image-searchbox">
-                  <input
-                    type="search"
-                    maxlength="180"
-                    placeholder="Search for a picture..."
-                    [value]="cardImageSearchQuery()"
-                    (input)="cardImageSearchQuery.set($any($event.target).value)"
-                    (keydown.enter)="$event.preventDefault(); searchCardImages()"
-                   i18n-placeholder/>
-                  <button type="button" aria-label="Search pictures" title="Search pictures" [disabled]="cardImageSearchLoading() || cardImageSearchQuery().trim().length < 2" (click)="searchCardImages()" i18n-aria-label i18n-title>
-                    <span class="material-symbols-outlined">{{ cardImageSearchLoading() ? 'progress_activity' : 'search' }}</span>
-                  </button>
-                </div>
-                @if (cardImageSearchLoading()) {
-                  <div class="boards-card-image-searching" role="status" aria-live="polite">
-                    <span class="material-symbols-outlined">progress_activity</span>
-                    <div>
-                      <strong i18n>Searching photos...</strong>
-                      <small i18n>Finding the best matches for {{ cardImageSearchQuery() }}</small>
-                    </div>
-                  </div>
-                }
-                @if (currentCardImageSearchResult(); as result) {
-                  <div class="boards-card-image-browser">
-                    <button type="button" aria-label="Previous picture" (click)="stepCardImageSearch(-1)" i18n-aria-label>
-                      <span class="material-symbols-outlined">chevron_left</span>
+                </label>
+                <div class="card-editor__buttons">
+                  @if (cardDraft().audioPreviewUrl) {
+                    <button
+                      type="button"
+                      class="boards-ghost-action"
+                      [class.boards-wizard-card__action--playing]="isSongPreviewPlaying(cardDraftPreviewCard(), 'card-draft')"
+                      (click)="toggleSongPreview(cardDraftPreviewCard(), $event, 'card-draft')"
+                    >
+                      <span class="material-symbols-outlined">{{ isSongPreviewPlaying(cardDraftPreviewCard(), 'card-draft') ? 'pause' : 'play_arrow' }}</span>
+                      {{ isSongPreviewPlaying(cardDraftPreviewCard(), 'card-draft') ? templateText.message314 : templateText.message13 }}
                     </button>
-                    <img [src]="result.imageUrl" [alt]="result.title" />
-                    <button type="button" aria-label="Next picture" (click)="stepCardImageSearch(1)" i18n-aria-label>
-                      <span class="material-symbols-outlined">chevron_right</span>
-                    </button>
-                  </div>
-                  <div class="boards-card-image-browser__meta">
-                    <span>{{ cardImageSearchPosition() }}</span>
-                    @if (result.sourceUrl) {
-                      <a [href]="result.sourceUrl" target="_blank" rel="noopener noreferrer">{{ result.sourceLabel || templateText.message182 }}</a>
-                    } @else {
-                      <span>{{ result.sourceLabel }}</span>
-                    }
-                    <button type="button" class="boards-primary-action" [disabled]="cardImageApplying()" (click)="useSearchedCardImage()">
-                      <span class="material-symbols-outlined">{{ cardImageApplying() ? 'progress_activity' : 'check' }}</span>
-                      {{ cardImageApplying() ? templateText.message320 : templateText.message321 }}
-                    </button>
-                  </div>
-                  <div class="boards-card-image-thumbs" aria-label="Image search results" i18n-aria-label>
-                    @for (item of cardImageSearchResults(); track item.token; let index = $index) {
-                      <button
-                        type="button"
-                        [class.boards-card-image-thumbs__active]="index === cardImageSearchIndex()"
-                        [attr.aria-label]="templateText.message429 + (index + 1)"
-                        [attr.aria-pressed]="index === cardImageSearchIndex()"
-                        (click)="selectCardImageSearchResult(index)"
-                      >
-                        <img [src]="item.thumbnailUrl" alt="" />
-                      </button>
-                    }
-                  </div>
-                }
-                @if (cardImageToolError()) {
-                  <div class="boards-form__soft-error">{{ cardImageToolError() }}</div>
-                }
-              </section>
-            }
-              @if (!editingListingContactCard()) {
-                <div class="boards-form__split">
+                  }
+                  @if (cardDraft().spotifyTrackUrl) {
+                    <a class="boards-ghost-action" [href]="cardDraft().spotifyTrackUrl" target="_blank" rel="noopener" i18n>
+                      <span class="material-symbols-outlined">open_in_new</span>
+                      Open Spotify
+                    </a>
+                  }
+                </div>
+              } @else if (contact) {
+                <div class="special-card-editor__purpose">
+                  <span class="material-symbols-outlined">contact_phone</span>
+                  <span>
+                    <strong i18n>Restore the Call and Email buttons</strong>
+                    <small i18n>Add at least a phone number or email address. These details are saved separately from the narration.</small>
+                  </span>
+                </div>
+                <div class="special-card-editor__split">
+                  <label>
+                    <span i18n>Name</span>
+                    <input
+                      type="text"
+                      required
+                      maxlength="120"
+                      autocomplete="name"
+                      placeholder="Taylor Thornton"
+                      [value]="cardDraft().contactName"
+                      (input)="updateContactCardDraft('contactName', $any($event.target).value)"
+                     i18n-placeholder/>
+                  </label>
+                  <label>
+                    <span i18n>Organization <small>(optional)</small></span>
+                    <input
+                      type="text"
+                      maxlength="140"
+                      autocomplete="organization"
+                      placeholder="Realty company"
+                      [value]="cardDraft().contactOrganization"
+                      (input)="updateContactCardDraft('contactOrganization', $any($event.target).value)"
+                     i18n-placeholder/>
+                  </label>
+                  <label>
+                    <span i18n>Phone</span>
+                    <input
+                      type="tel"
+                      maxlength="60"
+                      autocomplete="tel"
+                      placeholder="(303) 555-0198"
+                      [value]="cardDraft().contactPhone"
+                      (input)="updateContactCardDraft('contactPhone', $any($event.target).value)"
+                    />
+                  </label>
+                  <label>
+                    <span i18n>Email</span>
+                    <input
+                      type="email"
+                      maxlength="180"
+                      autocomplete="email"
+                      placeholder="taylor@example.com"
+                      [value]="cardDraft().contactEmail"
+                      (input)="updateContactCardDraft('contactEmail', $any($event.target).value)"
+                     i18n-placeholder/>
+                  </label>
+                </div>
+                <label>
+                  <span i18n>Script / narration <small>(optional)</small></span>
+                  <textarea
+                    rows="5"
+                    placeholder="What should this card say when it is read aloud?"
+                    [value]="cardDraft().notes"
+                    (input)="updateContactCardDraft('notes', $any($event.target).value)"
+                   i18n-placeholder></textarea>
+                  <small i18n>If left blank, LivingWiki creates a short invitation using the contact details above.</small>
+                </label>
+              } @else {
                 <label>
                   <span i18n>Title</span>
-                  <input
-                    type="text"
-                    required
-                    maxlength="80"
-                    placeholder="Grand Lux Cafe"
-                    [value]="cardDraft().title"
-                    (input)="updateCardDraft('title', $any($event.target).value)"
-                   i18n-placeholder/>
+                  <input type="text" required pattern=".*\S.*" maxlength="80" placeholder="Card title" i18n-placeholder
+                    [value]="cardDraft().title" (input)="updateCardDraft('title', $any($event.target).value)" />
                 </label>
-                <label>
-                  <span i18n>Subtitle</span>
-                  <input
-                    type="text"
-                    maxlength="90"
-                    placeholder="Venetian Las Vegas"
-                    [value]="cardDraft().subtitle"
-                    (input)="updateCardDraft('subtitle', $any($event.target).value)"
-                   i18n-placeholder/>
-                </label>
-              </div>
-              <label>
-                @if (isEditingPhotoStoryCard()) {
-                  <span i18n>Story / narration <small>Shown on the card and read aloud in the Stack.</small></span>
-                } @else if (cardDraft().tourSequence) {
-                  <span i18n>Notes</span>
-                } @else {
-                  <span i18n="@@cardNotesSpokenLabel">Notes / spoken text</span>
-                }
-                <textarea
-                  rows="3"
-                  [placeholder]="isEditingPhotoStoryCard() ? templateText.message456 : templateText.message457"
-                  [value]="cardDraft().notes"
-                  (input)="updateCardDraft('notes', $any($event.target).value)"
-                ></textarea>
-              </label>
-              <label class="card-youtube-field">
-                <span i18n>YouTube video <small>(optional)</small></span>
-                <input
-                  type="url"
-                  inputmode="url"
-                  maxlength="500"
-                  placeholder="https://www.youtube.com/watch?v=..."
-                  [value]="cardDraft().youtubeReference"
-                  (input)="onCardYoutubeReferenceInput($any($event.target).value)"
-                 i18n-placeholder/>
-                @if (cardDraft().youtubeVideoId) {
-                  <small class="card-youtube-field__ready">
-                    <span class="material-symbols-outlined">smart_display</span>
-                    {{ cardDraft().youtubeVideoTitle || templateText.message327 }}
-                    @if (cardDraft().youtubeChannelTitle) { · {{ cardDraft().youtubeChannelTitle }} }
-                  </small>
-                } @else {
-                  <small i18n>The video will play inside LivingWiki without replacing this card’s image.</small>
-                }
-              </label>
-              <label>
-                <span i18n>what3words address <small>(optional)</small></span>
-                <input
-                  type="text"
-                  maxlength="240"
-                  placeholder="///filled.count.soap"
-                  [value]="cardDraft().what3wordsAddress"
-                  (input)="updateCardDraft('what3wordsAddress', $any($event.target).value)"
-                 i18n-placeholder/>
-                @if (cardDraft().what3wordsAddress.trim() && !what3wordsUrlFor(cardDraft())) {
-                  <small class="off-grid-address-error" i18n>Use exactly three words separated by periods.</small>
-                }
-              </label>
-              <label>
-                <span i18n>Category</span>
-                <select
-                  [value]="cardDraft().type"
-                  (change)="updateCardDraft('type', $any($event.target).value)"
-                >
-                  @for (type of cardTypes; track type.id) {
-                    <option [value]="type.id" [selected]="type.id === cardDraft().type">{{ type.label }}</option>
+                <div class="card-editor__pair">
+                  <label>
+                    <span i18n>Subtitle</span>
+                    <input type="text" maxlength="90" placeholder="Optional" i18n-placeholder
+                      [value]="cardDraft().subtitle" (input)="updateCardDraft('subtitle', $any($event.target).value)" />
+                  </label>
+                  <label class="card-editor__category">
+                    <span i18n>Category</span>
+                    <select [value]="cardDraft().type" (change)="updateCardDraft('type', $any($event.target).value)">
+                      @for (type of cardTypes; track type.id) {
+                        <option [value]="type.id" [selected]="type.id === cardDraft().type">{{ type.label }}</option>
+                      }
+                    </select>
+                    <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+                  </label>
+                </div>
+                <label class="card-editor__notes">
+                  @if (isEditingPhotoStoryCard()) {
+                    <span i18n>Story / narration <small>Shown on the card and read aloud in the Stack.</small></span>
+                  } @else if (cardDraft().tourSequence) {
+                    <span i18n>Notes</span>
+                  } @else {
+                    <span i18n="@@cardNotesSpokenLabel">Notes / spoken text</span>
                   }
-                </select>
+                  <textarea
+                    rows="5"
+                    [placeholder]="isEditingPhotoStoryCard() ? templateText.message456 : templateText.message457"
+                    [value]="cardDraft().notes"
+                    (input)="updateCardDraft('notes', $any($event.target).value)"
+                  ></textarea>
                 </label>
               }
+            </div>
+
+            <section id="card-photo-editor" class="card-editor__photos" aria-label="Card photo memories" i18n-aria-label>
+              <div class="card-editor__photo-heading">
+                <span>{{ templateText.message349 }}</span>
+                <small aria-live="polite">{{ photos.length }} @if (photos.length <= cardPhotoLimit) { / {{ cardPhotoLimit }} }</small>
+              </div>
+              @if (photos.length) {
+                <figure class="card-editor__cover">
+                  <img [src]="photos[0]" [alt]="templateText.message452 + 1" />
+                  <figcaption i18n>Cover</figcaption>
+                  <button type="button" class="card-editor__remove" title="Remove photo" i18n-title
+                    [attr.aria-label]="templateText.message455 + 1" (click)="removeCardDraftImage(0)">
+                    <span class="material-symbols-outlined" aria-hidden="true">close</span>
+                  </button>
+                </figure>
+              }
+              @if (photos.length < cardPhotoLimit) {
+                <input #photoInput type="file" accept="image/*" multiple hidden [disabled]="cardPhotosLoading()" (change)="onCardImageSelected($event)" />
+                <button type="button" class="card-editor__upload" [class.card-editor__upload--empty]="!photos.length"
+                  [disabled]="cardPhotosLoading()" (click)="photoInput.click()">
+                  <span class="material-symbols-outlined" aria-hidden="true">{{ cardPhotosLoading() ? 'progress_activity' : 'add_photo_alternate' }}</span>
+                  {{ cardPhotosLoading() ? templateText.message320 : templateText.message50 }}
+                </button>
+                <div class="card-editor__photo-actions">
+                  <button type="button" [attr.aria-expanded]="cardImageToolMode() === 'search'" (click)="openCardImageTool('search')">
+                    <span class="material-symbols-outlined" aria-hidden="true">image_search</span>
+                    {{ cardImageSearchLoading() && cardImageToolMode() === 'search' ? templateText.message315 : templateText.message316 }}
+                  </button>
+                  <button type="button" [attr.aria-expanded]="cardImageToolMode() === 'generate'" (click)="openCardImageTool('generate')" i18n>
+                    <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+                    Generate
+                  </button>
+                </div>
+              }
             </section>
-
-          }
-
-          @if (cardDraftSupportsLiveDisplayText()) {
-            <label>
-              <span id="live-card-display-text-label" i18n="@@liveCardDisplayTextLabel">Live View display text (optional)</span>
-              <textarea
-                rows="2"
-                [maxLength]="liveCardDisplayTextLimit"
-                [value]="cardDraft().liveDisplayText"
-                (input)="updateCardDraft('liveDisplayText', $any($event.target).value)"
-                aria-labelledby="live-card-display-text-label"
-                aria-describedby="live-card-display-text-hint"
-              ></textarea>
-              <small id="live-card-display-text-hint" i18n="@@liveCardDisplayTextHint">Shown on the tile. Leave blank to use an automatic preview.</small>
-            </label>
-          }
-
-          @if (imageUploadError()) {
-            <div class="boards-form__error">{{ imageUploadError() }}</div>
-          }
-
-          <div class="boards-form__actions">
-            <button type="button" class="boards-ghost-action" (click)="closeCardDialog()" i18n>Cancel</button>
-            <button type="submit" class="boards-primary-action" [disabled]="cardTalkDropUploading() || cardPhotosLoading()">
-              <span class="material-symbols-outlined">check</span>
-              <span>{{ isSongCardForm() ? templateText.message328 : editingListingContactCard() ? templateText.message329 : templateText.message330 }}</span>
-            </button>
           </div>
-        </form>
-      </section>
-    </div>
+
+          @if (photos.length > 1) {
+            <div class="card-editor__gallery">
+              @for (photo of photos.slice(1); track photo; let index = $index) {
+                <figure>
+                  <img [src]="photo" [alt]="templateText.message452 + (index + 2)" loading="lazy" />
+                  <button type="button" class="card-editor__remove" title="Remove photo" i18n-title
+                    [attr.aria-label]="templateText.message455 + (index + 2)" (click)="removeCardDraftImage(index + 1)">
+                    <span class="material-symbols-outlined" aria-hidden="true">close</span>
+                  </button>
+                  <button type="button" class="card-editor__make-cover" [attr.aria-label]="templateText.message453 + (index + 2) + templateText.message454"
+                    (click)="makeCardDraftImageCover(index + 1)" i18n>Make cover</button>
+                </figure>
+              }
+            </div>
+          }
+
+          @if (cardImageToolMode() === 'generate') {
+            <section #cardImageTool class="boards-card-image-tool" aria-label="Generate a card picture" i18n-aria-label>
+              <div class="boards-card-image-tool__head">
+                <span class="material-symbols-outlined">auto_awesome</span>
+                <div>
+                  <strong i18n>Nano Banana</strong>
+                  <small i18n>Generate original card art</small>
+                </div>
+              </div>
+              <div class="boards-card-image-tool__prompt">
+                <textarea
+                  rows="2"
+                  maxlength="700"
+                  placeholder="Describe the picture you want..."
+                  [value]="cardImagePrompt()"
+                  (input)="cardImagePrompt.set($any($event.target).value)"
+                 i18n-placeholder></textarea>
+                <button type="button" class="boards-primary-action" [disabled]="cardImageGenerating() || cardImagePrompt().trim().length < 3" (click)="generateCardImage()">
+                  <span class="material-symbols-outlined">{{ cardImageGenerating() ? 'progress_activity' : 'auto_awesome' }}</span>
+                  {{ cardImageGenerating() ? templateText.message317 : (cardGeneratedImageUrl() ? 'Generate again' : 'Generate') }}
+                </button>
+              </div>
+              @if (cardGeneratedImageUrl()) {
+                <div class="boards-card-image-candidate">
+                  <img [src]="cardGeneratedImageUrl()" alt="Generated card image preview"  i18n-alt/>
+                  <div>
+                    <span>{{ cardGeneratedImageModel() || templateText.message181 }}</span>
+                    <button type="button" class="boards-primary-action" (click)="useGeneratedCardImage()" i18n>
+                      <span class="material-symbols-outlined">check</span>
+                      Add to card
+                    </button>
+                  </div>
+                </div>
+              }
+              @if (cardImageToolError()) {
+                <div class="boards-form__soft-error" role="alert">{{ cardImageToolError() }}</div>
+              }
+            </section>
+          } @else if (cardImageToolMode() === 'search') {
+            <section #cardImageTool class="boards-card-image-tool" aria-label="Find a card picture" i18n-aria-label>
+              <div class="boards-card-image-tool__head">
+                <span class="material-symbols-outlined">image_search</span>
+                <div>
+                  <strong i18n>Find photo</strong>
+                  <small>{{ cardImageSearchLoading() ? templateText.message318 : templateText.message319 }}</small>
+                </div>
+              </div>
+              <div class="boards-card-image-searchbox">
+                <input
+                  type="search"
+                  maxlength="180"
+                  placeholder="Search for a picture..."
+                  [value]="cardImageSearchQuery()"
+                  (input)="cardImageSearchQuery.set($any($event.target).value)"
+                  (keydown.enter)="$event.preventDefault(); searchCardImages()"
+                 i18n-placeholder/>
+                <button type="button" aria-label="Search pictures" title="Search pictures" [disabled]="cardImageSearchLoading() || cardImageSearchQuery().trim().length < 2" (click)="searchCardImages()" i18n-aria-label i18n-title>
+                  <span class="material-symbols-outlined">{{ cardImageSearchLoading() ? 'progress_activity' : 'search' }}</span>
+                </button>
+              </div>
+              @if (cardImageSearchLoading()) {
+                <div class="boards-card-image-searching" role="status" aria-live="polite">
+                  <span class="material-symbols-outlined">progress_activity</span>
+                  <div>
+                    <strong i18n>Searching photos...</strong>
+                    <small i18n>Finding the best matches for {{ cardImageSearchQuery() }}</small>
+                  </div>
+                </div>
+              }
+              @if (currentCardImageSearchResult(); as result) {
+                <div class="boards-card-image-browser">
+                  <button type="button" aria-label="Previous picture" (click)="stepCardImageSearch(-1)" i18n-aria-label>
+                    <span class="material-symbols-outlined">chevron_left</span>
+                  </button>
+                  <img [src]="result.imageUrl" [alt]="result.title" />
+                  <button type="button" aria-label="Next picture" (click)="stepCardImageSearch(1)" i18n-aria-label>
+                    <span class="material-symbols-outlined">chevron_right</span>
+                  </button>
+                </div>
+                <div class="boards-card-image-browser__meta">
+                  <span>{{ cardImageSearchPosition() }}</span>
+                  @if (result.sourceUrl) {
+                    <a [href]="result.sourceUrl" target="_blank" rel="noopener noreferrer">{{ result.sourceLabel || templateText.message182 }}</a>
+                  } @else {
+                    <span>{{ result.sourceLabel }}</span>
+                  }
+                  <button type="button" class="boards-primary-action" [disabled]="cardImageApplying()" (click)="useSearchedCardImage()">
+                    <span class="material-symbols-outlined">{{ cardImageApplying() ? 'progress_activity' : 'check' }}</span>
+                    {{ cardImageApplying() ? templateText.message320 : templateText.message321 }}
+                  </button>
+                </div>
+                <div class="boards-card-image-thumbs" aria-label="Image search results" i18n-aria-label>
+                  @for (item of cardImageSearchResults(); track item.token; let index = $index) {
+                    <button
+                      type="button"
+                      [class.boards-card-image-thumbs__active]="index === cardImageSearchIndex()"
+                      [attr.aria-label]="templateText.message429 + (index + 1)"
+                      [attr.aria-pressed]="index === cardImageSearchIndex()"
+                      (click)="selectCardImageSearchResult(index)"
+                    >
+                      <img [src]="item.thumbnailUrl" alt="" />
+                    </button>
+                  }
+                </div>
+              }
+              @if (cardImageToolError()) {
+                <div class="boards-form__soft-error" role="alert">{{ cardImageToolError() }}</div>
+              }
+            </section>
+          }
+          @if (!song && (selectedBoard()?.kind === 'off-grid' || cardDraft().talkDrop)) {
+            <app-talk-drop [editable]="true" [video]="cardDraft().talkDrop ?? null" [poster]="cardDraft().imageUrl"
+              (videoChange)="setCardTalkDrop($event)" (uploadingChange)="cardTalkDropUploading.set($event)" />
+          }
+
+          @if (general || cardDraftSupportsLiveDisplayText()) {
+            <details #moreDetails (toggle)="moreDetails.open && moreDetails.scrollIntoView({block: 'nearest'})">
+              <summary>
+                <span class="material-symbols-outlined" aria-hidden="true">tune</span>
+                <strong i18n>More details</strong>
+                <small>
+                  @if (general) { <span i18n>YouTube</span><span i18n>Location</span> }
+                  @if (cardDraftSupportsLiveDisplayText()) { <span i18n>Live view</span> }
+                </small>
+                <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+              </summary>
+              <div class="card-editor__options">
+                @if (general) {
+                  <label class="card-youtube-field">
+                    <span i18n>YouTube video <small>(optional)</small></span>
+                    <input
+                      type="url"
+                      (invalid)="moreDetails.open = true"
+                      inputmode="url"
+                      maxlength="500"
+                      placeholder="https://www.youtube.com/watch?v=..."
+                      [value]="cardDraft().youtubeReference"
+                      (input)="onCardYoutubeReferenceInput($any($event.target).value)"
+                     i18n-placeholder/>
+                    @if (cardDraft().youtubeVideoId) {
+                      <small class="card-youtube-field__ready">
+                        <span class="material-symbols-outlined">smart_display</span>
+                        {{ cardDraft().youtubeVideoTitle || templateText.message327 }}
+                        @if (cardDraft().youtubeChannelTitle) { · {{ cardDraft().youtubeChannelTitle }} }
+                      </small>
+                    } @else {
+                      <small i18n>The video will play inside LivingWiki without replacing this card’s image.</small>
+                    }
+                  </label>
+                  <label>
+                    <span i18n>what3words address <small>(optional)</small></span>
+                    @let invalidAddress = !!cardDraft().what3wordsAddress.trim() && !what3wordsUrlFor(cardDraft());
+                    <input
+                      type="text"
+                      maxlength="240"
+                      placeholder="///filled.count.soap"
+                      [value]="cardDraft().what3wordsAddress"
+                      [attr.aria-invalid]="invalidAddress"
+                      [attr.aria-describedby]="invalidAddress ? 'card-address-error' : null"
+                      (input)="updateCardDraft('what3wordsAddress', $any($event.target).value); imageUploadError.set(null)"
+                     i18n-placeholder/>
+                    @if (invalidAddress) {
+                      <small id="card-address-error" class="off-grid-address-error" i18n>Use exactly three words separated by periods.</small>
+                    }
+                  </label>
+                }
+                @if (cardDraftSupportsLiveDisplayText()) {
+                  <label>
+                    <span id="live-card-display-text-label" i18n="@@liveCardDisplayTextLabel">Live View display text (optional)</span>
+                    <textarea
+                      rows="2"
+                      [maxLength]="liveCardDisplayTextLimit"
+                      [value]="cardDraft().liveDisplayText"
+                      (input)="updateCardDraft('liveDisplayText', $any($event.target).value)"
+                      aria-labelledby="live-card-display-text-label"
+                      aria-describedby="live-card-display-text-hint"
+                    ></textarea>
+                    <small id="live-card-display-text-hint" i18n="@@liveCardDisplayTextHint">Shown on the tile. Leave blank to use an automatic preview.</small>
+                  </label>
+                }
+              </div>
+            </details>
+          }
+          @if (canConvertEditingCard() || parentCard) {
+            <details #cardActions (toggle)="cardActions.open && cardActions.scrollIntoView({block: 'nearest'})">
+              <summary>
+                <span class="material-symbols-outlined" aria-hidden="true">layers</span>
+                <strong i18n>Card actions</strong>
+                <small>
+                  @if (canConvertEditingCard()) { <span i18n>Talking Card</span><span i18n>Interview Card</span> }
+                  @if (parentCard) { <span i18n>Board inside</span> }
+                </small>
+                <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+              </summary>
+              @if (canConvertEditingCard()) {
+                @let conversionBusy = busy || cardImageGenerating() || !cardDraft().title.trim();
+                <section class="card-editor__action" aria-label="Convert this card">
+                  <div>
+                    <strong>Convert this card</strong>
+                    <small>Keep its content and position. Choose or create an avatar.</small>
+                  </div>
+                  <div class="card-editor__buttons">
+                    <button type="button" [disabled]="conversionBusy" (click)="saveCard($event, 'talking')" aria-label="Convert to Talking Card">
+                      <span class="material-symbols-outlined" aria-hidden="true">forum</span>
+                      <span i18n>Talking Card</span>
+                    </button>
+                    <button type="button" [disabled]="conversionBusy" (click)="saveCard($event, 'interview')" aria-label="Convert to Interview Card">
+                      <span class="material-symbols-outlined" aria-hidden="true">assignment</span>
+                      <span i18n>Interview Card</span>
+                    </button>
+                  </div>
+                </section>
+              }
+              @if (parentCard) {
+                <section class="card-editor__action" aria-label="Board inside this card" i18n-aria-label>
+                  <div>
+                    <strong i18n>Board inside</strong>
+                    <small>
+                      {{ hasBoardInside(parentCard) ? boardInsideTitle(parentCard) : templateText.message308 }}
+                      @if (hasBoardInside(parentCard) || boardInsideCardCount(parentCard)) {
+                        · {{ boardInsideCardCount(parentCard) }} {{ boardInsideCardCount(parentCard) === 1 ? templateText.message342 : templateText.message343 }}
+                      }
+                    </small>
+                  </div>
+                  <button type="button" [disabled]="busy" (click)="openBoardInside(parentCard, $event)">
+                    <span class="material-symbols-outlined" aria-hidden="true">dashboard_customize</span>
+                    <span>{{ hasBoardInside(parentCard) ? templateText.message309 : templateText.message297 }}</span>
+                  </button>
+                </section>
+              }
+            </details>
+          } @else if (!teamContextId() && !editingCardId()) {
+            <small class="card-editor__hint" i18n>Board inside becomes available after this card is saved</small>
+          }
+        </div>
+
+        <footer class="card-editor__footer">
+          @if (imageUploadError()) {
+            <div class="boards-form__error" role="alert">{{ imageUploadError() }}</div>
+          }
+          <button type="button" class="card-editor__cancel" [disabled]="cardEditorSaving()" (click)="closeCardDialog()" i18n>Cancel</button>
+          <button type="submit" class="boards-primary-action" [disabled]="busy">
+            <span class="material-symbols-outlined" aria-hidden="true">{{ cardEditorSaving() ? 'progress_activity' : 'check' }}</span>
+            @if (cardEditorSaving()) {
+              <span i18n>Saving...</span>
+            } @else {
+              <span>{{ song ? templateText.message328 : contact ? templateText.message329 : templateText.message330 }}</span>
+            }
+          </button>
+        </footer>
+      </form>
+    </dialog>
   }
 </div>
 

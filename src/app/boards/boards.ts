@@ -242,7 +242,7 @@ import {
   liveCardDisplayExcerpt,
   LIVE_CARD_DISPLAY_TEXT_LIMIT,
 } from './card-notes';
-import { cardPhotoLimit } from './board-card-photo-limit';
+import { cardPhotoLimit, MANUAL_CARD_PHOTO_LIMIT } from './board-card-photo-limit';
 import {
   CARD_CREATION_OPTIONS,
   specialCardCue,
@@ -1759,7 +1759,7 @@ type BoardLoadContext = {
   selector: 'app-boards',
   imports: [MastermindEntry, MastermindWorkspace, AlterEgoBoardCollection, StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, InterviewGuest, CommunitySetup, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
   templateUrl: './boards.html',
-  styleUrls: ['../teams/team-board-context.css', './boards.css', './boards-mobile-create.css', './tour-experience.css', './board-wizard-drafts.css', './board-wizard-media-mode.css', './board-narration-style.css', './board-wizard-redesign.css', './real-estate-wizard-modal.css', './card-image-tools.css', './wizard-card-editor.css', './youtube-video.css', './board-live-entry.css', './board-learning.css', './tour-order.css', './tour-stop-editor.css', './stack-audio.css', './stack-voice.css', './stack-script.css', './stack-listing-groups.css', './listing-contact-card.css', './listing-talking-card.css', './card-type-chooser.css', './stack-cover-final.css', './stack-doc-export.css', './stack-studio-redesign.css', './board-city-tag.css', './board-custom-link.css', './nearby-gems-gallery.css', './talking-card.css', './board-settings.css', './live-language.css', './talk-drop/board-talk-drop.css', '../library-page.css', './board-profile.css'],
+  styleUrls: ['../teams/team-board-context.css', './boards.css', './boards-mobile-create.css', './tour-experience.css', './board-wizard-drafts.css', './board-wizard-media-mode.css', './board-narration-style.css', './board-wizard-redesign.css', './real-estate-wizard-modal.css', './card-image-tools.css', './card-editor.css', './wizard-card-editor.css', './youtube-video.css', './board-live-entry.css', './board-learning.css', './tour-order.css', './tour-stop-editor.css', './stack-audio.css', './stack-voice.css', './stack-script.css', './stack-listing-groups.css', './listing-contact-card.css', './listing-talking-card.css', './card-type-chooser.css', './stack-cover-final.css', './stack-doc-export.css', './stack-studio-redesign.css', './board-city-tag.css', './board-custom-link.css', './nearby-gems-gallery.css', './talking-card.css', './board-settings.css', './live-language.css', './talk-drop/board-talk-drop.css', '../library-page.css', './board-profile.css'],
 })
 export class BoardsComponent implements AfterViewInit, OnDestroy {
   readonly boardTitleMaxLength = FIRESTORE_BOARD_TITLE_MAX_LENGTH;
@@ -2383,6 +2383,16 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  @ViewChild('cardEditor')
+  set cardEditor(dialog: ElementRef<HTMLDialogElement> | undefined) {
+    if (this.isBrowser) dialog?.nativeElement.showModal();
+  }
+
+  @ViewChild('cardImageTool')
+  set cardImageTool(tool: ElementRef<HTMLElement> | undefined) {
+    if (this.isBrowser) tool?.nativeElement.scrollIntoView({ block: 'nearest' });
+  }
+
   @ViewChild('talkingCardEditor')
   private talkingCardEditor?: TalkingCardEditorComponent;
 
@@ -2674,6 +2684,9 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   readonly editingCardId = signal<string | null>(null);
   readonly editingCardBoardId = signal<string | null>(null);
   readonly imageUploadError = signal<string | null>(null);
+  readonly cardPhotoLimit = MANUAL_CARD_PHOTO_LIMIT;
+  readonly cardEditorSaving = signal(false);
+  readonly cardEditorWizardOpen = signal(false);
   readonly cardWizardPrompt = signal('');
   readonly cardWizardLoading = signal(false);
   readonly cardWizardError = signal<string | null>(null);
@@ -9103,7 +9116,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     const songMode = this.isSongBoard(board);
     this.selectedBoardId.set(boardId);
     this.imageUploadError.set(null);
-    this.resetCardWizard();
+    this.resetCardWizard(true);
     this.cardImageLocked.set(false);
     this.editingCardId.set(null);
     this.editingCardBoardId.set(board.id);
@@ -9260,6 +9273,17 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   }
 
   closeCardDialog(): void {
+    // The menu item that opened the dialog disappears when its menu closes.
+    const cardId = this.editingCardId();
+    const boardId = this.editingCardBoardId();
+    if (this.isBrowser && cardId) {
+      window.requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return;
+        const trigger = document.getElementById(`card-action-trigger-card:${cardId}`)
+          ?? document.getElementById(`card-action-trigger-gallery:${boardId}:${cardId}`);
+        trigger?.focus({ preventScroll: true });
+      });
+    }
     this.cardDraftAtOpen = undefined;
     this.closeRelatedCardEditor();
     this.cardDialogOpen.set(false);
@@ -10196,7 +10220,8 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     };
   }
 
-  private resetCardWizard(): void {
+  private resetCardWizard(open = false): void {
+    this.cardEditorWizardOpen.set(open);
     this.cardWizardPrompt.set('');
     this.cardWizardLoading.set(false);
     this.cardWizardError.set(null);
@@ -10269,7 +10294,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     const boardId = this.editingCardBoardId();
     try {
       const existingCount = this.cardDraftImages().length;
-      const available = Math.max(0, 12 - existingCount);
+      const available = Math.max(0, MANUAL_CARD_PHOTO_LIMIT - existingCount);
       if (!available) {
         throw new Error('Each card can hold up to 12 photos.');
       }
@@ -10278,7 +10303,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       this.cardImageLocked.set(true);
       this.cardDraft.update((draft) => {
         const current = this.uniqueImageUrls([draft.imageUrl, ...draft.imageUrls]);
-        const next = this.uniqueImageUrls([...current, ...imageUrls]).slice(0, 12);
+        const next = this.uniqueImageUrls([...current, ...imageUrls]).slice(0, MANUAL_CARD_PHOTO_LIMIT);
         return { ...draft, imageUrl: next[0] ?? '', imageUrls: next };
       });
       this.cardImageToolMode.set(null);
@@ -10524,6 +10549,17 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
 
   setCardTalkDrop(video: TalkDropVideo | null): void {
     this.cardDraft.update(draft => ({ ...draft, talkDrop: video }));
+  }
+
+  async submitCardEditor(event: Event): Promise<void> {
+    event.preventDefault();
+    if (this.cardEditorSaving()) return;
+    this.cardEditorSaving.set(true);
+    try {
+      await this.saveCard(event);
+    } finally {
+      this.cardEditorSaving.set(false);
+    }
   }
 
   async saveCard(event: Event, convertTo?: 'talking' | 'interview'): Promise<void> {
@@ -12757,7 +12793,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   private applyCardImageSelection(imageDataUrl: string): void {
     this.cardDraft.update((draft) => {
       const current = this.cardDraftImages(draft);
-      const next = this.uniqueImageUrls([...current, imageDataUrl]).slice(0, 12);
+      const next = this.uniqueImageUrls([...current, imageDataUrl]).slice(0, MANUAL_CARD_PHOTO_LIMIT);
       return { ...draft, imageUrl: next[0] ?? imageDataUrl, imageUrls: next };
     });
     this.cardImageLocked.set(true);

@@ -4,7 +4,7 @@ Choose **Add card → Interview Talking Card**. The interview editor shares the 
 
 ## Convert a regular card
 
-Choose **Edit card → Convert this card → Talking Card** for an open conversation or **Interview Card** for a questionnaire. Use the prefilled avatar or select an existing one. Review the suggested instructions before saving. The Talking Card suggestion uses the card’s title, subtitle and up to 12,000 characters of its notes. New avatars start private.
+Open **Edit card → Card actions**. Under **Convert this card**, choose **Talking Card** for an open conversation or **Interview Card** for a questionnaire. Use the prefilled avatar or select an existing one. Review the suggested instructions before saving. The Talking Card suggestion uses the card’s title, subtitle and up to 12,000 characters of its notes. New avatars start private.
 
 Choose **Convert to Talking Card** or **Convert to Interview Card** to save the change. The original card keeps its ID, position, photos, notes, links and boards inside. If it has no photo, the avatar portrait can fill that space. Cancel returns to the original edit form with your edits intact.
 
