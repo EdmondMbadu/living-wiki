@@ -1,6 +1,6 @@
 <div class="min-h-screen bg-[var(--bg)] text-[var(--text)] selection:bg-[var(--accent)] selection:text-[var(--accent-contrast)]">
   @if (isSignedIn() && (isHomeRoute() || isDiscoverRoute() || isPropertiesRoute())) {
-  <div class="mobile-public-home" [class.sidebar-closed]="workspaceNavigation.sidebarCollapsed()">
+  <div class="mobile-public-home" [class.signed-in-home]="isHomeRoute()" [class.sidebar-closed]="workspaceNavigation.sidebarCollapsed()">
     <app-workspace-sidebar active="home" [rail]="true"></app-workspace-sidebar>
     <div class="mobile-home-surface">
     <header class="mobile-home-header">
@@ -29,21 +29,23 @@
 
     @if (isHomeRoute()) {
     <main class="mobile-home-main">
-      <p class="mobile-tagline">
+      <h1 class="mobile-tagline">
         <span i18n>Find what </span><em i18n>lights you up.</em>
-      </p>
+      </h1>
 
       <section id="mobile-city" class="mobile-city-block mobile-city-block--top picamo-home-hero">
         <div class="picamo-home-welcome">
         <div class="mobile-city-row">
           @if (mobileDirectoryPreference(); as selectedWiki) {
             <span class="mobile-selected-city-picture">
-              @if (mobileDirectoryIsUniversities() && selectedWiki.logoUrl) {
-                <img class="mobile-selected-city-picture__logo" [src]="selectedWiki.logoUrl" [alt]="cityDisplayName(selectedWiki) + templateText.message24" />
-              } @else if (selectedWiki.heroUrl) {
+              @if (selectedWiki.heroUrl) {
                 <img [src]="selectedWiki.heroUrl" [alt]="cityDisplayName(selectedWiki) + templateText.message25" />
-              } @else {
+              } @else if (!mobileDirectoryIsUniversities() || !selectedWiki.logoUrl) {
                 <span>{{ initialsFor(cityDisplayName(selectedWiki)) }}</span>
+              }
+              @if (mobileDirectoryIsUniversities() && selectedWiki.logoUrl) {
+                <img class="mobile-selected-city-picture__logo" [class.has-photo]="selectedWiki.heroUrl"
+                  [src]="selectedWiki.logoUrl" [alt]="cityDisplayName(selectedWiki) + templateText.message24" />
               }
             </span>
           } @else {
@@ -58,17 +60,21 @@
               <button
                 type="button"
                 class="mobile-city-select"
+                [class.mobile-city-select--campus]="mobileDirectoryIsUniversities()"
                 [attr.aria-label]="mobileDirectoryPreferenceName()"
                 (click)="beginChangingHomeDirectoryPreference()"
               >
                 <span>{{ mobileDirectoryPreferenceName() }}</span>
               </button>
-              <button type="button" class="mobile-city-change" (click)="beginChangingHomeDirectoryPreference()">
-                {{ mobileDirectoryPreference() ? templateText.message1 : templateText.message2 }}
-              </button>
-              @if (mobileDirectoryIsUniversities() && mobileDirectoryPreference()) {
-                <button type="button" class="mobile-city-clear" (click)="clearHomeDirectoryPreference()" i18n>Clear</button>
-              }
+              <div class="mobile-city-edit">
+                <button type="button" class="mobile-city-change" (click)="beginChangingHomeDirectoryPreference()">
+                  <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+                  {{ mobileDirectoryPreference() ? templateText.message1 : templateText.message2 }}
+                </button>
+                @if (mobileDirectoryIsUniversities() && mobileDirectoryPreference()) {
+                  <button type="button" class="mobile-city-clear" (click)="clearHomeDirectoryPreference()" i18n>Clear</button>
+                }
+              </div>
             </div>
             <p class="picamo-home-introduction">{{ picamoText.ready }}</p>
           </div>
@@ -89,7 +95,7 @@
               [attr.aria-pressed]="!mobileDirectoryIsUniversities()"
               (click)="setHomeDirectoryCategory('Cities')"
             >
-              <span class="material-symbols-outlined">location_city</span>
+              <span class="material-symbols-outlined" aria-hidden="true">location_city</span>
               <span i18n>Cities</span>
             </button>
             <button
@@ -98,7 +104,7 @@
               [attr.aria-pressed]="mobileDirectoryIsUniversities()"
               (click)="setHomeDirectoryCategory('Universities')"
             >
-              <span class="material-symbols-outlined">school</span>
+              <span class="material-symbols-outlined" aria-hidden="true">school</span>
               <span i18n>Universities</span>
             </button>
           </div>
@@ -128,6 +134,7 @@
               (blur)="onDirectorySearchBlur()"
               (keydown)="onDirectorySearchKeydown($event)"
               [placeholder]="mobileDirectorySearchPlaceholder()"
+              [attr.aria-label]="mobileDirectorySearchPlaceholder()"
               aria-autocomplete="list"
               [attr.aria-activedescendant]="directoryAutocompleteOpen() && directorySuggestions().length ? 'home-directory-option-' + directoryActiveSuggestionIndex() : null"
             />
@@ -185,10 +192,9 @@
         <div class="mobile-primary-actions">
           @if (mobileDirectoryPreferenceLink(); as preferenceLink) {
             <a [routerLink]="preferenceLink" class="mobile-talk-action">
-              <span class="material-symbols-outlined">graphic_eq</span>
-              <span>
-                <b>{{ picamoText.exploreWith }} <span aria-hidden="true">→</span></b>
-              </span>
+              <span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span>
+              <b>{{ picamoText.exploreWith }}</b>
+              <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
             </a>
             <a
               routerLink="/boards"
@@ -227,7 +233,7 @@
         </div>
         <div class="mobile-card-rail">
         <div class="mobile-card-row" data-home-rail="discover" (scroll)="onHomeRailScroll('discover', $event)">
-          <a routerLink="/discover" class="mobile-icon-tile">
+          <a routerLink="/discover" class="mobile-icon-tile" [attr.aria-label]="templateText.message6">
             <img [src]="homeIconUrls.boards" alt="" class="mobile-home-tile-icon" />
             <span class="mobile-plus">+</span>
           </a>
@@ -287,7 +293,8 @@
         </div>
         <div class="mobile-card-rail">
         <div class="mobile-card-row" data-home-rail="directory" (scroll)="onHomeRailScroll('directory', $event)">
-          <button type="button" class="mobile-icon-tile" (click)="openHomeDirectory()">
+          <button type="button" class="mobile-icon-tile" (click)="openHomeDirectory()"
+            [attr.aria-label]="mobileDirectoryIsUniversities() ? templateText.message26 : templateText.message27">
             @if (mobileDirectoryIsUniversities()) {
               <span class="material-symbols-outlined mobile-section-icon">school</span>
             } @else {
