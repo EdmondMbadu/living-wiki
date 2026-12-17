@@ -59,8 +59,8 @@ export class InterviewFindings implements OnInit, OnDestroy {
   private loadRun = 0;
   private detailRun = 0;
   private previousFocus: HTMLElement | null = null;
-  readonly section = signal<'Overview' | 'Questions' | 'Participants' | 'Explore'>('Overview');
-  readonly sections = ['Overview', 'Questions', 'Participants', 'Explore'] as const;
+  readonly section = signal<'Overview' | 'Questions' | 'Participants' | 'Explore' | 'Community Summary'>('Overview');
+  readonly sections = ['Overview', 'Questions', 'Participants', 'Explore', 'Community Summary'] as const;
   readonly choices = choicesFor;
   readonly prompt = signal('');
   readonly exploring = signal(false);
@@ -276,9 +276,22 @@ export class InterviewFindings implements OnInit, OnDestroy {
       this.refreshing.set(false);
     }
   }
+  async refreshCommunity() {
+    if (this.refreshing()) return;
+    this.refreshing.set(true);
+    try {
+      await this.api.call('refreshCommunity', this.target());
+      await this.load();
+    } catch (error) {
+      this.error.set(this.message(error));
+    } finally {
+      this.refreshing.set(false);
+    }
+  }
   private schedulePoll() {
     clearTimeout(this.pollTimer);
-    if (this.report()?.state !== 'pending' || this.destroyed) return;
+    if (this.destroyed || (this.report()?.state !== 'pending' &&
+        this.report()?.community?.state !== 'pending')) return;
     this.pollTimer = setTimeout(() => void this.load(), 10000);
   }
   async openMatch(sessionId: string) {

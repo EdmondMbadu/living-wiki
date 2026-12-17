@@ -1,5 +1,7 @@
 export { mastermindReview, runMastermindJob, maintainMastermindReviews } from './mastermind-functions';
 import { mastermindVoiceContext, registerMastermindVoice } from './mastermind-functions';
+export { syncCommunitySummaryCards } from './community-summary';
+import { readCommunity } from './community-summary';
 export { interviewCard, runInterviewJob, recoverInterviewJobs } from './interview-functions';
 import { interviewVoiceContext, registerInterviewVoice } from './interview-functions';
 export { alterEgoShare } from './alter-ego-sharing';
@@ -16482,7 +16484,11 @@ export const createElevenLabsVoiceSession = onCall(
     const anonymousVisitorId = normalizeAnonymousVisitorId(request.data?.anonymousVisitorId);
     const reviewInstruction = await mastermindVoiceContext(request.data, request.auth?.uid ?? null);
     const interviewInstruction = await interviewVoiceContext(request.data, request.auth?.uid ?? null);
-    const alterEgoInstruction = reviewInstruction || interviewInstruction || await alterEgoVoiceContext(request.data, request.auth?.uid ?? null);
+    const community = request.data?.experience === 'community-summary'
+      ? await readCommunity(request.data, request.auth?.uid) : null;
+    if (community && !community.instruction)
+      throw new HttpsError('failed-precondition', 'No shareable findings are ready yet.');
+    const alterEgoInstruction = community?.instruction || reviewInstruction || interviewInstruction || await alterEgoVoiceContext(request.data, request.auth?.uid ?? null);
     const boardMemoryPromise = alterEgoInstruction ? Promise.resolve(null) : tryBoardMemory(request, atlasId || undefined);
     const uid = request.auth?.uid ?? null;
     if (!uid && !anonymousVisitorId) {
@@ -16614,7 +16620,7 @@ export const createElevenLabsVoiceSession = onCall(
         country: voicePreference.country,
       });
     }
-    let visitorId = (reviewInstruction || interviewInstruction) ? `card_${randomUUID()}` : uid ?? anonymousVisitorId ?? `visitor_${randomUUID()}`;
+    let visitorId = (community || reviewInstruction || interviewInstruction) ? `card_${randomUUID()}` : uid ?? anonymousVisitorId ?? `visitor_${randomUUID()}`;
     const requestedConnectionType = managedBoardVoice || request.data?.connectionType === 'websocket' ? 'websocket' : 'webrtc';
     const params = new URLSearchParams({
       agent_id: agentId,
@@ -16665,7 +16671,7 @@ export const createElevenLabsVoiceSession = onCall(
     const memoryWaitStarted = Date.now();
     const boardMemory = await withinMemoryBudget(boardMemoryPromise);
     timings.boardMemoryWaitMs = Date.now() - memoryWaitStarted;
-    const transferContext = (reviewInstruction || interviewInstruction) ? null : await verifiedTransferContext(request);
+    const transferContext = (community || reviewInstruction || interviewInstruction) ? null : await verifiedTransferContext(request);
     if (boardMemory) boardMemory.view.instruction = memoryContext(boardMemory, '', request.data.memoryHandoff);
     if(transferContext && boardMemory) boardMemory.view.instruction += `\n${transferContext}`;
     if (!alterEgoInstruction && (!eventVoice || recordEvent) && atlasRecord && atlasId && request.data?.boardId && request.data?.cardId) {
@@ -16719,6 +16725,11 @@ export const createElevenLabsVoiceSession = onCall(
         ].filter(Boolean).join(' ').trim()
       : '');
 
+    if (community) {
+      const latest = await readCommunity(request.data, request.auth?.uid);
+      if (!latest.instruction || latest.status.revision !== community.status.revision)
+        throw new HttpsError('aborted', 'Community insights changed while connecting. Please try again.');
+    }
     let reservation: Awaited<ReturnType<typeof reserveBoardVoice>> = null;
     if (voiceBoardId && voiceCardId && atlasId && (managedBoardVoice || await voiceCreditsEnabled())) {
       const publicBoard = listingVoice
@@ -16763,10 +16774,11 @@ export const createElevenLabsVoiceSession = onCall(
         board_id: requestedTeamBoardId,
         card_id: textValue(request.data?.cardId, 180) || '',
         atlas_name: atlasName ?? '',
-        answer_mode: atlasRecord?.['default_answer_mode'] === 'internet' ? 'internet' : 'wiki',
+        answer_mode: !community && atlasRecord?.['default_answer_mode'] === 'internet' ? 'internet' : 'wiki',
         visitor_id: visitorId,
         review_available: !!reviewInstruction,
-        link_delivery_instruction: reviewInstruction ? 'The private review panel handles synthesis and email recap after the discussion. Do not ask for spoken emails or claim anything was sent.' : interviewInstruction
+        ...(community ? { community_revision: community.status.revision } : {}),
+        link_delivery_instruction: community ? 'Do not offer email recaps, external links or transfers.' : reviewInstruction ? 'The private review panel handles synthesis and email recap after the discussion. Do not ask for spoken emails or claim anything was sent.' : interviewInstruction
           ? 'After the interview, invite the participant to review their own transcript, edit their replies and confirm. The private recap form handles email preferences if enabled. Do not ask for spoken email addresses or claim a recap has been sent.'
           : alterEgoInstruction
           ? 'After the approved interview questions, invite the guest to finish. The private delivery form collects their email and sends their fictional character souvenir. Do not request an email address in the conversation.'
@@ -16782,7 +16794,7 @@ export const createElevenLabsVoiceSession = onCall(
         board_visitor_memory: boardMemory?.view.instruction || '',
         visitor_preferred_name: boardMemory?.view.preferredName || '',
         atlas_persona_instruction: runtimePersonaInstruction,
-        atlas_identity_instruction: runtimeIdentity?.instruction ?? '',
+        atlas_identity_instruction: community?.instruction ?? runtimeIdentity?.instruction ?? '',
         atlas_subject_type: runtimeIdentity?.wikiType ?? 'topic',
         atlas_response_perspective: runtimeIdentity?.effectivePerspective ?? 'third_person',
         current_city: runtimeIdentity?.wikiType === 'city' ? atlasName ?? '' : '',

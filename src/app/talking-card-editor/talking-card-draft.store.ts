@@ -1,3 +1,4 @@
+import { restoreCommunityDraft, type CommunityDraft } from '../interview/community-draft';
 import { interviewSettings, type InterviewSettings } from '../../../functions/src/interview-model';
 import { transferSettings, type TalkingCardTransferSettings } from '../../../functions/src/talking-card-transfer-model';
 import { alterEgoSettings, type AlterEgoSettings } from '../../../functions/src/alter-ego-model';
@@ -38,6 +39,7 @@ export interface TalkingCardDraftRecord {
   transferDraft?:TalkingCardTransferSettings;
   alterEgoDraft?: AlterEgoSettings;
   interviewDraft?: InterviewSettings;
+  communityDraft?: CommunityDraft;
   eventDraft?: { settings: EventGuideSettings; dataset: Partial<EventDataset> };
   updatedAt: string;
 }
@@ -212,6 +214,7 @@ export class TalkingCardDraftStore {
       uploadedImageUrl: this.stringValue(record.uploadedImageUrl).slice(0, 2000),
       documentFiles,
       emailBannerFile: typeof File !== 'undefined' && record.emailBannerFile instanceof File ? record.emailBannerFile : null,
+      ...(restoreCommunityDraft(record.communityDraft) ? {communityDraft:restoreCommunityDraft(record.communityDraft)!} : {}),
       ...(interviewSettings(record.interviewDraft, true) ? {interviewDraft:interviewSettings(record.interviewDraft, true)!} : {}),
       ...(alterEgoSettings(record.alterEgoDraft, true) ? {alterEgoDraft:alterEgoSettings(record.alterEgoDraft, true)!} : {}),
       ...(record.eventDraft?.settings && record.eventDraft.dataset ? { eventDraft: record.eventDraft } : {}),

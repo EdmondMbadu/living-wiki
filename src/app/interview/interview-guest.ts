@@ -1,3 +1,4 @@
+import { COMMUNITY_NOTICE, COMMUNITY_NOTICE_VERSION } from '../../../functions/src/community-summary-model';
 import {
   Component,
   ElementRef,
@@ -55,7 +56,11 @@ export class InterviewGuest implements OnInit, OnDestroy {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly credential = signal<InterviewCredential | null>(null);
   readonly view = signal<InterviewView | null>(null);
+  readonly communityNotice = COMMUNITY_NOTICE;
+  readonly noticeVersion = COMMUNITY_NOTICE_VERSION;
+  shareCommunity = false;
   readonly published = signal<{
+    communityNoticeVersion?: number;
     settings: InterviewSettings;
     atlasId: string;
     version: string;
@@ -114,6 +119,7 @@ export class InterviewGuest implements OnInit, OnDestroy {
     this.stopAudio();
     this.error.set('');
     this.consent = false;
+    this.shareCommunity = false;
     this.showScript.set(false);
     this.published.set(null);
     try {
@@ -200,6 +206,8 @@ export class InterviewGuest implements OnInit, OnDestroy {
         this.name.trim(),
         this.contentLanguage(),
         current.version,
+        ...(this.shareCommunity && current.communityNoticeVersion === COMMUNITY_NOTICE_VERSION
+          ? [COMMUNITY_NOTICE_VERSION] : []),
       );
       this.credential.set({ sessionId: credential.sessionId, key: credential.key });
       try {

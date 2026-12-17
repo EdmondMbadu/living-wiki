@@ -467,6 +467,24 @@ describe('Interview guest identification, review and personal recap', () => {
     expect(c.name).toBe('Captain Edmond');
     f.destroy();
   });
+  it('keeps community opt-in separate and attaches the displayed version only when selected', async () => {
+    const f = await render(), c = f.componentInstance;
+    expect(f.nativeElement.querySelector('[name="communityConsent"]')).toBeNull();
+    c.published.update(value => ({ ...value!, communityNoticeVersion: 1 }));
+    f.detectChanges();
+    await f.whenStable();
+    const input: HTMLInputElement = f.nativeElement.querySelector('[name="communityConsent"]');
+    expect(input.checked).toBeFalse();
+    input.click();
+    await f.whenStable();
+    expect(c.shareCommunity).toBeTrue();
+    c.name = 'Maya';
+    c.consent = true;
+    await c.start();
+    expect(api.create).toHaveBeenCalledOnceWith('board', 'card', 'Maya', 'en', 'v1', 1);
+    f.destroy();
+  });
+
   it('asks guests and anonymous accounts for their own name and requires the interview notice', async () => {
     user.set({ isAnonymous: true });
     name.set('LivingWiki');

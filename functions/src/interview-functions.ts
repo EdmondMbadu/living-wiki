@@ -7,6 +7,16 @@ import { defineSecret } from 'firebase-functions/params';
 import { GoogleGenAI } from '@google/genai';
 import sgMail from '@sendgrid/mail';
 import * as logger from 'firebase-functions/logger';
+import { COMMUNITY_NOTICE_VERSION } from './community-summary-model';
+import {
+  buildCommunity,
+  communityAnswer,
+  communityReport,
+  enqueueCommunity,
+  failCommunity,
+  refreshCommunity,
+  summaryLink,
+} from './community-summary';
 import { db } from './firebase';
 import { interviewRecording } from './interview-audio';
 import { geminiApiKey } from './gemini';
@@ -341,10 +351,19 @@ function sessionView(sessionId: string, record: Data) {
     expiresAt: iso(record.expiresAt),
   };
 }
-async function dirtyFindings(record: Data) {
+async function dirtyFindings(record: Data, updateCommunity = false) {
   const ref = findings.doc(record.scope);
-  const revision = await db.runTransaction(async (tx) => {
+  await db.runTransaction(async (tx) => {
     const old = (await tx.get(ref)).data();
+    if (updateCommunity) {
+      const board = (await tx.get(db.doc('boards/' + record.boardId))).data();
+      const link = summaryLink(record.boardId, board, record.cardId);
+      if (
+        link &&
+        (link.audience === 'private' || record.communityConsentVersion === COMMUNITY_NOTICE_VERSION)
+      )
+        enqueueCommunity(tx, link);
+    }
     const revision = (old?.revision || 0) + 1;
     tx.set(
       ref,
@@ -358,15 +377,14 @@ async function dirtyFindings(record: Data) {
       },
       { merge: true },
     );
-    return revision;
-  });
-  await jobs.doc(`findings_${record.scope}_${revision}`).set({
-    kind: 'findings',
-    scope: record.scope,
-    revision,
-    status: 'pending',
-    attempts: 0,
-    createdAt: Timestamp.now(),
+    tx.create(jobs.doc(`findings_${record.scope}_${revision}`), {
+      kind: 'findings',
+      scope: record.scope,
+      revision,
+      status: 'pending',
+      attempts: 0,
+      createdAt: Timestamp.now(),
+    });
   });
 }
 async function queueSession(sessionId: string, revision: number | string) {
@@ -780,7 +798,8 @@ export async function processInterviewJob(jobId: string) {
   });
   if (!job) return;
   try {
-    if (job.kind === 'findings') await aggregateFindings(job);
+    if (job.kind === 'community') await buildCommunity(job, json, totals);
+    else if (job.kind === 'findings') await aggregateFindings(job);
     else {
       const session = sessions.doc(job.sessionId),
         before = (await session.get()).data();
@@ -791,7 +810,7 @@ export async function processInterviewJob(jobId: string) {
         const current = (await session.get()).data();
         if (active(current) && current.status === 'submitted') {
           await sendRecap(session);
-          await dirtyFindings(current);
+          await dirtyFindings(current, true);
         }
       }
     }
@@ -812,6 +831,8 @@ export async function processInterviewJob(jobId: string) {
         value = (await s.get()).data();
       if (active(value) && value.summaryState !== 'ready')
         await s.update({ summaryState: failed ? 'failed' : 'pending' });
+    } else if (job.kind === 'community') {
+      if (failed) await failCommunity(job);
     } else if (failed && (await findings.doc(job.scope).get()).get('revision') === job.revision)
       await findings.doc(job.scope).update({ state: 'failed' });
     logger.warn('Interview background work needs retry', { jobId, final: failed });
@@ -849,18 +870,32 @@ export const recoverInterviewJobs = onSchedule(
   },
 );
 async function deleteInterview(ref: DocumentReference, record: Data) {
-  await ref.set(
-    {
-      status: 'deleted',
-      summary: FieldValue.delete(),
-      name: FieldValue.delete(),
-      email: FieldValue.delete(),
-      keyHash: FieldValue.delete(),
-      viewKey: FieldValue.delete(),
-      viewKeyHash: FieldValue.delete(),
-    },
-    { merge: true },
-  );
+  await db.runTransaction(async (tx) => {
+    // Revoke the projection at the same instant as the participant's record.
+    const [session, board] = await tx.getAll(ref, db.doc('boards/' + record.boardId));
+    if (!session.exists) return;
+    const link = summaryLink(record.boardId, board.data(), record.cardId);
+    if (
+      link &&
+      session.get('status') === 'submitted' &&
+      (link.audience === 'private' ||
+        session.get('communityConsentVersion') === COMMUNITY_NOTICE_VERSION)
+    )
+      enqueueCommunity(tx, link);
+    tx.set(
+      ref,
+      {
+        status: 'deleted',
+        summary: FieldValue.delete(),
+        name: FieldValue.delete(),
+        email: FieldValue.delete(),
+        keyHash: FieldValue.delete(),
+        viewKey: FieldValue.delete(),
+        viewKeyHash: FieldValue.delete(),
+      },
+      { merge: true },
+    );
+  });
   await db.recursiveDelete(ref);
   await dirtyFindings(record);
 }
@@ -872,7 +907,10 @@ export async function interviewVoiceContext(
   if (data?.experience !== 'interview') {
     if (data?.boardId && data?.cardId) {
       const board = (await db.doc(`boards/${id(data.boardId) || '_invalid'}`).get()).data();
-      if (findCard(board?.cards, id(data.cardId), true)?.conversation?.interview)
+      const c = findCard(board?.cards, id(data.cardId), true)?.conversation;
+      if (c?.communitySummary && data.experience !== 'community-summary')
+        throw new HttpsError('failed-precondition', 'Open the Community Summary to speak.');
+      if (c?.interview)
         throw new HttpsError(
           'failed-precondition',
           'Start this private interview before speaking.',
@@ -1329,14 +1367,37 @@ export const interviewCard = onCall(
     const data = request.data as Data,
       uid = request.auth?.uid,
       action = data?.action;
+    if (action === 'askCommunity' || action === 'communityStatus') {
+      if (action === 'askCommunity')
+        await limit(
+          'community:' + hash((uid || request.rawRequest.ip || 'guest') + ':' + id(data.cardId)),
+          80,
+        );
+      return communityAnswer(data, uid, json);
+    }
+    if (action === 'refreshCommunity') {
+      await interviewReviewer(data.boardId, data.cardId, uid);
+      await limit('community-refresh:' + uid + ':' + data.cardId, 12);
+      await refreshCommunity(data.boardId, data.cardId);
+      return { queued: true };
+    }
     if (action === 'importQuestions') {
       const { importInterview } = await import('./interview-import');
       return importInterview(data, uid, limit, json);
     }
     if (['open', 'audio', 'prepareAudio', 'create'].includes(action)) {
       const t = await target(data, uid);
-      const version = hash(JSON.stringify([t.atlasId, t.settings]));
-      if (action === 'open') return { settings: t.settings, atlasId: t.atlasId, version };
+      const sharing = summaryLink(t.boardId, t.board, t.cardId)?.audience === 'community';
+      const version = hash(
+        JSON.stringify([t.atlasId, t.settings, ...(sharing ? [COMMUNITY_NOTICE_VERSION] : [])]),
+      );
+      if (action === 'open')
+        return {
+          settings: t.settings,
+          atlasId: t.atlasId,
+          version,
+          ...(sharing ? { communityNoticeVersion: COMMUNITY_NOTICE_VERSION } : {}),
+        };
       if (action === 'prepareAudio') {
         if (!uid || uid !== t.board.owner_user_id)
           throw new HttpsError('permission-denied', 'Only the owner can prepare recordings.');
@@ -1419,6 +1480,11 @@ export const interviewCard = onCall(
         revision: 0,
         consentVersion: INTERVIEW_NOTICE_VERSION,
         consentAt: createdAt,
+        ...(sharing &&
+        data.version === version &&
+        data.communityConsentVersion === COMMUNITY_NOTICE_VERSION
+          ? { communityConsentVersion: COMMUNITY_NOTICE_VERSION, communityConsentAt: createdAt }
+          : {}),
         createdAt,
         updatedAt: createdAt,
         summaryState: 'pending',
@@ -1646,6 +1712,8 @@ export const interviewCard = onCall(
         return {
           title: t.card.conversation.interview.title,
           boardTitle: t.board.title,
+          community: await communityReport(data.boardId, t.board, data.cardId),
+          canManageCommunity: uid === t.board.owner_user_id && !t.board.team_id,
           state: state?.state || 'empty',
           aggregate: state?.aggregate || null,
           stats: {

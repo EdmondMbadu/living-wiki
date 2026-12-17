@@ -1,3 +1,5 @@
+import { communityDraft, newSummary } from '../interview/community-draft';
+import { duplicateCardRecord } from './card-duplicate';
 import { INTERVIEW_DEFAULTS } from '../../../functions/src/interview-model';
 import { signal } from '@angular/core';
 import { FirebaseError } from 'firebase/app';
@@ -187,6 +189,47 @@ describe('Talking Card board persistence', () => {
       expect(component.closeTalkingCardEditor).toHaveBeenCalled();
     });
   }
+
+  it('saves both cards together, retaining an independent summary after reload, edit and duplication', async () => {
+    const { component } = ordinaryBoardHarness();
+    component.createId = jasmine.createSpy().and.returnValues('interview', 'community');
+    const draft = { ...communityDraft(), choice: newSummary, name: 'Residents' };
+    await component.addTalkingCard({ ...result, interview: INTERVIEW_DEFAULTS, communityDraft: draft });
+    expect(component.persistAndReplaceBoard).toHaveBeenCalledTimes(1);
+    const board = component.persistAndReplaceBoard.calls.first().args[0];
+    expect(board.cards.slice(-2).map((c: any) => c.id)).toEqual(['interview', 'community']);
+    const card = component.cardFromRecord(board.cards.at(-1));
+    expect(card.title).toBe('Residents');
+    expect(card.authorOnly).toBeTrue();
+    expect(card.conversation.interview).toBeUndefined();
+    expect(card.conversation.communitySummary.interviewCardId).toBe('interview');
+    const copy = duplicateCardRecord(card, () => 'copy', new Date().toISOString());
+    expect(copy.conversation.communitySummary.interviewCardId).toBe('');
+    component.talkingCardEditorBoard = () => board;
+    await component.addTalkingCard({...result, cardId: card.id, title: 'Community', placement: 'keep'});
+    expect(component.persistAndReplaceBoard.calls.mostRecent().args[0].cards.at(-1).conversation.communitySummary)
+      .toEqual(card.conversation.communitySummary);
+  });
+
+  it('connects an existing interview, disconnects and reuses its CSC without stealing active links', async () => {
+    const { component, board } = ordinaryBoardHarness();
+    await component.addTalkingCard({ ...result, interview: INTERVIEW_DEFAULTS });
+    const saved = component.persistAndReplaceBoard.calls.first().args[0];
+    const source = saved.cards.at(-1).id;
+    component.createId = () => 'summary';
+    const added = component.connectCommunity(saved, source, { ...communityDraft(), choice: newSummary, audience: 'community' });
+    expect(added.cards.at(-1).authorOnly).toBeFalse();
+    expect(added.cards.length).toBe(board.cards.length + 2);
+    const current = communityDraft(added.cards, source);
+    const disconnected = component.connectCommunity(added, source, { ...current, choice: '' });
+    expect(disconnected.cards.at(-1).authorOnly).toBeTrue();
+    expect(disconnected.cards.at(-1).conversation.communitySummary.interviewCardId).toBe('');
+    expect(() => component.connectCommunity(disconnected, source, current)).toThrow();
+    const reconnected = component.connectCommunity(disconnected, source, { ...communityDraft(), choice: 'summary' });
+    expect(reconnected.cards.length).toBe(added.cards.length);
+    expect(reconnected.cards.at(-1).conversation.communitySummary.interviewCardId).toBe(source);
+    expect(() => component.connectCommunity(added, source, { ...communityDraft(), choice: newSummary })).toThrow();
+  });
 
   it('preserves interview questions on creation, reload and edit without changing other cards',async()=>{
     const {component,board}=ordinaryBoardHarness();

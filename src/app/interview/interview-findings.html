@@ -103,6 +103,43 @@
             </button>
           }
         </nav>
+        @if (section() === 'Community Summary' && !printMode()) {
+          <section class="findings-panel combined" aria-labelledby="community-name">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">COMMUNITY SUMMARY TALKING CARD</p>
+                <h2 id="community-name">{{ r.community?.name || 'Give your findings a voice' }}</h2>
+              </div>
+            </div>
+            @if (r.community; as c) {
+              <p>{{ c.audience === 'community' ? 'Board visitors · Opted-in responses' : 'Private · Organizers only' }}</p>
+              @switch (c.state) {
+                @case ('ready') { <p class="hint">Connected · Updates automatically · Updated {{ c.updatedAt | date: 'medium' }}</p> }
+                @case ('pending') { <p class="progress" role="status">Combining interview insights…</p> }
+                @case ('waiting') { <p class="notice">{{ c.audience === 'community' ? 'At least five opted-in interviews and shareable findings are needed. Small groups are hidden.' : 'Waiting for confirmed responses with usable findings.' }}</p> }
+                @case ('failed') { <p class="error" role="alert">The summary could not be prepared. Refresh it to retry.</p> }
+              }
+              <section class="findings-kpis" aria-label="Community Summary counts">
+                <article><strong>{{ r.stats.submitted | number }}</strong><span>Confirmed</span></article>
+                <article><strong>{{ c.state === 'pending' ? '—' : c.interviews }}</strong><span>Eligible summaries</span></article>
+                <article><strong>{{ c.state === 'ready' ? c.themes : '—' }}</strong><span>Themes</span></article>
+              </section>
+            } @else {
+              <p class="hint">Connect a Talking Card to explore combined findings aloud or by text. Private summaries can use previous interviews. Visitors only hear insights from people who opted in.</p>
+            }
+            <div class="actions">
+              @if (r.canManageCommunity) {
+                <a class="button primary" [routerLink]="['/boards', boardId()]" [queryParams]="{ community: cardId() }">{{ r.community ? 'Manage connection' : 'Create or link a summary' }}</a>
+                @if (r.community; as c) {
+                  <a class="button" [routerLink]="['/boards', boardId()]" [queryParams]="{ community: c.id }">Preview conversation</a>
+                }
+              }
+              @if (r.community) {
+                <button type="button" [disabled]="refreshing()" (click)="refreshCommunity()">Refresh insights</button>
+              }
+            </div>
+          </section>
+        }
         @if (section() === 'Overview' || printMode()) {
           <section class="findings-panel combined" aria-labelledby="combined-title">
             <div class="section-heading">

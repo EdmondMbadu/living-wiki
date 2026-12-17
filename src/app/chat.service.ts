@@ -684,7 +684,7 @@ export class ChatService {
     memoryHandoff?: unknown;
     transferContext?: unknown;
     analyticsVisitorId?: string;
-    experience?: 'talking-card' | 'event-talking-card' | 'alter-ego' | 'interview' | 'mastermind';
+    experience?: 'talking-card' | 'event-talking-card' | 'alter-ego' | 'interview' | 'mastermind' | 'community-summary';
     alterEgoSessionId?: string;
     alterEgoKey?: string;
     reviewSessionId?: string;
@@ -718,7 +718,7 @@ export class ChatService {
         memoryHandoff?: unknown;
     transferContext?: unknown;
         analyticsVisitorId?: string;
-        experience?: 'talking-card' | 'event-talking-card' | 'alter-ego' | 'interview' | 'mastermind';
+        experience?: 'talking-card' | 'event-talking-card' | 'alter-ego' | 'interview' | 'mastermind' | 'community-summary';
     alterEgoSessionId?: string;
     alterEgoKey?: string;
     reviewSessionId?: string;

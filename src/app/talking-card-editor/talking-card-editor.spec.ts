@@ -1,3 +1,5 @@
+import { CommunitySetup } from '../interview/community-setup';
+import { communityDraft, type SummaryCardOption } from '../interview/community-draft';
 import { InterviewSetup } from '../interview/interview-setup';
 import { INTERVIEW_DEFAULTS } from '../../../functions/src/interview-model';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
@@ -147,6 +149,49 @@ describe('TalkingCardEditorComponent', () => {
         { provide: AlterEgoService, useValue: { call: jasmine.createSpy('call') } },
       ],
     }).compileComponents();
+  });
+
+  it('shows the same connection controls in the editor and existing-interview dialog, with private defaults', async () => {
+    const card = (id: string, interviewCardId: string): SummaryCardOption => ({
+      id, title: id, conversation: {version:1, provider:'atlas', atlasId:'atlas',openingMessage:'Ask about suggestions',
+        communitySummary:{version:1, audience:'private', interviewCardId}},
+    });
+    const cards = [card('Available',''),card('Linked','source'),card('Occupied','other')];
+    const f = TestBed.createComponent(TalkingCardEditorComponent);
+    f.componentRef.setInput('boardId','board');
+    f.componentRef.setInput('summaryCards',cards);
+    f.componentRef.setInput('prefill',{experience:'interview', draftKey:'interview'});
+    f.detectChanges();
+    await f.whenStable();
+    const select: HTMLSelectElement = f.nativeElement.querySelector('app-community-setup select');
+    expect(select.value).toBe('');
+    expect(select.textContent).toContain('Available');
+    expect(select.textContent).not.toContain('Occupied');
+    expect(select.textContent).not.toContain('Linked');
+    select.value = '+new';
+    select.dispatchEvent(new Event('change'));
+    await f.whenStable();
+    expect(f.componentInstance.community().audience).toBe('private');
+    expect(f.nativeElement.textContent).toContain('Who can ask about these insights?');
+    f.componentInstance.interviewStep.set('avatar');
+    f.detectChanges();
+    expect(f.componentInstance.community().choice).toBe('+new');
+    f.destroy();
+
+    const modal = TestBed.createComponent(CommunitySetup);
+    modal.componentRef.setInput('modal', true);
+    modal.componentRef.setInput('cards', cards);
+    modal.componentRef.setInput('draft', communityDraft(cards, 'source'));
+    modal.detectChanges();
+    await modal.whenStable();
+    expect(modal.nativeElement.querySelector('dialog').open).toBeTrue();
+    expect(modal.nativeElement.querySelector('select').value).toBe('Linked');
+    modal.componentInstance.choose('');
+    modal.detectChanges();
+    expect(modal.nativeElement.textContent).toContain('Saving disconnects');
+    modal.componentInstance.choose('Available');
+    expect(modal.componentInstance.draft().greeting).toBe('Ask about suggestions');
+    modal.destroy();
   });
 
   for (const kind of ['talking', 'interview'] as const) {

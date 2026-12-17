@@ -17,6 +17,20 @@ Choose **Convert to Talking Card** or **Convert to Interview Card** to save the 
 5. Set the avatar thank-you and retention period, then preview the interview. The preview does not create a session.
 6. Use **Card actions → Findings → Share interview** to copy a guest link, download a QR code, or open an email or WhatsApp invitation. These options use one permanent LivingWiki short link. If the short link is unavailable, the original card URL still works. Sharing does not grant board access. A top-level, visible card link opens the interview welcome. The sender must send any invitation themselves.
 
+## Community Summary Talking Cards
+
+On a personal board, open **Add card → Interview Talking Card → Questions** and scroll to **Community Summary Talking Card**. Choose **Create a new summary card** or select an available summary on this board. Set the name, welcome, avatar and audience. Save the interview and both cards appear together. The summary initially uses the interviewer’s avatar and voice unless you select another avatar. Voice settings are shared wherever that avatar speaks.
+
+For an existing interview, use **Card actions → Community Summary Card**. After linking, choose **Manage Community Summary** to change the audience, switch cards or disconnect. An interview has one summary at a time. Disconnecting hides the summary, removes its knowledge and preserves the original interviews. Disconnected cards can be reused. Duplicates start disconnected. Removing a summary leaves interview records intact.
+
+- **Private** is the default. The owner can ask about eligible historical and future confirmed submissions. Only authorized organizers can access the combined insights.
+- **Community** allows board visitors to ask about combined findings. A separate unchecked option on the interview welcome lets participants share their contribution. Earlier submissions without this acknowledgement, drafts, deleted records and expired interviews are excluded. At least five eligible submissions and a reportable theme or distribution are needed. Submissions are not verified unique people.
+- Community themes require at least three supporting submissions and a separate automated privacy review. The review can make mistakes. Avoid sensitive or identifying interview questions. Choice counts stay separate across question versions. Small nonzero groups and their complements suppress the whole distribution.
+- **Findings → Community Summary** shows the connection, audience, eligible submissions, theme count and update time. The owner can preview or manage the connection. Use **Refresh insights** to retry a failed update. While a summary is being rebuilt, visitors see a status message.
+- **Share your perspective** opens the original interview. Questions to the summary do not become interview evidence. Text and voice use the same version of the combined themes and statistics. These conversations skip shared board memory, transfers, general avatar knowledge and personal recap email.
+
+The server stores only the link and presentation settings with the board. The server-only `community_summary_knowledge` collection holds the current result. The `syncCommunitySummaryCards` board trigger handles linking, audience changes, unlinking and deletion. The interview queue handles generation, retry and expiry. A new revision invalidates previous work. Open conversations periodically recheck access and close stale voice connections. Issued content cannot be recalled from someone who already received it.
+
 ## Open Field Conversation
 
 In **Quick questions**, add a question, select **Open Field Conversation** and write the exact opening you want the interviewer to speak. For example, “Thanks for your feedback. Is there anything else you’d like to discuss before we wrap up?” The default is optional with two minutes and up to three neutral follow-ups. Choose 1, 2, 3 or 5 minutes and zero to three follow-ups. The discussion can appear anywhere in the sequence and can be used more than once.
@@ -69,4 +83,4 @@ CSV and Excel exports contain private confirmed responses across the card. Surve
 - `runInterviewJob` handles provider sync, summaries, requested email and combined findings. `recoverInterviewJobs` handles pending or expired jobs, interrupted mail submission and retention cleanup.
 - Firestore stores private sessions, turns, requests, voices, jobs, rate limits and findings. Existing default-deny rules prevent direct client access. A scheduled cleanup applies the chosen 30, 90 or 365 day retention or keeps records until deletion.
 
-Run `npm run test:interview`, `npm run test:interview:backend` and `npm run build:hosting`. Tests use mock providers and a local Firestore emulator. A release includes Hosting, interviewCard, runInterviewJob, recoverInterviewJobs and createElevenLabsVoiceSession.
+Run `npm run test:interview`, `npm run test:interview:backend` and `npm run build:hosting`. Tests use mock providers and a local Firestore emulator. A release with Community Summary support includes Hosting, interviewCard, runInterviewJob, recoverInterviewJobs, syncCommunitySummaryCards, createElevenLabsVoiceSession, talkingCardTransfer and mastermindReview. Publish the backend before enabling the new UI. No client reads of summary knowledge or interviews are needed.

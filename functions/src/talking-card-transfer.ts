@@ -34,7 +34,9 @@ function find(cards: any[], id: string): any {
 export async function transferDirectory(request: Request) {
   const { boardId, cardId } = request.data;
   const target = await memoryBoardTarget(boardId, cardId, request.auth?.uid);
-  if (find(target.board.cards, cardId)?.conversation?.interview) throw new HttpsError('failed-precondition', 'Finish this private interview before switching cards.');
+  const source = find(target.board.cards, cardId)?.conversation;
+  if (source?.communitySummary) throw new HttpsError('failed-precondition', 'Close this summary before switching cards.');
+  if (source?.interview) throw new HttpsError('failed-precondition', 'Finish this private interview before switching cards.');
   await loadTalkingCardAtlas(target.card.atlasId, request.auth?.uid || null, { boardId, cardId });
   const ids = [...new Set(target.peers.map((p) => p.atlasId))];
   const avatars = new Map<string, any>();
@@ -55,7 +57,7 @@ export async function transferDirectory(request: Request) {
   const peers: TalkingCardPeer[] = target.peers.flatMap((p) => {
     const card = find(target.board.cards, p.cardId),
       a = avatars.get(p.atlasId);
-    if (!card || !a || card.conversation?.interview) return [];
+    if (!card || !a || card.conversation?.interview || card.conversation?.communitySummary) return [];
     const s = transferSettings(card.conversation?.transfer);
     if (!s.enabled && p.cardId !== cardId) return [];
     return [

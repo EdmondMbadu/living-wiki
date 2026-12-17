@@ -137,6 +137,45 @@ describe('TalkingCardConversationComponent', () => {
     }).compileComponents();
   });
 
+  it('uses the same summary for voice and text without board memory, transfers or general chat', async () => {
+    const f = TestBed.createComponent(TalkingCardConversationComponent), c = f.componentInstance;
+    f.componentRef.setInput('atlasId', atlas.id);
+    f.componentRef.setInput('boardId', 'board');
+    f.componentRef.setInput('cardId', 'summary');
+    f.componentRef.setInput('communitySummary', {version: 1, audience: 'community', interviewCardId: 'source'});
+    const status = {state: 'ready', revision: 'latest', interviews: 12, themes: 3, updatedAt: ''};
+    const call = spyOn(TestBed.inject(InterviewService), 'call').and.callFake(async <T>(action: string) =>
+      (action === 'askCommunity' ? {answer: 'More bus routes.', status} : status) as T);
+    const client = await import('@elevenlabs/client');
+    const connect = spyOn(client.Conversation, 'startSession').and.resolveTo({
+      endSession: async () => {}, sendContextualUpdate: () => {}, getInputVolume: () => 0, getOutputVolume: () => 0,
+    } as never);
+    chatService.createElevenLabsVoiceSession.and.resolveTo({
+      signedUrl: 'wss://example.test', userId: 'card_summary',
+      dynamicVariables: {community_revision: 'latest', atlas_persona_instruction: 'Use only combined evidence'},
+    });
+    f.detectChanges();
+    await f.whenStable();
+    expect(c.conversationMode()).toBe('text');
+    c.draft.set('What did people suggest?');
+    await c.send();
+    expect(call).toHaveBeenCalledWith('askCommunity', jasmine.objectContaining({revision:'latest', cardId:'summary'}));
+    expect(c.messages().at(-1)?.text).toBe('More bus routes.');
+    expect(chatService.askPublic).not.toHaveBeenCalled();
+    expect(chatService.askScoped).not.toHaveBeenCalled();
+    expect(memoryService.load).not.toHaveBeenCalled();
+    await c.setConversationMode('voice');
+    expect(chatService.createElevenLabsVoiceSession).toHaveBeenCalledWith(jasmine.objectContaining({experience:'community-summary'}));
+    const variables = connect.calls.mostRecent().args[0].dynamicVariables;
+    expect(variables?.['wiki_context_instruction']).toContain('Use only combined evidence');
+    expect(variables?.['board_transfer_available']).toBeFalse();
+    const go = spyOn(c.contribute, 'emit');
+    await c.openSourceInterview();
+    expect(go).toHaveBeenCalled();
+    expect(chatService.sendVoiceConversationSummary).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
   it('keeps Mastermind questions, transcripts and handoffs out of ordinary board memory and recap endpoints',async()=>{
     const f=TestBed.createComponent(TalkingCardConversationComponent),c=f.componentInstance;
     f.componentRef.setInput('atlasId',atlas.id);f.componentRef.setInput('boardId','board');f.componentRef.setInput('cardId','host');

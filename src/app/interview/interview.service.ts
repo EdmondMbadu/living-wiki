@@ -1,3 +1,4 @@
+import type { CommunityReport } from '../../../functions/src/community-summary-model';
 import { Injectable } from '@angular/core';
 import { httpsCallable } from 'firebase/functions';
 import { getFirebaseFunctions } from '../firebase.client';
@@ -37,6 +38,8 @@ export type InterviewView = {
   nextCursor: number | null;
 };
 export type InterviewReport = {
+  community?: CommunityReport | null;
+  canManageCommunity?: boolean;
   title: string;
   boardTitle: string;
   state: string;
@@ -65,7 +68,7 @@ export class InterviewService {
     ).data;
   }
   open(boardId: string, cardId: string) {
-    return this.call<{ settings: InterviewSettings; atlasId: string; version: string }>('open', {
+    return this.call<{ settings: InterviewSettings; atlasId: string; version: string; communityNoticeVersion?: number }>('open', {
       boardId,
       cardId,
     });
@@ -88,10 +91,10 @@ export class InterviewService {
     if (!audio) throw new Error('Recording unavailable');
     return 'data:audio/mpeg;base64,' + audio;
   }
-  create(boardId: string, cardId: string, name: string, language: string, version: string) {
+  create(boardId: string, cardId: string, name: string, language: string, version: string, communityConsentVersion?: number) {
     return this.call<InterviewCredential & { settings: InterviewSettings; name: string }>(
       'create',
-      { boardId, cardId, name, language, version, consent: true, consentVersion: 1 },
+      { boardId, cardId, name, language, version, consent: true, consentVersion: 1, ...(communityConsentVersion ? {communityConsentVersion} : {}) },
     );
   }
   read(credential: InterviewCredential, cursor?: number | null) {

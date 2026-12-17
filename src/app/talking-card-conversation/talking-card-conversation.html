@@ -71,7 +71,7 @@
           }
         </div>
       }
-      @if(conversationStage() === 'conversation') {
+      @if(conversationStage() === 'conversation' && !communitySummary()) {
         <app-talking-card-switcher [peers]="transferPeers()" [proposal]="transferProposal()" [voice]="conversationMode() === 'voice'" [busy]="transferProgress() || submitting() || voiceStatus() === 'connecting'" [error]="transferError()"
           (selected)="continueWithPeer($event)" (dismissed)="dismissTransfer()" (retry)="loadTransferPeers()">
           @if(!guidedSession() && transferService.earlier(boardId()).length){
@@ -123,6 +123,20 @@
           (dismissed)="dismissRecap()" (emailRequested)="finishConversation('ended')" />
         @if (conversationStage() === 'conversation' && conversationMode() === 'text') {
           <p class="talking-chat__analytics-note" i18n>Conversations may be reviewed by this avatar’s administrators.</p>
+        }
+      </div>
+    }
+    @if (communitySummary(); as summary) {
+      <div class="review-source" role="status">
+        <span class="material-symbols-outlined" aria-hidden="true">forum</span>
+        <span><strong>{{ summary.audience === 'private' ? 'Private summary' : 'Community Summary' }}</strong>
+          @if (communityStatus(); as status) {
+            @if (status.state === 'ready') { <small class="review-file">{{ status.interviews }} confirmed {{ status.interviews === 1 ? 'interview' : 'interviews' }} · {{ status.themes }} {{ status.themes === 1 ? 'theme' : 'themes' }}</small>
+              @if (status.updatedAt) { <small class="review-file">Updated {{ status.updatedAt | date: 'mediumDate' }}</small> } }
+          }
+        </span>
+        @if (summary.interviewCardId) {
+          <button type="button" [disabled]="submitting() || finishingConversation()" (click)="openSourceInterview()">Share your perspective</button>
         }
       </div>
     }
@@ -319,14 +333,14 @@
           role="tab"
           [attr.aria-selected]="conversationMode() === 'voice'"
           [class.is-active]="conversationMode() === 'voice'"
-          [disabled]="loadingAtlas() || unavailable() || transferChecking() || transferring() || savingDiscussionVoice() || discussionWrappingUp() || (discussion() && submitting())" (click)="setConversationMode('voice')"
+          [disabled]="loadingAtlas() || unavailable() || communityWaiting() || transferChecking() || transferring() || savingDiscussionVoice() || discussionWrappingUp() || (discussion() && submitting())" (click)="setConversationMode('voice')"
          i18n><span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span>Voice</button>
         <button
           type="button"
           role="tab"
           [attr.aria-selected]="conversationMode() === 'text'"
           [class.is-active]="conversationMode() === 'text'"
-          [disabled]="loadingAtlas() || unavailable() || transferChecking() || transferring() || savingDiscussionVoice() || (discussion() && submitting())" (click)="setConversationMode('text')"
+          [disabled]="loadingAtlas() || unavailable() || communityWaiting() || transferChecking() || transferring() || savingDiscussionVoice() || (discussion() && submitting())" (click)="setConversationMode('text')"
          i18n><span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>Text</button>
       </div>
       }
@@ -339,6 +353,15 @@
           <app-card-progress label="Preparing the conversation…" detail="Loading the character, voice settings and conversation controls." />
         }
       </div>
+      } @else if (communityWaiting()) {
+        <div class="talking-chat__state" role="status">
+          <span class="material-symbols-outlined">forum</span>
+          @switch (communityStatus()?.state) {
+            @case ('waiting') { <h3>Gathering perspectives</h3><p>There are no shareable findings yet. The summary updates automatically as interviews are confirmed.</p> }
+            @case ('pending') { <h3>Updating insights…</h3><p>The latest interviews are being combined.</p> }
+            @default { <h3>Summary unavailable</h3><p>Try reopening the card later or ask the organizer to check the connection.</p> }
+          }
+        </div>
       } @else if (unavailable()) {
         <div class="talking-chat__state"><span class="material-symbols-outlined">lock</span><h3 i18n>This avatar is unavailable</h3><p i18n>It may be private, unpublished, or no longer exist. The card remains visible, but conversation is disabled.</p>@if (errorMessage()) { <p role="alert">{{ errorMessage() }}</p> }</div>
       } @else if (conversationMode() === 'voice') {

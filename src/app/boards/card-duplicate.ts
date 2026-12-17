@@ -44,8 +44,13 @@ export function duplicateCardRecord<T extends DuplicableCard>(
     conversation['event'] = { ...conversation['event'] };
   }
 
+  if (conversation?.['communitySummary']) {
+    conversation['communitySummary'] = { version: 1, interviewCardId: '', audience: 'private' };
+  }
+
   return {
     ...card,
+    ...(conversation?.['communitySummary'] ? { authorOnly: true } : {}),
     id: createId(),
     title,
     imageUrls: [...card.imageUrls],

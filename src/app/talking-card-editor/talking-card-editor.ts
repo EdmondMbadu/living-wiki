@@ -1,4 +1,6 @@
 import { InterviewSetup } from '../interview/interview-setup';
+import { CommunitySetup } from '../interview/community-setup';
+import { communityDraft, type SummaryCardOption } from '../interview/community-draft';
 import { INTERVIEW_DEFAULTS, interviewSettings, interviewWelcome, type InterviewSettings } from '../../../functions/src/interview-model';
 import { AlterEgoDesignEditor } from '../alter-ego/alter-ego-design-editor';
 import { transferSettings, type TalkingCardTransferSettings } from '../../../functions/src/talking-card-transfer-model';
@@ -65,7 +67,7 @@ function completeSponsorMessage(message: string): boolean {
 
 @Component({
   selector: 'app-talking-card-editor',
-  imports: [FormsModule, BackdropDismissDirective, NgTemplateOutlet, EventGuideSetup, StudioVoiceDesigner, AlterEgoDesignEditor, InterviewSetup],
+  imports: [FormsModule, BackdropDismissDirective, NgTemplateOutlet, EventGuideSetup, StudioVoiceDesigner, AlterEgoDesignEditor, InterviewSetup, CommunitySetup],
   templateUrl: './talking-card-editor.html',
   styleUrl: './talking-card-editor.css',
 })
@@ -282,11 +284,14 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   readonly draftReady = signal(false);
   readonly draftStatus = signal<'restored' | 'saved' | null>(null);
   private readonly designEditor = viewChild(AlterEgoDesignEditor);
+  readonly summaryCards = input<readonly SummaryCardOption[] | null>([]);
+  readonly community = signal(communityDraft());
   readonly interviewStep = signal<'questions' | 'avatar'>('questions');
   readonly interviewWizard = signal(false);
   private readonly interviewSetup = viewChild(InterviewSetup);
   readonly interviewQuestionsValid = computed(() => !this.interviewWizard() && !!interviewSettings(this.interviewDraft()));
   readonly interviewDraft = signal<InterviewSettings>(structuredClone(INTERVIEW_DEFAULTS));
+  readonly isCommunitySummary = computed(() => !!this.editingCard()?.conversation.communitySummary);
   readonly isInterviewSetup = computed(() => this.prefill()?.experience === 'interview' || !!this.editingCard()?.conversation.interview);
   readonly alterEgoDraft = signal<AlterEgoSettings>(structuredClone(ALTER_EGO_DEFAULTS));
   readonly isAlterEgoSetup = computed(() => this.prefill()?.experience === 'alter-ego' || !!this.editingCard()?.conversation.alterEgo);
@@ -716,6 +721,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   }
 
   async ngOnInit(): Promise<void> {
+    if (this.isInterviewSetup()) this.community.set(communityDraft(this.summaryCards() || [], this.editingCard()?.id || ''));
     if (this.editingCard()) {
       const savedInterview = interviewSettings(this.editingCard()?.conversation.interview);
       if (savedInterview) this.interviewDraft.set(savedInterview);
@@ -890,7 +896,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
       }
       this.personaPrompt.set(atlas.persona_prompt ?? '');
       if (this.atlasService.canAdminAtlas(atlas)) await this.loadExistingVoiceConfig(atlas.id);
-      if (this.atlasService.isAtlasOwner(atlas)) await this.loadExistingDocuments(atlas.id);
+      if (!this.isCommunitySummary() && this.atlasService.isAtlasOwner(atlas)) await this.loadExistingDocuments(atlas.id);
     } catch (error) {
       this.errorMessage.set(error instanceof Error ? error.message : $localize`The Talking Card could not be loaded for editing.`);
     }
@@ -1558,7 +1564,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
           await this.atlasService.updateAtlas(atlas.id, { is_public: true });
         }
         if (this.atlasService.canAdminAtlas(atlas)) {
-          if (this.isEditing() || this.isRealEstateSetup()) {
+          if ((this.isEditing() || this.isRealEstateSetup()) && !this.editingCard()?.conversation.communitySummary) {
             this.saveStage.set('Saving avatar profile…');
             await Promise.all([
               this.atlasService.updateChatGuideConfig(atlas.id, {
@@ -1577,7 +1583,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
           }
           await this.saveExistingVoiceIfChanged(atlas.id);
         }
-        if (this.isEditing() && this.documentFiles().length) {
+        if (this.isEditing() && !this.isCommunitySummary() && this.documentFiles().length) {
           if (!this.atlasService.isAtlasOwner(atlas)) {
             throw new Error('Only the avatar owner can add knowledge documents.');
           }
@@ -1602,6 +1608,8 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
         imageUrl,
         ...(event ? { event } : {}),
         ...(this.isInterviewSetup() ? {interview:interviewSettings(this.interviewDraft())!} : {}),
+        ...(this.isInterviewSetup() && this.summaryCards() && (this.community().choice || this.community().original)
+          ? {communityDraft: this.community()} : {}),
         ...(this.isAlterEgoSetup() ? {alterEgo:alterEgoSettings(this.alterEgoDraft())!} : {}),
         ...(this.isEditing() || this.isRealEstateSetup() ? { personaPrompt: this.personaPrompt().trim().slice(0, 40000) } : {}),
         transfer:this.transferDraft(),
@@ -1668,6 +1676,8 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     }
     const record = await this.draftStore.load(key);
     if (record) {
+      if (this.isInterviewSetup() && record.communityDraft && !this.editingCard())
+        this.community.set(record.communityDraft);
       const savedInterview = interviewSettings(record.interviewDraft, true);
       if (this.isInterviewSetup() && savedInterview) this.interviewDraft.set(savedInterview);
       const savedAlterEgo = alterEgoSettings(record.alterEgoDraft, true);
@@ -1778,7 +1788,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
       uploadedImageUrl: this.uploadedImageUrl(),
       documentFiles: this.documentFiles(),
       emailBannerFile: this.eventEmailBannerFile(),
-      ...(this.isInterviewSetup() ? {interviewDraft:this.interviewDraft()} : {}),
+      ...(this.isInterviewSetup() ? {interviewDraft:this.interviewDraft(), communityDraft:this.community()} : {}),
       ...(this.isAlterEgoSetup() ? {alterEgoDraft:this.alterEgoDraft()} : {}),
       ...(this.isEventSetup() ? { eventDraft: { settings: this.eventSettingsDraft(), dataset: this.eventDatasetDraft() } } : {}),
       updatedAt: new Date().toISOString(),

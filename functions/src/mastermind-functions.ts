@@ -104,7 +104,7 @@ async function target(boardId: string, uid?: string) {
       identifier(c.conversation.atlasId) &&
       !c.conversation.event &&
       !c.conversation.alterEgo &&
-      !c.conversation.interview,
+      !c.conversation.interview && !c.conversation.communitySummary,
   );
   const experts: ReviewExpert[] = eligible.map((c) => ({
     cardId: c.id,

@@ -64,6 +64,7 @@ export function isQrCodeCardLike(card: { tags?: readonly string[] | null } | nul
 export type CardCue = { label: string; icon: string; tint?: string };
 
 const cues = {
+  community: { label: 'Community Summary', icon: 'forum', tint: '#93eac9' },
   interview: { label: $localize`Interview Card`, icon: 'assignment', tint: '#80e9ff' },
   event: { label: $localize`Event`, icon: 'event_available', tint: '#ffcc82' },
   alterEgo: { label: 'Alter Ego', icon: 'theater_comedy', tint: '#ffadd6' },
@@ -74,11 +75,12 @@ const cues = {
 } satisfies Record<string, CardCue>;
 
 export function specialCardCue(card: {
-  conversation?: { atlasId: string; interview?: {mode?: string}; alterEgo?: unknown; event?: unknown } | null;
+  conversation?: { atlasId: string; interview?: {mode?: string}; communitySummary?: unknown; alterEgo?: unknown; event?: unknown } | null;
   tags: readonly string[];
 }): CardCue | null {
   const voice = card.conversation;
   if (voice?.atlasId) {
+    if (voice.communitySummary) return cues.community;
     if (voice.interview) return cues.interview;
     if (voice.alterEgo) return cues.alterEgo;
     if (voice.event) return cues.event;

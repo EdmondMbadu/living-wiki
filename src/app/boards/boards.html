@@ -3450,6 +3450,12 @@
                             <span i18n>Share card</span>
                           </button>
                             @if(canOpenInterviewFindings(cardHostBoard(board, card),card)){<button type="button" role="menuitem" [routerLink]="['/manage/boards', cardHostBoard(board, card).id, 'cards', card.id, 'findings']" (click)="closeCardActionMenu()"><span class="material-symbols-outlined" aria-hidden="true">summarize</span><span>Findings</span></button>}
+                          @if (card.conversation?.interview && !cardHostBoard(board, card).teamId && canEditBoard(cardHostBoard(board, card)) && !exploredRelatedCardParent()) {
+                            <button type="button" role="menuitem" (click)="manageCommunity(cardHostBoard(board, card), card)">
+                              <span class="material-symbols-outlined" aria-hidden="true">forum</span>
+                              <span>{{ linkedSummary(cardHostBoard(board, card).cards, card.id) ? 'Manage Community Summary' : 'Community Summary Card' }}</span>
+                            </button>
+                          }
                           @if (canEditBoard(cardHostBoard(board, card)) || canOpenAvatarQa(cardHostBoard(board, card), card)) {
                             <button type="button" role="menuitem" [routerLink]="['/manage/boards', cardHostBoard(board, card).id, 'cards', card.id, 'analytics']" (click)="closeCardActionMenu()"><span class="material-symbols-outlined" aria-hidden="true">monitoring</span><span i18n>Analytics</span></button>
                           }
@@ -3560,6 +3566,8 @@
                             <span class="material-symbols-outlined" [style.color]="cue.tint || '#d6e5f3'" aria-hidden="true">{{ cue.icon }}</span>
                             {{ cue.label }}
                           </span>
+                        } @else if (card.conversation?.communitySummary) {
+                          <span class="talking-card-badge"><span class="material-symbols-outlined">forum</span> Community Summary</span>
                         } @else if (card.conversation?.interview) {
                           <span class="talking-card-badge" i18n><span class="material-symbols-outlined">assignment</span> Interview Card</span>
                         } @else if (isTalkingCard(card)) {
@@ -3720,7 +3728,11 @@
                       } @else if (isTalkingCard(card)) {
                         <div class="detail-card__summary detail-card__summary--talking">
                           <div class="talking-card-invitation">
-                            @if (card.conversation?.interview) {
+                            @if (card.conversation?.communitySummary; as summary) {
+                              <span class="talking-card-invitation__eyebrow"><span class="material-symbols-outlined">forum</span> Community Summary</span>
+                              <strong>{{ card.title }}</strong>
+                              <p>{{ summary.interviewCardId ? 'Ask about shared experiences, ideas and differing opinions.' : 'Connect this card from an Interview Card to start collecting insights.' }}</p>
+                            } @else if (card.conversation?.interview) {
                               <span class="talking-card-invitation__eyebrow"><span class="material-symbols-outlined">assignment</span> Interview · Your voice matters</span>
                               <strong>{{ card.conversation?.interview?.title }}</strong>
                               <p>Share your experience by text or voice and receive your personal recap.</p>
@@ -3743,9 +3755,9 @@
                             <span class="material-symbols-outlined" aria-hidden="true">autorenew</span>
                             <span i18n>Flip</span>
                           </button>
-                          <button type="button" class="talking-card-cta talking-card-cta--invitation" (click)="openTalkingCardConversation(card, $event, 'board')">
+                          <button type="button" class="talking-card-cta talking-card-cta--invitation" [disabled]="card.conversation?.communitySummary?.interviewCardId === ''" (click)="openTalkingCardConversation(card, $event, 'board')">
                             <span class="material-symbols-outlined" aria-hidden="true">forum</span>
-                            @if (card.conversation?.event || card.conversation?.interview) {
+                            @if (card.conversation?.event || card.conversation?.interview || card.conversation?.communitySummary) {
                               <span><strong>{{ talkingCardButtonLabel(card) }}</strong>@if (card.conversation?.interview) {<small>{{ card.conversation?.interview?.mode === "quick" ? "Answer a few questions" : "Talk or type privately" }}</small>}</span>
                             } @else {
                               <span><strong i18n>Start a conversation</strong><small i18n>Ask by text or talk live</small></span>
@@ -11843,11 +11855,19 @@
   }
 }
 
+@defer (when !!summaryTarget()) {
+  @if (summaryTarget(); as target) {
+    <app-community-setup [modal]="true" [cards]="target.board.cards" [title]="target.card.conversation?.interview?.title || target.card.title"
+      [(draft)]="summaryDraft" [disabled]="summarySaving()" [error]="summaryError()" (closed)="summaryTarget.set(null)" (saved)="saveCommunity()" />
+  }
+}
+
 @defer (when !!talkingCardEditorBoard()) {
   @if (talkingCardEditorBoard(); as talkingBoard) {
     <app-talking-card-editor
       #talkingCardEditor
       [boardId]="talkingBoard.id"
+      [summaryCards]="talkingBoard.teamId ? null : talkingBoard.cards"
       [boardTitle]="talkingBoard.title"
       [boardSponsorship]="talkingBoard.sponsorship || null"
       [boardVisibility]="talkingBoard.visibility"
@@ -11886,6 +11906,8 @@
       [starterQuestions]="talkingCardStarterQuestions(talkingCard)"
       [boardContext]="talkingCardBoardContext(talkingConversationBoard(), talkingCard)"
       [eventGuide]="conversation.event || null"
+      [communitySummary]="conversation.communitySummary || null"
+      (contribute)="openCommunityInterview()"
       [contentLanguage]="talkingConversationLanguage()"
       [contactName]="talkingConversationContact()?.name || ''"
       [contactPhoneHref]="talkingConversationContact()?.phoneHref || ''"

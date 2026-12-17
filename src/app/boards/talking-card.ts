@@ -1,3 +1,5 @@
+import { communitySummary, type CommunitySummary } from '../../../functions/src/community-summary-model';
+import type { CommunityDraft } from '../interview/community-draft';
 import { interviewSettings, type InterviewSettings } from '../../../functions/src/interview-model';
 import { transferSettings, type TalkingCardTransferSettings } from '../../../functions/src/talking-card-transfer-model';
 import { alterEgoSettings, type AlterEgoSettings } from '../../../functions/src/alter-ego-model';
@@ -25,6 +27,7 @@ export type BoardCardConversation = {
   sponsorship?: SponsorshipChoice;
   event?: EventGuideSettings;
   alterEgo?: AlterEgoSettings;
+  communitySummary?: CommunitySummary;
   interview?: InterviewSettings;
   transfer?: TalkingCardTransferSettings;
 };
@@ -46,6 +49,7 @@ export type TalkingCardEditorPrefill = {
 };
 
 export type TalkingCardEditorResult = {
+  communityDraft?: CommunityDraft;
   conversionCardId?: string;
   cardId?: string;
   sponsorship?: SponsorshipChoice;
@@ -167,6 +171,7 @@ export function normalizeBoardCardConversation(value: unknown): BoardCardConvers
   const event = eventSettings(data['event']);
   const alterEgo = event ? null : alterEgoSettings(data['alterEgo']);
   const interview = event || alterEgo ? null : interviewSettings(data['interview']);
+  const summary = event || alterEgo || interview ? null : communitySummary(data['communitySummary']);
   const starters = Array.isArray(data['starters'])
     ? Array.from(new Set(data['starters']
         .map((item) => cleanString(item, STARTER_MAX_LENGTH))
@@ -184,6 +189,7 @@ export function normalizeBoardCardConversation(value: unknown): BoardCardConvers
     ...(event ? { event } : {}),
     ...(alterEgo ? { alterEgo } : {}),
     ...(interview ? { interview } : {}),
+    ...(summary ? { communitySummary: summary } : {}),
     ...(starters.length ? { starters } : {}),
     ...(data['transfer'] ? {transfer:transferSettings(data['transfer'])} : {}),
   };

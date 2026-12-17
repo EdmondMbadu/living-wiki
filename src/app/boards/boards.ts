@@ -2,6 +2,8 @@ import { MastermindSessions } from '../mastermind/mastermind-sessions';
 import { MastermindWorkspace } from '../mastermind/mastermind-workspace';
 import { MastermindEntry } from '../mastermind/mastermind-entry';
 import { reviewConfig } from '../../../functions/src/mastermind-model';
+import { CommunitySetup } from '../interview/community-setup';
+import { communityDraft, linkedSummary, defaultGreeting, newSummary, type CommunityDraft } from '../interview/community-draft';
 import { InterviewGuest } from '../interview/interview-guest';
 import { AlterEgoBoardCollection } from '../alter-ego/alter-ego-board-collection';
 import { AlterEgoGuest } from '../alter-ego/alter-ego-guest';
@@ -1755,7 +1757,7 @@ type BoardLoadContext = {
 
 @Component({
   selector: 'app-boards',
-  imports: [MastermindEntry, MastermindWorkspace, AlterEgoBoardCollection, StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, InterviewGuest, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
+  imports: [MastermindEntry, MastermindWorkspace, AlterEgoBoardCollection, StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, InterviewGuest, CommunitySetup, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
   templateUrl: './boards.html',
   styleUrls: ['../teams/team-board-context.css', './boards.css', './boards-mobile-create.css', './tour-experience.css', './board-wizard-drafts.css', './board-wizard-media-mode.css', './board-narration-style.css', './board-wizard-redesign.css', './real-estate-wizard-modal.css', './card-image-tools.css', './wizard-card-editor.css', './youtube-video.css', './board-live-entry.css', './board-learning.css', './tour-order.css', './tour-stop-editor.css', './stack-audio.css', './stack-voice.css', './stack-script.css', './stack-listing-groups.css', './listing-contact-card.css', './listing-talking-card.css', './card-type-chooser.css', './stack-cover-final.css', './stack-doc-export.css', './stack-studio-redesign.css', './board-city-tag.css', './board-custom-link.css', './nearby-gems-gallery.css', './talking-card.css', './board-settings.css', './live-language.css', './talk-drop/board-talk-drop.css', '../library-page.css', './board-profile.css'],
 })
@@ -2501,6 +2503,12 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   });
   readonly resolveSponsorship = resolveSponsorship;
   readonly talkingCardEditorBoardId = signal<string | null>(null);
+  readonly summaryTarget = signal<{ board: Board; card: BoardCard } | null>(null);
+  readonly summaryDraft = signal(communityDraft());
+  readonly summarySaving = signal(false);
+  readonly summaryError = signal('');
+  private readonly requestedCommunity = signal<string | null>(null);
+  readonly linkedSummary = linkedSummary;
   readonly talkingCardEditingCardId = signal<string | null>(null);
   private cardDraftAtOpen?: CardDraft;
   readonly talkingCardConversion = signal<{
@@ -4238,7 +4246,21 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       this.requestedVoiceCreditCard.set(null);
       untracked(() => this.openTalkingCardConversation(card));
     });
+    effect(() => {
+      const id = this.requestedCommunity();
+      const board = this.selectedBoard();
+      if (!id || !board || !this.isBrowser || !this.canEditBoard(board)) return;
+      const card = board.cards.find(c => c.id === id);
+      if (!card) return;
+      this.requestedCommunity.set(null);
+      untracked(() => {
+        if (card.conversation?.interview) this.manageCommunity(board, card);
+        else if (card.conversation?.communitySummary) this.openTalkingCardConversation(card);
+        void this.router.navigate([], {relativeTo:this.route, queryParams:{community:null}, queryParamsHandling:'merge', replaceUrl:true});
+      });
+    });
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      this.requestedCommunity.set(params.get('community'));
       this.boardAnalytics.refreshSharingEntry();
       this.requestedVoiceCreditCard.set(params.get('voiceCard'));
       this.requestedCardId.set(params.get('card'));
@@ -8390,6 +8412,90 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     this.listingTalkingCardSetup.set(null);
   }
 
+  openCommunityInterview() {
+    const board = this.talkingConversationBoard();
+    const id = this.talkingConversationCard()?.conversation?.communitySummary?.interviewCardId;
+    const source = board?.cards.find(c => c.id === id && c.conversation?.interview && !c.authorOnly);
+    if (source) this.openTalkingCardConversation(source, undefined, this.talkingConversationSurface());
+  }
+
+  manageCommunity(board: Board, card: BoardCard): void {
+    if (board.teamId || !this.canEditBoard(board) || !card.conversation?.interview) return;
+    this.closeCardActionMenu();
+    const draft = communityDraft(board.cards, card.id);
+    this.summaryDraft.set(draft.choice ? draft : { ...draft, choice: newSummary });
+    this.summaryError.set('');
+    this.summaryTarget.set({ board, card });
+  }
+
+  async saveCommunity(): Promise<void> {
+    const target = this.summaryTarget();
+    if (!target || this.summarySaving()) return;
+    this.summarySaving.set(true);
+    this.summaryError.set('');
+    try {
+      const board = this.boards().find(b => b.id === target.board.id);
+      if (!board || !this.canEditBoard(board) || board.updatedAt !== target.board.updatedAt)
+        throw new Error('The board changed. Reopen Community Summary and try again.');
+      const next = this.connectCommunity({ ...board, updatedAt: new Date().toISOString() }, target.card.id, this.summaryDraft());
+      if (!await this.persistAndReplaceBoard(next, 'cards')) throw new Error(this.boardsSyncError() || 'Could not save the connection.');
+      this.summaryTarget.set(null);
+    } catch (error) {
+      this.summaryError.set(error instanceof Error ? error.message : 'Could not save the connection.');
+    } finally {
+      this.summarySaving.set(false);
+    }
+  }
+
+  private disconnectCommunity(card: BoardCard): BoardCard {
+    if (!card.conversation?.communitySummary) return card;
+    return { ...card, authorOnly: true, updatedAt: new Date().toISOString(), conversation: {
+      ...card.conversation, communitySummary: { version: 1, interviewCardId: '', audience: 'private' },
+    } };
+  }
+
+  private connectCommunity(board: Board, id: string, draft: CommunityDraft): Board {
+    const source = board.cards.find(c => c.id === id);
+    const previous = linkedSummary(board.cards, id);
+    if (board.teamId || !source?.conversation?.interview || (previous?.id || '') !== draft.original)
+      throw new Error('The linked interview changed. Reopen the card and try again.');
+    const cards = board.cards.map(c => c.id === previous?.id && c.id !== draft.choice ? this.disconnectCommunity(c) : c);
+    if (!draft.choice) return { ...board, cards };
+    const existing = cards.find(c => c.id === draft.choice);
+    const config = existing?.conversation?.communitySummary;
+    if (draft.choice === newSummary && cards.length >= 200)
+      throw new Error('The board is full. Make room for the Community Summary Card or link an existing one.');
+    if (draft.choice !== newSummary && (!config || (config.interviewCardId && config.interviewCardId !== id)))
+      throw new Error('Select an available summary card on this board.');
+    const atlasId = draft.avatarId || source.conversation.atlasId;
+    const avatar = atlasId !== source.conversation.atlasId && atlasId !== existing?.conversation?.atlasId
+      ? this.atlasService.atlases().find(a => a.id === atlasId && this.atlasService.isAtlasOwner(a)) : null;
+    if (!avatar && atlasId !== source.conversation.atlasId && atlasId !== existing?.conversation?.atlasId)
+      throw new Error('Choose an available avatar for the summary.');
+    const imageUrl = existing?.conversation?.atlasId === atlasId ? existing.imageUrl :
+      avatar ? avatar.chat_guide?.image_url || avatar.logo_url || avatar.hero_url || '' : source.imageUrl;
+    const openingMessage = draft.greeting.trim().slice(0, 500) || defaultGreeting;
+    const updated = this.cardFromRecord({
+      ...(existing || {
+        id: this.createId(), subtitle: 'Community Summary', type: 'note', scope: 'place', status: 'saved',
+        rating: 5, tags: ['talking-card', 'community-summary'], createdAt: board.updatedAt,
+      }),
+      title: (draft.name.trim() || 'Community voices · ' + source.conversation.interview.title).slice(0, 120),
+      notes: openingMessage, imageUrl, imageUrls: imageUrl ? [imageUrl] : [],
+      authorOnly: draft.audience !== 'community', updatedAt: board.updatedAt,
+      conversation: {
+        version: 1, provider: 'atlas', ctaLabel: 'Explore community insights',
+        starters: ['What are the main themes?', 'Where do people disagree?', 'What changes did people suggest?'],
+        ...existing?.conversation, atlasId, openingMessage,
+        communitySummary: { version: 1, interviewCardId: id, audience: draft.audience },
+      },
+    });
+    if (!updated) throw new Error('The community card could not be prepared.');
+    if (existing) cards[cards.indexOf(existing)] = updated;
+    else cards.splice(cards.indexOf(source) + 1, 0, updated);
+    return { ...board, cards };
+  }
+
   async addTalkingCard(result: TalkingCardEditorResult): Promise<void> {
     const board = this.talkingCardEditorBoard();
     if (!board || !this.canEditBoard(board)) {
@@ -8432,6 +8538,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
           ctaLabel: result.ctaLabel,
           ...(result.transfer ? {transfer:result.transfer} : existing.conversation.transfer ? {transfer:existing.conversation.transfer} : {}),
           ...(result.sponsorship ? { sponsorship: result.sponsorship } : existing.conversation.sponsorship ? { sponsorship: existing.conversation.sponsorship } : {}),
+          ...(existing.conversation.communitySummary ? { communitySummary: existing.conversation.communitySummary } : {}),
           ...((result.interview || existing.conversation.interview) ? {interview:result.interview || existing.conversation.interview} : {}),
           ...((result.alterEgo || existing.conversation.alterEgo) ? {alterEgo: result.alterEgo || existing.conversation.alterEgo} : {}),
           ...((result.event || existing.conversation.event) ? { event: result.event || existing.conversation.event } : {}),
@@ -8446,7 +8553,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
         cards = result.placement === 'start' ? [updated, ...cards] : [...cards, updated];
       }
       const nextBoard = { ...board, cards, ...(result.boardSponsorship !== undefined ? { sponsorship: result.boardSponsorship } : {}), updatedAt: now };
-      await this.persistTalkingCardAndFinish(nextBoard, updated.conversation?.interview ? updated.id : undefined);
+      await this.persistTalkingCardAndFinish(nextBoard, updated.conversation?.interview ? updated.id : undefined, result.communityDraft);
       return;
     }
     if (listingSetup?.boardId === board.id) {
@@ -8520,7 +8627,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       const cards = board.cards.map(card => card.id === source.id ? updated : card);
       const nextBoard = { ...board, cards, updatedAt: now,
         ...(result.boardSponsorship !== undefined ? { sponsorship: result.boardSponsorship } : {}) };
-      await this.persistTalkingCardAndFinish(nextBoard, result.interview ? source.id : undefined);
+      await this.persistTalkingCardAndFinish(nextBoard, result.interview ? source.id : undefined, result.communityDraft);
       return;
     }
     const card = this.cardFromRecord({
@@ -8546,10 +8653,17 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     }
     const cards = result.placement === 'start' ? [card, ...board.cards] : [...board.cards, card];
     const nextBoard = { ...board, cards, ...(result.boardSponsorship !== undefined ? { sponsorship: result.boardSponsorship } : {}), updatedAt: now };
-    await this.persistTalkingCardAndFinish(nextBoard, result.interview ? card.id : undefined);
+    await this.persistTalkingCardAndFinish(nextBoard, result.interview ? card.id : undefined, result.communityDraft);
   }
 
-  private async persistTalkingCardAndFinish(nextBoard: Board, interviewId?: string): Promise<void> {
+  private async persistTalkingCardAndFinish(nextBoard: Board, interviewId?: string, draft?: CommunityDraft): Promise<void> {
+    if (interviewId && draft) {
+      try { nextBoard = this.connectCommunity(nextBoard, interviewId, draft); }
+      catch (error) {
+        await this.failTalkingCardSave(error instanceof Error ? error.message : 'Could not connect the Community Summary.');
+        return;
+      }
+    }
     if (!await this.persistAndReplaceBoard(nextBoard, 'cards')) {
       await this.failTalkingCardSave(
         this.boardsSyncError() || 'Your Talking Card could not be saved. Please retry.',
@@ -8778,7 +8892,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     // A direct click on an advisor must not silently start an unrelated voice call
     // when this visitor has a private document open on the same board.
     this.offerPrivateReview.set(!!event && !!board?.mastermind?.enabled &&
-      !card.conversation.event && !card.conversation.alterEgo && !card.conversation.interview &&
+      !card.conversation.event && !card.conversation.alterEgo && !card.conversation.interview && !card.conversation.communitySummary &&
       !!this.reviewSessions.get(board.id));
     this.talkingConversationSurface.set(surface);
     this.talkingConversationCardId.set(card.id);
@@ -10487,7 +10601,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     const effectiveTags = relatedParentId
       ? this.mergeWizardTags(tags, ['related-card']).slice(0, 6)
       : tags;
-    const completingAuthorOnlyCard = editingCard?.authorOnly === true
+    const completingAuthorOnlyCard = editingCard?.authorOnly === true && !editingCard.conversation?.communitySummary
       && draft.notes.trim().length > 0
       && draft.notes.trim() !== 'Add a short welcome message about the property and invite buyers to look around.';
     const persistedTags = completingAuthorOnlyCard
@@ -10803,7 +10917,8 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
         }
         nextBoard = {
           ...item,
-          cards: item.cards.filter((existing) => existing.id !== candidate.card.id),
+          cards: item.cards.filter((existing) => existing.id !== candidate.card.id).map(c =>
+            c.conversation?.communitySummary?.interviewCardId === candidate.card.id ? this.disconnectCommunity(c) : c),
           updatedAt: now,
         };
         return nextBoard;
@@ -20045,7 +20160,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     if (this.isTalkingCard(card)) {
       this.stackTourNarrationConsent.set(false);
       this.stackNarrationNeedsGesture.set(false);
-      if (card.conversation?.event || card.conversation?.interview) untracked(() => this.openTalkingCardConversation(card, undefined, 'live'));
+      if (card.conversation?.event || card.conversation?.interview || card.conversation?.communitySummary) untracked(() => this.openTalkingCardConversation(card, undefined, 'live'));
       return;
     }
     this.stackTourNarrationConsent.set(true);

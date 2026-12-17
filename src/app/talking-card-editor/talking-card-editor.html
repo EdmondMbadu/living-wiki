@@ -44,7 +44,16 @@
           <button type="button" [attr.aria-current]="interviewStep() === 'questions' ? 'step' : null" [disabled]="saving()" (click)="interviewStep.set('questions')"><span>1. Questions</span></button>
           <button type="button" [attr.aria-current]="interviewStep() === 'avatar' ? 'step' : null" [disabled]="saving() || !draftReady() || !interviewQuestionsValid()" (click)="interviewStep.set('avatar')"><span>2. Avatar &amp; card</span></button>
         </nav>
-        @if (interviewStep() === 'questions') { <div class="talking-editor__body"><app-interview-setup [(wizard)]="interviewWizard" [boardId]="boardId()" [(settings)]="interviewDraft" [disabled]="saving() || !draftReady()" /></div> }
+        @if (interviewStep() === 'questions') {
+          <div class="talking-editor__body">
+            <app-interview-setup [(wizard)]="interviewWizard" [boardId]="boardId()" [(settings)]="interviewDraft" [disabled]="saving() || !draftReady()" />
+            @if (summaryCards(); as cards) {
+              @if (!interviewWizard()) {
+                <app-community-setup [cards]="cards" [title]="interviewDraft().title" [(draft)]="community" [disabled]="saving() || !draftReady()" />
+              }
+            }
+          </div>
+        }
       }
       @if (!isInterviewSetup() || interviewStep() === 'avatar') { <ng-container [ngTemplateOutlet]="avatarNavigation" /> }
     }
@@ -53,14 +62,22 @@
     @if (isEditing()) {
       <div class="talking-editor__scope-note">
         <span class="material-symbols-outlined">info</span>
-        <span i18n><strong>Card details and links</strong> affect this board. <strong>Prompt, knowledge, and voice</strong> affect this avatar wherever it speaks.</span>
+        @if (!isCommunitySummary()) {
+          <span i18n><strong>Card details and links</strong> affect this board. <strong>Prompt, knowledge, and voice</strong> affect this avatar wherever it speaks.</span>
+        } @else {
+          <span>Answers come from the linked interview. Card details stay on this card. Voice changes apply wherever the avatar speaks.</span>
+        }
       </div>
       <div class="talking-editor__tabs talking-editor__tabs--sections" role="tablist" aria-label="Talking Card settings" i18n-aria-label>
         <button type="button" role="tab" [attr.aria-selected]="editorSection() === 'card'" [class.is-active]="editorSection() === 'card'" [class.needs-attention]="eventAvatarErrors()['event-avatar-name'] || eventAvatarErrors()['event-opening-message']" (click)="setEditorSection('card')" i18n>Card</button>
-        <button type="button" role="tab" [attr.aria-selected]="editorSection() === 'knowledge'" [class.is-active]="editorSection() === 'knowledge'" (click)="setEditorSection('knowledge')" i18n>Prompt & documents</button>
+        @if (!isCommunitySummary()) {
+          <button type="button" role="tab" [attr.aria-selected]="editorSection() === 'knowledge'" [class.is-active]="editorSection() === 'knowledge'" (click)="setEditorSection('knowledge')" i18n>Prompt & documents</button>
+        }
         <button type="button" role="tab" [attr.aria-selected]="editorSection() === 'voice'" [class.is-active]="editorSection() === 'voice'" (click)="setEditorSection('voice')" i18n>Voice</button>
-        <button type="button" role="tab" [attr.aria-selected]="editorSection() === 'sponsorship'" [class.is-active]="editorSection() === 'sponsorship'" [class.needs-attention]="isEventSetup() && !sponsorValid()" (click)="setEditorSection('sponsorship')">Sponsorship</button>
-        <button type="button" role="tab" [attr.aria-selected]="editorSection() === 'actions'" [class.is-active]="editorSection() === 'actions'" (click)="setEditorSection('actions')" i18n>Actions</button>
+        @if (!isCommunitySummary()) {
+          <button type="button" role="tab" [attr.aria-selected]="editorSection() === 'sponsorship'" [class.is-active]="editorSection() === 'sponsorship'" [class.needs-attention]="isEventSetup() && !sponsorValid()" (click)="setEditorSection('sponsorship')">Sponsorship</button>
+          <button type="button" role="tab" [attr.aria-selected]="editorSection() === 'actions'" [class.is-active]="editorSection() === 'actions'" (click)="setEditorSection('actions')" i18n>Actions</button>
+        }
       </div>
     } @else if (!isRealEstateSetup()) {
       <div class="talking-editor__tabs" role="tablist" aria-label="Avatar source" i18n-aria-label>
@@ -255,7 +272,9 @@
           </div> }
           @if (!isInterviewSetup()) { <ng-container [ngTemplateOutlet]="openingMessageField" /> }
           <label><span i18n>Card position</span><select [ngModel]="placement()" (ngModelChange)="placement.set($event)"><option value="keep" i18n>Keep current position</option><option value="start" i18n>Move to beginning</option><option value="end" i18n>Move to end</option></select></label>
-          @if (selectedAtlasEditable()) {
+          @if (isCommunitySummary()) {
+            <small class="talking-editor__shared-note">Manage the connection and audience from the Interview Card.</small>
+          } @else if (selectedAtlasEditable()) {
             <small class="talking-editor__shared-note" i18n><span class="material-symbols-outlined">hub</span>Name, role, and portrait also update the shared avatar profile.</small>
           } @else {
             <small class="talking-editor__shared-note" i18n><span class="material-symbols-outlined">lock</span>The linked public avatar remains unchanged; these presentation edits apply only to this card.</small>
@@ -365,7 +384,7 @@
         @if (documentFiles().length) { <small i18n>{{ documentFiles().length }} file(s) selected</small> }
       }
 
-      @if (!isEditing() || editorSection() === 'card') {
+      @if (!isCommunitySummary() && !isInterviewSetup() && (!isEditing() || editorSection() === 'card')) {
         <details class="talking-editor__edit-section">
           <summary>Pass the conversation · guides on this board</summary>
           <p>Visitors can ask to switch guides. Relevant topics can suggest another guide on the same board.</p>

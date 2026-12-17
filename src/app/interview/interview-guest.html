@@ -162,6 +162,12 @@
               />I agree to save my answers and share my confirmed interview with the owner and
               authorized admins.</label
             >
+            @if (published()?.communityNoticeVersion === noticeVersion) {
+              <label class="check">
+                <input type="checkbox" name="communityConsent" [(ngModel)]="shareCommunity" [disabled]="busy()" />
+                {{ communityNotice }}
+              </label>
+            }
             @if (hasDiscussion()) {
               <p class="hint">
                 Voice is optional. If you speak, the voice provider retains recordings and

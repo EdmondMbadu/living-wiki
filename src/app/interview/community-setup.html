@@ -1,0 +1,115 @@
+<ng-template #settings>
+  <fieldset [disabled]="disabled()">
+    <legend>Community Summary Talking Card</legend>
+    <p class="hint">
+      Give this interview a second card that answers questions by text or voice. It updates
+      automatically as people confirm their responses.
+    </p>
+    <label
+      >Connection
+      <select [ngModel]="draft().choice" (ngModelChange)="choose($event)">
+        <option value="">
+          {{ draft().original ? 'Disconnect summary card' : 'No summary card' }}
+        </option>
+        <option [value]="create">Create a new summary card</option>
+        @for (card of available(); track card.id) {
+          <option [value]="card.id">
+            {{ card.id === draft().original ? 'Connected' : 'Link existing' }} · {{ card.title }}
+          </option>
+        }
+      </select>
+    </label>
+    @if (draft().choice) {
+      <label
+        >Card name
+        <input
+          maxlength="120"
+          [placeholder]="title() ? 'Community voices · ' + title() : 'Community voices'"
+          [ngModel]="draft().name"
+          (ngModelChange)="update({ name: $event })"
+        />
+      </label>
+      <label
+        >Avatar and voice
+        <select [ngModel]="draft().avatarId" (ngModelChange)="update({ avatarId: $event })">
+          <option value="">Use the interview avatar</option>
+          @if (currentAvatar()) {
+            <option [value]="draft().avatarId">Keep current avatar</option>
+          }
+          @for (avatar of avatars(); track avatar.id) {
+            <option [value]="avatar.id">{{ avatar.name }}</option>
+          }
+        </select>
+      </label>
+      <label
+        >Welcome
+        <textarea
+          rows="3"
+          maxlength="500"
+          [ngModel]="draft().greeting"
+          (ngModelChange)="update({ greeting: $event })"
+        ></textarea>
+      </label>
+      <label
+        >Who can ask about these insights?
+        <select [ngModel]="draft().audience" (ngModelChange)="update({ audience: $event })">
+          <option value="private">Private · Organizers only</option>
+          <option value="community">Community · Board visitors</option>
+        </select>
+      </label>
+      @if (draft().audience === 'community') {
+        <p class="hint">
+          Guests can opt in before starting. At least {{ minimum }} confirmed contributions are
+          needed. Earlier interviews without permission stay private. Small groups and personal
+          details are excluded.
+        </p>
+      } @else {
+        <p class="hint">
+          Includes past and future confirmed interviews while they are retained. Visitors cannot
+          open this card.
+        </p>
+      }
+    }
+    @if (draft().original && draft().choice !== draft().original) {
+      <p class="notice">
+        Saving disconnects the current summary and hides it from visitors. You can link the card
+        again later. Interview records are kept.
+      </p>
+    }
+  </fieldset>
+</ng-template>
+
+@if (modal()) {
+  <dialog
+    #dialog
+    aria-labelledby="community-source"
+    (cancel)="$event.preventDefault(); !disabled() && closed.emit()"
+  >
+    <h2 class="source" id="community-source">{{ title() }}</h2>
+    <ng-container [ngTemplateOutlet]="settings" />
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+    <div class="actions">
+      <button type="button" [disabled]="disabled()" (click)="closed.emit()">Cancel</button>
+      <button
+        type="button"
+        class="primary"
+        [disabled]="disabled() || (!draft().choice && !draft().original)"
+        (click)="saved.emit()"
+      >
+        {{
+          disabled()
+            ? 'Saving…'
+            : !draft().choice
+              ? 'Disconnect'
+              : draft().choice === create
+                ? 'Create and connect'
+                : 'Save connection'
+        }}
+      </button>
+    </div>
+  </dialog>
+} @else {
+  <ng-container [ngTemplateOutlet]="settings" />
+}

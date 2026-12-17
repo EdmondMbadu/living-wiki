@@ -428,6 +428,8 @@ test('Firestore clients cannot directly read or write interview records, includi
       env.authenticatedContext('unrelated-user'),
     ]) {
       const fs = context.firestore();
+      await assertFails(getDoc(doc(fs, 'community_summary_knowledge/example')));
+      await assertFails(setDoc(doc(fs, 'community_summary_knowledge/example'), { state: 'ready' }));
       await assertFails(getDoc(doc(fs, 'interview_audio/test/parts/0')));
       await assertFails(setDoc(doc(fs, 'interview_audio/test'), { count: 1 }));
       await assertFails(getDoc(doc(fs, `interview_sessions/${completed.sessionId}`)));
@@ -1208,4 +1210,198 @@ test('wizard checks edit access, accepts pasted and uploaded text, preserves cho
   );
   await run({ file: { type: 'docx', base64: await zip.generateAsync({ type: 'base64' }) } });
   assert.match(prompts.at(-1), /Word survey/);
+});
+
+test('community summaries backfill privately, respect separate consent, and revoke stale text and voice evidence', async (context) => {
+  const { syncCommunityLinks, readCommunity } = require('./lib/community-summary');
+  const { createElevenLabsVoiceSession } = require('./lib/index');
+  const { createHash } = require('node:crypto');
+  const source = { boardId: 'community-test-board', cardId: 'source' };
+  const csc = { ...source, cardId: 'community', atlasId: 'interview-atlas' };
+  const scope = createHash('sha256')
+    .update(source.boardId + ':' + source.cardId)
+    .digest('hex');
+  const projection = db.doc('community_summary_knowledge/' + scope);
+  const board = db.doc('boards/' + source.boardId);
+  const interview = {
+    ...settings,
+    mode: 'quick',
+    emailPolicy: 'disabled',
+    questions: [{ id: 'parks', kind: 'yes-no', text: 'Improve parks?', required: true }],
+  };
+  const first = {
+    id: source.cardId,
+    title: 'Your neighborhood',
+    conversation: { provider: 'atlas', atlasId: csc.atlasId, interview },
+  };
+  const second = (audience) => ({
+    id: csc.cardId,
+    title: 'Local ideas',
+    authorOnly: audience === 'private',
+    conversation: {
+      provider: 'atlas',
+      atlasId: csc.atlasId,
+      communitySummary: { version: 1, interviewCardId: source.cardId, audience },
+    },
+  });
+  const change = async (audience) => {
+    const before = (await board.get()).data();
+    const after = {
+      owner_user_id: 'interview-owner',
+      visibility: 'public',
+      cards: audience ? [first, second(audience)] : [first],
+    };
+    await board.set(after);
+    await syncCommunityLinks(source.boardId, before, after);
+  };
+  const build = async () => {
+    const rev = (await projection.get()).get('revision');
+    await f.processInterviewJob('community_' + rev);
+    return (await projection.get()).data();
+  };
+  const seed = async (id, consent, more = {}) => {
+    await db.doc('interview_sessions/' + id).set({
+      ...source,
+      scope,
+      settings: interview,
+      status: 'submitted',
+      name: 'Maya',
+      email: 'maya@example.org',
+      summaryState: 'ready',
+      summary: { text: consent ? 'Parks need more benches' : 'private historical response' },
+      answers: { parks: { selections: [0], text: 'Yes' } },
+      questionVersion: createHash('sha256')
+        .update(JSON.stringify(interviewSettings(interview).questions))
+        .digest('hex')
+        .slice(0, 16),
+      ...(consent ? { communityConsentVersion: 1 } : {}),
+      ...more,
+    });
+  };
+  const aiReply = (message) => {
+    if (message.startsWith('Check each candidate')) return { safe: [0] };
+    if (message.includes('Question "')) return { answer: 'People suggested more benches.' };
+    return {
+      themes: [
+        { text: 'More park benches', sources: [0, 1, 2, 3, 4] },
+        { text: 'Isolated observation', sources: [0, 0, 777] },
+        { text: 'Contact Maya', sources: [0, 1, 2] },
+        { text: 'Tell stories about individuals', sources: [0, 1, 2] },
+      ],
+    };
+  };
+  reply = aiReply;
+  await change(null);
+  await seed('community-legacy', false);
+  await change('private');
+  const initial = await build();
+  assert.equal(initial.interviews, 1);
+  assert.equal(initial.state, 'ready');
+  await assert.rejects(call('communityStatus', csc), /unavailable/);
+  assert.equal((await call('communityStatus', csc, 'interview-owner')).interviews, 1);
+  assert.equal((await call('open', source)).communityNoticeVersion, undefined);
+  await change('community');
+  assert.equal((await call('communityStatus', csc)).state, 'pending');
+  assert.equal((await build()).state, 'waiting');
+  const welcome = await call('open', source);
+  assert.equal(welcome.communityNoticeVersion, 1);
+  const visitor = {
+    ...source,
+    name: 'Maya',
+    consent: true,
+    consentVersion: 1,
+    version: welcome.version,
+  };
+  const declined = await call('create', visitor);
+  assert.equal(
+    (await db.doc('interview_sessions/' + declined.sessionId).get()).get('communityConsentVersion'),
+    undefined,
+  );
+  const opted = await call('create', { ...visitor, communityConsentVersion: 1 });
+  assert.equal(
+    (await db.doc('interview_sessions/' + opted.sessionId).get()).get('communityConsentVersion'),
+    1,
+  );
+  await seed('community-draft', true, { status: 'draft' });
+  await seed('community-expired', true, { expiresAt: Timestamp.fromMillis(1) });
+  await seed('community-withdrawn', true, { status: 'deleted' });
+  for (let i = 0; i < 4; i++) await seed('community-' + i, true);
+  await call('refreshCommunity', source, 'interview-owner');
+  const waiting = await build();
+  assert.equal(waiting.interviews, 4);
+  assert.equal(waiting.state, 'waiting');
+  assert.equal((await call('communityStatus', csc)).interviews, 0);
+  await assert.rejects(call('askCommunity', { ...csc, question: 'Tell me' }), /no shareable/);
+  await call('saveResponse', {
+    ...opted,
+    revision: 0,
+    questionId: 'parks',
+    selections: [0],
+    requestId: 'community_answer',
+  });
+  await call('submit', { ...opted, name: 'Maya', email: '', emailConsent: false });
+  const saved = await db.doc('interview_sessions/' + opted.sessionId).get();
+  await f.processInterviewJob('session_' + opted.sessionId + '_' + saved.get('revision'));
+  const promptStart = prompts.length;
+  const ready = await build();
+  assert.equal(ready.state, 'ready');
+  assert.equal(ready.interviews, 5);
+  assert.deepEqual(ready.themes, ['More park benches']);
+  assert.deepEqual(ready.questions[0].choices, [
+    { label: 'Yes', count: 5 },
+    { label: 'No', count: 0 },
+  ]);
+  assert.doesNotMatch(
+    prompts.slice(promptStart).join(' '),
+    /private historical response|maya@example.org/,
+  );
+  const answer = await call('askCommunity', { ...csc, question: 'What should change?' });
+  assert.match(answer.answer, /benches/);
+  const evidence = (await readCommunity(csc)).instruction;
+  assert.match(evidence, /More park benches/);
+  assert.doesNotMatch(
+    evidence,
+    /Maya|community-legacy|private historical|Isolated|Tell stories about individuals|maya@example/,
+  );
+  await assert.rejects(call('communityStatus', { ...csc, atlasId: 'wrong' }), /unavailable/);
+  await assert.rejects(call('refreshCommunity', source, 'outsider'), /authorized/);
+  const oldAgent = process.env.ELEVENLABS_AGENT_ID;
+  process.env.ELEVENLABS_AGENT_ID = 'agent_local_fixture';
+  context.after(() => {
+    if (oldAgent === undefined) delete process.env.ELEVENLABS_AGENT_ID;
+    else process.env.ELEVENLABS_AGENT_ID = oldAgent;
+  });
+  context.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ signed_url: 'wss://example.test/community', voices: [] }),
+  );
+  const data = {
+    ...csc,
+    experience: 'community-summary',
+    anonymousVisitorId: 'visitor_fixture_12345678',
+    connectionType: 'websocket',
+  };
+  const voice = await createElevenLabsVoiceSession.run({ data, rawRequest: { ip: '192.0.2.113' } });
+  assert.equal(voice.boardMemory, null);
+  assert.equal(voice.dynamicVariables.atlas_persona_instruction, evidence);
+  assert.equal(voice.dynamicVariables.community_revision, ready.revision);
+  await assert.rejects(
+    createElevenLabsVoiceSession.run({ data: { ...data, experience: 'talking-card' } }),
+    /Community Summary/,
+  );
+  await call('refreshCommunity', source, 'interview-owner');
+  const staleJob = 'community_' + (await projection.get()).get('revision');
+  await call('remove', opted);
+  await f.processInterviewJob(staleJob);
+  assert.equal((await call('communityStatus', csc)).state, 'pending');
+  assert.equal((await build()).state, 'waiting');
+  await seed('community-replacement', true, {
+    answers: { parks: { text: 'No', selections: [1] } },
+  });
+  await call('refreshCommunity', source, 'interview-owner');
+  assert.deepEqual((await build()).questions, []);
+  await projection.update({ expiresAt: Timestamp.fromMillis(1) });
+  assert.equal((await readCommunity(csc)).instruction, '');
+  await change(null);
+  assert.equal((await projection.get()).exists, false);
+  await assert.rejects(call('communityStatus', csc, 'interview-owner'), /unavailable/);
 });
