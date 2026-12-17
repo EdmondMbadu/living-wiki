@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: WelcomeReader;
+  src: url('/assets/talkthrus/newsreader-regular.ttf') format('truetype');
+  font-display: swap;
+}
+
 .chat-city-sidebar-card,
 .chat-city-hero-sticker,
 .chat-city-sticker,
@@ -2000,7 +2006,8 @@ body:has(app-public-wikis .welcome-picamo) app-kiwi .kiwi-launcher:not([aria-exp
 
 /* The workspace toggle remains fixed on the left when the rail is closed. */
 @media (min-width: 1024px) {
-  .library-page:has(.workspace-sidebar--collapsed) .profile-header {
+  .library-page:has(.workspace-sidebar--collapsed) .profile-header,
+  .boards-frame:not(.library-page):has(.workspace-sidebar--collapsed) .boards-topbar {
     padding-inline-start: 4.75rem;
   }
 }

@@ -1,10 +1,5 @@
 @font-face {
   font-family: WelcomeReader;
-  src: url('/assets/talkthrus/newsreader-regular.ttf') format('truetype');
-  font-display: swap;
-}
-@font-face {
-  font-family: WelcomeReader;
   font-style: italic;
   src: url('/assets/talkthrus/newsreader-italic.ttf') format('truetype');
   font-display: swap;

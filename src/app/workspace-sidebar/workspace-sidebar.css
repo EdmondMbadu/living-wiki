@@ -5,6 +5,7 @@
 
 .workspace-sidebar {
   --workspace-sidebar-shadow: rgba(13, 56, 35, 0.1);
+  --workspace-sidebar-green: #277353;
   display: none;
   width: var(--workspace-sidebar-width);
   min-width: var(--workspace-sidebar-width);
@@ -15,8 +16,10 @@
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--surface) 62%, transparent), transparent 42%),
     var(--sidebar);
-  box-shadow: 10px 0 34px var(--workspace-sidebar-shadow);
+  box-shadow: 6px 0 26px -12px var(--workspace-sidebar-shadow);
   color: var(--text);
+  font: 400 1rem/1.5 'Inter', -apple-system, system-ui, sans-serif;
+  letter-spacing: -0.01em;
   padding: 1.1rem 1rem 2rem;
   transition: width 180ms ease, min-width 180ms ease, padding 180ms ease, transform 180ms ease;
 }
@@ -75,24 +78,32 @@
   text-decoration: none;
 }
 
-.workspace-sidebar__brand img {
-  width: auto;
-  height: 2.65rem;
+.workspace-sidebar__brand img,
+.workspace-sidebar__icon-image {
+  width: 2.2rem;
+  aspect-ratio: 1;
   flex: 0 0 auto;
   object-fit: contain;
+  background: white;
+  padding: 0.2rem;
+  border-radius: 50%;
+}
+
+.workspace-sidebar__brand img {
+  width: 2.65rem;
 }
 
 .workspace-sidebar__brand span {
   overflow: hidden;
-  font-size: 1.08rem;
-  font-weight: 950;
-  line-height: 1;
+  padding-top: 0.16em;
+  font: 600 1.4rem/1.1 WelcomeReader, Georgia, serif;
+  letter-spacing: -0.04em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .workspace-sidebar__brand b {
-  color: #1ea64a;
+  color: var(--workspace-sidebar-green);
 }
 
 .workspace-sidebar__nav {
@@ -110,12 +121,12 @@
   border-radius: 0.85rem;
   background: transparent;
   color: var(--text);
-  padding: 0.58rem 0.6rem;
-  text-align: left;
+  padding: 0.4rem 0.6rem;
+  text-align: start;
   text-decoration: none;
   font: inherit;
   font-size: 0.9rem;
-  font-weight: 850;
+  font-weight: 500;
   cursor: pointer;
   transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease, transform 140ms ease;
 }
@@ -133,6 +144,11 @@
   box-shadow: 0 0 0 3px rgba(30, 166, 74, 0.2);
 }
 
+.workspace-sidebar__item.is-active {
+  color: var(--workspace-sidebar-green);
+  font-weight: 700;
+}
+
 .workspace-sidebar__item > span:nth-child(2) {
   min-width: 0;
   flex: 1;
@@ -148,13 +164,6 @@
   text-align: center;
   font-size: 1.35rem;
   font-variation-settings: 'FILL' 1;
-}
-
-.workspace-sidebar__icon-image {
-  width: 2.2rem;
-  height: 2.2rem;
-  flex: 0 0 2.2rem;
-  object-fit: contain;
 }
 
 .workspace-sidebar__item--trove {
@@ -182,39 +191,9 @@
   font-size: 1rem;
 }
 
-:host-context(.library-page) .workspace-sidebar {
-  box-shadow: 6px 0 26px -12px var(--workspace-sidebar-shadow);
-}
-
-:host-context(.library-page) .workspace-sidebar__brand span {
-  padding-top: 0.16em;
-  font: 600 1.4rem/1.1 var(--home-display);
-  letter-spacing: -0.04em;
-}
-
-:host-context(.library-page) .workspace-sidebar__brand b {
-  color: var(--mobile-green);
-}
-
-:host-context(.library-page) .workspace-sidebar__item {
-  font-weight: 500;
-}
-
-:host-context(.library-page) .workspace-sidebar__item.is-active {
-  color: var(--mobile-green);
-  font-weight: 700;
-}
-
-:host-context(.library-page) .workspace-sidebar__icon-image,
-:host-context(.library-page) .workspace-sidebar__brand img {
-  aspect-ratio: 1;
-  background: white;
-  padding: 0.2rem;
-  border-radius: 50%;
-}
-
 :host-context([data-theme='dark']) .workspace-sidebar {
   --workspace-sidebar-shadow: rgba(0, 0, 0, 0.34);
+  --workspace-sidebar-green: #55d57f;
 }
 
 @media (min-width: 1024px) {
