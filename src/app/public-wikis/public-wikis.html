@@ -1,6 +1,6 @@
 <div class="min-h-screen bg-[var(--bg)] text-[var(--text)] selection:bg-[var(--accent)] selection:text-[var(--accent-contrast)]">
   @if (isSignedIn() && (isHomeRoute() || isDiscoverRoute() || isPropertiesRoute())) {
-  <div class="mobile-public-home" [class.signed-in-home]="isHomeRoute()" [class.sidebar-closed]="workspaceNavigation.sidebarCollapsed()">
+  <div class="mobile-public-home" [class.library-page]="isHomeRoute() || isDiscoverRoute()" [class.sidebar-closed]="workspaceNavigation.sidebarCollapsed()">
     <app-workspace-sidebar active="home" [rail]="true"></app-workspace-sidebar>
     <div class="mobile-home-surface">
     <header class="mobile-home-header">
@@ -512,16 +512,22 @@
         [attr.aria-label]="isPropertiesRoute() ? templateText.message32 : templateText.message33"
       >
         <div class="mobile-discover-page-hero">
-          <a routerLink="/home" class="mobile-discover-back" i18n>
-            <span class="material-symbols-outlined">arrow_back</span>
-            Home
-          </a>
+          <div class="discover-path">
+            <a routerLink="/home" class="mobile-discover-back" i18n>
+              <span class="material-symbols-outlined">arrow_back</span>
+              Home
+            </a>
+            @if (isDiscoverRoute()) {
+              <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+              <span aria-current="page">{{ discoverLabels.discover }}</span>
+            }
+          </div>
           @if (isPropertiesRoute()) {
             <span class="material-symbols-outlined mobile-discover-page-hero__property-icon" aria-hidden="true">real_estate_agent</span>
           } @else {
             <img [src]="homeIconUrls.boards" alt="" />
           }
-          <span class="mobile-plus">+</span>
+          @if (isPropertiesRoute()) { <span class="mobile-plus">+</span> }
           <div>
             <h1>{{ isPropertiesRoute() ? templateText.message5 : templateText.message6 }}</h1>
           </div>
@@ -587,29 +593,53 @@
                   } @else {
                     <span class="mobile-discover-card__fallback">{{ initialsFor(board.title) }}</span>
                   }
-                  <span class="mobile-discover-card__icon">
+                  <span class="mobile-discover-card__icon" aria-hidden="true">
                     <span class="material-symbols-outlined">{{ boardIcon(board) }}</span>
                   </span>
                   <span class="mobile-discover-card__meta">
                     <strong>{{ board.title }}</strong>
-                    <small>{{ ownerLabel(board) }} · {{ countLabel(board.cardCount ?? board.cards.length, boardSongCards(board).length ? 'song' : 'card') }}</small>
+                    <small>
+                      @if (isPropertiesRoute()) { {{ ownerLabel(board) }} · }
+                      @else { <span class="material-symbols-outlined" aria-hidden="true">library_books</span> }
+                      {{ countLabel(board.cardCount ?? board.cards.length, boardSongCards(board).length ? 'song' : 'card') }}
+                    </small>
                   </span>
                 </a>
                 <div class="mobile-discover-card__actions">
+                  @if (isDiscoverRoute()) {
+                    <span class="discover-creator">
+                      <span class="discover-creator__avatar" aria-hidden="true">
+                        @if (board.ownerProfilePictureType === 'image' && board.ownerPhotoUrl) {
+                          <img [src]="board.ownerPhotoUrl" loading="lazy" alt="" />
+                        } @else if (ownerLabel(board) === 'LivingWiki') {
+                          <img src="/assets/image/lucky-paper-crane.png" loading="lazy" alt="" />
+                        } @else {
+                          {{ initialsFor(ownerLabel(board)) }}
+                        }
+                      </span>
+                      <span>{{ ownerLabel(board) }}</span>
+                    </span>
+                  }
                   <button
+                    type="button"
+                    [attr.aria-label]="(isBoardLiked(board.id) ? discoverLabels.unlike : discoverLabels.like) + ' · ' + board.likeCount"
+                    [attr.aria-pressed]="isBoardLiked(board.id)"
                     [class.active]="isBoardLiked(board.id)"
                     (click)="toggleBoardLike(board)">
                     <span class="material-symbols-outlined">favorite</span>
                     <span>{{ board.likeCount }}</span>
                   </button>
                   <button
+                    type="button"
+                    [attr.aria-label]="isBoardSaved(board.id) ? discoverLabels.unsave : discoverLabels.save"
+                    [attr.aria-pressed]="isBoardSaved(board.id)"
                     [class.active]="isBoardSaved(board.id)"
                     (click)="toggleBoardSave(board.id)"
                     title="Save"
                    i18n-title>
                     <span class="material-symbols-outlined">bookmark</span>
                   </button>
-                  <button (click)="shareBoard(board)" title="Share" i18n-title>
+                  <button type="button" [attr.aria-label]="discoverLabels.share" (click)="shareBoard(board)" title="Share" i18n-title>
                     <span class="material-symbols-outlined">share</span>
                   </button>
                 </div>

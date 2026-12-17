@@ -680,7 +680,7 @@ interface PublicWikiFeelingSticker {
     MobileMenuComponent,
   ],
   templateUrl: './public-wikis.html',
-  styleUrls: ['./public-wikis.css', './picamo-welcome.css', './welcome.css'],
+  styleUrls: ['./public-wikis.css', '../library-page.css', './picamo-welcome.css', './welcome.css', './discover.css'],
 })
 export class PublicWikisComponent implements OnInit, AfterViewChecked, OnDestroy {
   readonly picamoAssistant = inject(PicamoAssistantService);
@@ -697,6 +697,14 @@ export class PublicWikisComponent implements OnInit, AfterViewChecked, OnDestroy
     picks: $localize`Picamo™ Picks`,
     curiosity: $localize`A little curiosity goes a long way.`,
     invitation: $localize`Where shall we explore?`,
+  };
+  readonly discoverLabels = {
+    discover: $localize`Discover`,
+    like: $localize`Like board`,
+    unlike: $localize`Unlike board`,
+    save: $localize`Save board`,
+    unsave: $localize`Remove saved board`,
+    share: $localize`Share board`,
   };
   readonly templateText = {
     message1: $localize`Change`,

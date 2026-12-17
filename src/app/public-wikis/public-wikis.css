@@ -192,51 +192,29 @@
   padding: 0.4rem 0 1.8rem;
 }
 
-/* Only /home uses this palette and the feed layout. Discover shares the outer shell. */
-.signed-in-home {
-  --home-display: WelcomeReader, Georgia, serif;
-  --home-bg: #fafbf8;
-  --home-title: #122f26;
-  --home-ink: #113d30;
-  --home-muted: #52675e;
-  --home-subtle: #5e7169;
-  --home-soft: #edf2ec;
-  --home-line: #153f2e1c;
-  --home-shadow: 0 3px 6px #19382704, 0 10px 30px -15px #19382724;
-  --mobile-deep: #124533;
-  --mobile-green: #277353;
-  --mobile-card-accent: var(--mobile-deep);
-  --home-grid: color-mix(in srgb, var(--home-line) 26%, transparent);
-  background:
-    linear-gradient(to bottom, transparent, var(--home-bg) 43rem),
-    linear-gradient(90deg, var(--home-grid) 1px, transparent 1px) 0 0 / 40px 40px,
-    linear-gradient(var(--home-grid) 1px, transparent 1px) 0 0 / 40px 40px,
-    var(--home-bg);
-}
-
-.signed-in-home .mobile-home-header {
+.library-page .mobile-home-header {
   box-shadow: none;
 }
 
-.signed-in-home .picamo-brand-companion {
+.library-page .picamo-brand-companion {
   color: var(--home-muted);
   font-weight: 500;
 }
 
-.signed-in-home .mobile-brand span {
+.library-page .mobile-brand span {
   padding-top: 0.16em;
   font: 600 clamp(1.25rem, 2.2vw, 1.8rem)/1.1 var(--home-display);
   letter-spacing: -0.04em;
 }
 
-.signed-in-home .mobile-home-main {
+.library-page .mobile-home-main {
   container: home / inline-size;
   width: min(calc(100% - clamp(1.5rem, 4.5vw, 4.5rem)), 82rem);
   margin-inline: auto;
   padding: 0 0 5rem;
 }
 
-.signed-in-home :is(a, button):focus-visible {
+.library-page :is(a, button):focus-visible {
   outline: 3px solid var(--mobile-green);
   outline-offset: 3px;
 }
@@ -1300,7 +1278,7 @@
   padding: 1rem 1rem;
 }
 
-.signed-in-home .mobile-discover-section,
+.library-page .mobile-discover-section:not(.mobile-discover-section--page),
 .mobile-row-section {
   margin-top: clamp(1.65rem, 3.6cqi, 2.65rem);
   padding: 0;
@@ -1528,7 +1506,7 @@
   box-shadow: 0 3px 8px -3px #0c281823;
 }
 
-.signed-in-home .mobile-card-row > :focus-visible {
+.library-page .mobile-card-row > :focus-visible {
   outline: 3px solid var(--mobile-yellow);
   outline-offset: -4px;
 }
@@ -1576,7 +1554,7 @@
   mix-blend-mode: multiply;
 }
 
-:host-context([data-theme='dark']) .signed-in-home :is(.mobile-brand img, .mobile-head-icon-image, .mobile-home-tile-icon) {
+:host-context([data-theme='dark']) .library-page :is(.mobile-brand img, .mobile-head-icon-image, .mobile-home-tile-icon) {
   aspect-ratio: 1;
   border-radius: 50%;
   padding: 0.25rem;
@@ -1911,7 +1889,7 @@
     --mobile-shell: min(100% - 2rem, 58rem);
   }
 
-  .mobile-public-home:not(.signed-in-home) {
+  .mobile-public-home:not(.library-page) {
     min-height: 100vh;
     background:
       linear-gradient(90deg, var(--home-line) 1px, transparent 1px),
@@ -2047,7 +2025,7 @@
     margin-left: auto;
   }
 
-  .mobile-public-home.sidebar-closed .mobile-discover-page {
+  .mobile-public-home.sidebar-closed:not(.library-page) .mobile-discover-page {
     width: min(100% - 2rem, 58rem);
   }
 
@@ -2066,7 +2044,7 @@
     --mobile-shell: min(calc(100vw - var(--mobile-sidebar) - 3rem), 82rem);
   }
 
-  .mobile-public-home:not(.signed-in-home) {
+  .mobile-public-home:not(.library-page) {
     background:
       linear-gradient(90deg, var(--home-line) 1px, transparent 1px),
       linear-gradient(var(--home-line) 1px, transparent 1px),
@@ -2103,7 +2081,7 @@
     padding: 1.15rem 0 3rem;
   }
 
-  .mobile-public-home.sidebar-closed .mobile-discover-page {
+  .mobile-public-home.sidebar-closed:not(.library-page) .mobile-discover-page {
     width: min(calc(100vw - 3rem), 82rem);
   }
 

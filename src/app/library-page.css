@@ -1,0 +1,45 @@
+@font-face {
+  font-family: WelcomeReader;
+  src: url('/assets/talkthrus/newsreader-regular.ttf') format('truetype');
+  font-display: swap;
+}
+@font-face {
+  font-family: WelcomeReader;
+  font-style: italic;
+  src: url('/assets/talkthrus/newsreader-italic.ttf') format('truetype');
+  font-display: swap;
+}
+
+/* Shared paper, ink and type for Home, Discover and creator profiles. */
+.library-page {
+  --home-display: WelcomeReader, Georgia, serif;
+  --home-bg: #fafbf8;
+  --home-title: #122f26;
+  --home-ink: #113d30;
+  --home-muted: #52675e;
+  --home-subtle: #5e7169;
+  --home-soft: #edf2ec;
+  --home-line: #153f2e1c;
+  --home-shadow: 0 3px 6px #19382704, 0 10px 30px -15px #19382724;
+  --mobile-deep: #124533;
+  --mobile-green: #277353;
+  --mobile-card-accent: var(--mobile-deep);
+  --home-grid: color-mix(in srgb, var(--home-line) 26%, transparent);
+  background:
+    linear-gradient(to bottom, transparent, var(--home-bg) 43rem),
+    linear-gradient(90deg, var(--home-grid) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(var(--home-grid) 1px, transparent 1px) 0 0 / 40px 40px,
+    var(--home-bg);
+}
+
+:host-context([data-theme='dark']) .library-page {
+  --home-bg: var(--bg);
+  --home-ink: var(--text);
+  --home-title: var(--text);
+  --home-muted: var(--muted);
+  --home-subtle: var(--muted);
+  --home-soft: var(--soft-fill-strong);
+  --home-line: var(--line);
+  --home-shadow: var(--shadow-elevated);
+  --mobile-green: #55d57f;
+}

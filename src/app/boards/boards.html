@@ -446,7 +446,8 @@
       </section>
     }
   } @else {
-  <div class="boards-frame">
+  @let ownerGallery = !!publicOwnerKey() && !selectedBoard() && !boardRouteLoading();
+  <div class="boards-frame" [class.library-page]="ownerGallery">
     @if (isSignedIn()) {
       <app-workspace-sidebar [active]="teamContextId() ? 'teams' : 'home'" [rail]="true"></app-workspace-sidebar>
     }
@@ -462,7 +463,12 @@
             <app-mobile-menu [activePage]="friendsPage() ? 'friends' : songsPage() ? 'songs' : tripsPage() ? 'trips' : 'boards'"></app-mobile-menu>
           }
           <a href="/" class="boards-logo" aria-label="LivingWiki home" i18n-aria-label>
-            <img src="/assets/image/livingwiki-brand.svg" alt="LivingWiki logo"  i18n-alt/>
+            @if (ownerGallery) {
+              <img src="/assets/image/lucky-paper-crane.png" alt="" />
+              <span><b>Living</b>Wiki</span>
+            } @else {
+              <img src="/assets/image/livingwiki-brand.svg" alt="LivingWiki logo" i18n-alt />
+            }
           </a>
         </div>
 
@@ -926,6 +932,7 @@
         <button
           type="button"
           [class.boards-tabbar__item--active]="activeGalleryTab() === 'boards'"
+          [attr.aria-pressed]="activeGalleryTab() === 'boards'"
           class="boards-tabbar__item"
           (click)="setGalleryTab('boards')"
         >
@@ -935,6 +942,7 @@
         <button
           type="button"
           [class.boards-tabbar__item--active]="activeGalleryTab() === 'cards'"
+          [attr.aria-pressed]="activeGalleryTab() === 'cards'"
           class="boards-tabbar__item"
           (click)="setGalleryTab('cards')"
         >
@@ -944,6 +952,7 @@
         <button
           type="button"
           [class.boards-tabbar__item--active]="activeGalleryTab() === 'favorites'"
+          [attr.aria-pressed]="activeGalleryTab() === 'favorites'"
           class="boards-tabbar__item"
           (click)="setGalleryTab('favorites')"
         >
@@ -953,6 +962,7 @@
         <button
           type="button"
           [class.boards-tabbar__item--active]="activeGalleryTab() === 'collections'"
+          [attr.aria-pressed]="activeGalleryTab() === 'collections'"
           class="boards-tabbar__item"
           (click)="setGalleryTab('collections')"
         >
@@ -963,6 +973,7 @@
           <button
             type="button"
             [class.boards-tabbar__item--active]="activeGalleryTab() === 'private'"
+            [attr.aria-pressed]="activeGalleryTab() === 'private'"
             class="boards-tabbar__item"
             (click)="setGalleryTab('private')"
           >
@@ -1041,21 +1052,26 @@
             </h2>
             <p>
               @if (activeGalleryTab() === 'boards' || activeGalleryTab() === 'private') {
-                {{ filteredBoards().length }} boards
+                {{ filteredBoards().length }} <span [class.sr-only]="ownerGallery">boards</span>
               } @else if (activeGalleryTab() === 'collections') {
-                {{ filteredBoardCollections().length }} collections
+                {{ filteredBoardCollections().length }} <span [class.sr-only]="ownerGallery">collections</span>
               } @else {
-                {{ visibleGalleryCards().length }} cards
+                {{ visibleGalleryCards().length }} <span [class.sr-only]="ownerGallery">cards</span>
               }
             </p>
           </div>
           <div class="boards-feed__toolbar">
+            @let gallerySearchLabel = activeGalleryTab() === 'boards' ? templateText.message375
+              : activeGalleryTab() === 'private' ? templateText.message376
+              : activeGalleryTab() === 'collections' ? templateText.message377
+              : templateText.message378;
             <label class="boards-search">
-              <span class="material-symbols-outlined">search</span>
+              <span class="material-symbols-outlined" aria-hidden="true">search</span>
               <input
                 type="search"
                 autocomplete="off"
-                [placeholder]="activeGalleryTab() === 'boards' ? templateText.message375 : activeGalleryTab() === 'private' ? templateText.message376 : activeGalleryTab() === 'collections' ? templateText.message377 : templateText.message378"
+                [placeholder]="gallerySearchLabel"
+                [attr.aria-label]="gallerySearchLabel"
                 [value]="boardSearch()"
                 (input)="onBoardSearchInput($any($event.target).value)"
               />
@@ -1104,7 +1120,12 @@
                 (dragend)="clearBoardReorderDrag()"
               >
                 <div class="board-square__rotor">
-                  <button type="button" class="board-square__open board-square__face board-square__face--front" (click)="selectBoard(board.id)">
+                  <button
+                    type="button"
+                    class="board-square__open board-square__face board-square__face--front"
+                    [attr.inert]="ownerGallery && isBoardFlipped(board.id) ? '' : null"
+                    (click)="selectBoard(board.id)"
+                  >
                     <span class="board-square__media">
                       @if (board.imageUrl && !boardCoverFailed(board.id)) {
                         <picture>
@@ -1178,7 +1199,12 @@
                     </span>
                   </button>
 
-                  <button type="button" class="board-square__open board-square__face board-square__face--back" (click)="selectBoard(board.id)">
+                  <button
+                    type="button"
+                    class="board-square__open board-square__face board-square__face--back"
+                    [attr.inert]="ownerGallery && !isBoardFlipped(board.id) ? '' : null"
+                    (click)="selectBoard(board.id)"
+                  >
                     <span class="board-square__icon">
                       <span class="material-symbols-outlined">{{ boardDisplayIcon(board) }}</span>
                     </span>
@@ -1196,7 +1222,7 @@
                 <button
                   type="button"
                   class="card-flip-button board-square__flip-button"
-                  [class.card-flip-button--solo]="!canEditBoard(board)"
+                  [class.card-flip-button--solo]="!canEditBoard(board) && !isPlatformAdmin()"
                   [attr.aria-label]="isBoardFlipped(board.id) ? templateText.message380 : templateText.message381"
                   [attr.aria-pressed]="isBoardFlipped(board.id)"
                   (click)="toggleBoardFlip(board.id, $event)"
@@ -1264,7 +1290,10 @@
                     (click)="toggleBoardLike(board, $event)"
                   >
                     <span class="material-symbols-outlined">{{ isBoardLiked(board) ? 'favorite' : 'favorite_border' }}</span>
-                    <span><span i18n>Like</span> · {{ boardLikeCount(board) }}</span>
+                    <span>
+                      @if (!ownerGallery) { <span i18n>Like</span> · }
+                      {{ boardLikeCount(board) }}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1275,20 +1304,26 @@
                     (click)="toggleBoardSave(board, $event)"
                   >
                     <span class="material-symbols-outlined">{{ isBoardSaved(board) ? 'bookmark' : 'bookmark_add' }}</span>
-                    <span i18n>Save</span>
+                    <span [class.sr-only]="ownerGallery" i18n>Save</span>
                   </button>
                 </div>
               </article>
             } @empty {
               <div class="boards-empty-state">
-                <span class="material-symbols-outlined" [class.board-translation-control__spinner]="boardsLoading()">{{ boardsLoading() ? 'progress_activity' : activeGalleryTab() === 'private' ? 'lock' : 'dashboard_customize' }}</span>
-                <h2>{{ boardsLoading() ? templateText.message38 : activeGalleryTab() === 'private' ? templateText.message39 : publicOwnerKey() ? templateText.message40 : templateText.message41 }}</h2>
-                <p>{{ boardsLoading() ? templateText.message42 : activeGalleryTab() === 'private' ? templateText.message43 : publicOwnerKey() ? templateText.message44 : templateText.message45 }}</p>
-                @if (!boardsLoading() && canCreateBoard()) {
-                  <button type="button" class="boards-primary-action" (click)="openCreateBoard()" i18n>
-                    <span class="material-symbols-outlined">add</span>
-                    Create board
-                  </button>
+                @if (ownerGallery && boardSearch().trim() && !boardsLoading() && !boardsLoadingMore()) {
+                  <span class="material-symbols-outlined" aria-hidden="true">search_off</span>
+                  <h2 i18n>No boards match that search.</h2>
+                  <button type="button" class="boards-primary-action" (click)="onBoardSearchInput('')" i18n>Clear search</button>
+                } @else {
+                  <span class="material-symbols-outlined" [class.board-translation-control__spinner]="boardsLoading()">{{ boardsLoading() ? 'progress_activity' : activeGalleryTab() === 'private' ? 'lock' : 'dashboard_customize' }}</span>
+                  <h2>{{ boardsLoading() ? templateText.message38 : activeGalleryTab() === 'private' ? templateText.message39 : publicOwnerKey() ? templateText.message40 : templateText.message41 }}</h2>
+                  <p>{{ boardsLoading() ? templateText.message42 : activeGalleryTab() === 'private' ? templateText.message43 : publicOwnerKey() ? templateText.message44 : templateText.message45 }}</p>
+                  @if (!boardsLoading() && canCreateBoard()) {
+                    <button type="button" class="boards-primary-action" (click)="openCreateBoard()" i18n>
+                      <span class="material-symbols-outlined">add</span>
+                      Create board
+                    </button>
+                  }
                 }
               </div>
             }
@@ -1306,6 +1341,7 @@
                   <button
                     type="button"
                     class="mosaic-card__open board-square__face"
+                    [attr.inert]="ownerGallery && isCardFlipped(item.card.id) ? '' : null"
                     [style.pointer-events]="isCardFlipped(item.card.id) ? 'none' : 'auto'"
                     (click)="selectBoard(item.board.id)"
                   >
@@ -1344,6 +1380,7 @@
                   <button
                     type="button"
                     class="mosaic-card__open mosaic-card__back board-square__face board-square__face--back"
+                    [attr.inert]="ownerGallery && !isCardFlipped(item.card.id) ? '' : null"
                     [style.pointer-events]="isCardFlipped(item.card.id) ? 'auto' : 'none'"
                     (click)="selectBoard(item.board.id)"
                   >
@@ -1420,9 +1457,15 @@
               </article>
             } @empty {
               <div class="boards-empty-state">
-                <span class="material-symbols-outlined">crop_square</span>
-                <h2>{{ activeGalleryTab() === 'favorites' ? templateText.message51 : templateText.message52 }}</h2>
-                <p i18n>Open a board and add cards to build out your collection feed.</p>
+                @if (ownerGallery && boardSearch().trim() && !boardsLoading() && !boardsLoadingMore()) {
+                  <span class="material-symbols-outlined" aria-hidden="true">search_off</span>
+                  <h2 i18n>No cards match that search.</h2>
+                  <button type="button" class="boards-primary-action" (click)="onBoardSearchInput('')" i18n>Clear search</button>
+                } @else {
+                  <span class="material-symbols-outlined">crop_square</span>
+                  <h2>{{ activeGalleryTab() === 'favorites' ? templateText.message51 : templateText.message52 }}</h2>
+                  <p i18n>Open a board and add cards to build out your collection feed.</p>
+                }
               </div>
             }
           </div>

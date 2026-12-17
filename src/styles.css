@@ -1991,14 +1991,14 @@ body:has(app-public-wikis .welcome-picamo) app-kiwi .kiwi-launcher:not([aria-exp
 
 /* Photo credits are inserted by PlacePhotoDirective, outside Angular's scoped styles.
    Keep them in the caption flow so longer names get their own space. */
-.signed-in-home .mobile-card-row [data-place-photo-credit] {
+.library-page :is(.mobile-card-row, .mobile-discover-card__media) [data-place-photo-credit] {
   position: relative !important;
   background: transparent !important;
   padding: 0 !important;
   margin-top: 0.35rem;
 }
 
-body:has(.signed-in-home) app-kiwi .kiwi-launcher {
+body:has(.library-page) app-kiwi .kiwi-launcher {
   min-width: 0;
   height: 3.25rem;
   background: var(--surface);
@@ -2006,19 +2006,19 @@ body:has(.signed-in-home) app-kiwi .kiwi-launcher {
   font: 600 0.86rem/1.25 var(--font-display);
 }
 
-body:has(.signed-in-home) app-kiwi .kiwi-launcher img {
+body:has(.library-page) app-kiwi .kiwi-launcher img {
   width: 2.65rem;
   height: 2.65rem;
 }
 
 @media (max-width: 640px) {
-  body:has(.signed-in-home) app-kiwi .kiwi-launcher {
+  body:has(.library-page) app-kiwi .kiwi-launcher {
     bottom: calc(0.85rem + env(safe-area-inset-bottom));
     width: 3.25rem;
     padding: 0.25rem;
   }
 
-  body:has(.signed-in-home) app-kiwi .kiwi-launcher > span {
+  body:has(.library-page) app-kiwi .kiwi-launcher > span {
     display: none;
   }
 }

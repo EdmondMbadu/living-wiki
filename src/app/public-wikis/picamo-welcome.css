@@ -345,7 +345,7 @@
 }
 
 @media (max-width: 380px) {
-  .mobile-public-home:not(.signed-in-home) .mobile-brand span { display: none; }
+  .mobile-public-home:not(.library-page) .mobile-brand span { display: none; }
 }
 
 @media (max-width: 354px) {

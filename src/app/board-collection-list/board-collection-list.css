@@ -42,3 +42,25 @@
 @keyframes board-collection-shimmer { to { opacity: 0.42; } }
 @media (max-width: 860px) { .board-collections-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .board-collections-grid { grid-template-columns: 1fr; } }
+
+:host-context(.library-page) .board-collections-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.5rem), 1fr));
+  gap: clamp(1rem, 2cqi, 1.6rem);
+}
+
+:host-context(.library-page) .board-collection-card {
+  border-color: var(--home-line);
+  box-shadow: var(--home-shadow);
+}
+
+:host-context(.library-page) .board-collection-card__body strong,
+:host-context(.library-page) .board-collections-empty h2 {
+  font: 400 1.45rem/1.1 var(--home-display);
+  letter-spacing: -0.025em;
+  color: var(--home-title);
+}
+
+:host-context(.library-page) .board-collection-card__body :is(small, em) {
+  color: var(--mobile-green);
+  font-weight: 600;
+}

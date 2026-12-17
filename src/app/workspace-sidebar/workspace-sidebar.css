@@ -182,31 +182,31 @@
   font-size: 1rem;
 }
 
-:host-context(.signed-in-home) .workspace-sidebar {
+:host-context(.library-page) .workspace-sidebar {
   box-shadow: 6px 0 26px -12px var(--workspace-sidebar-shadow);
 }
 
-:host-context(.signed-in-home) .workspace-sidebar__brand span {
+:host-context(.library-page) .workspace-sidebar__brand span {
   padding-top: 0.16em;
   font: 600 1.4rem/1.1 var(--home-display);
   letter-spacing: -0.04em;
 }
 
-:host-context(.signed-in-home) .workspace-sidebar__brand b {
+:host-context(.library-page) .workspace-sidebar__brand b {
   color: var(--mobile-green);
 }
 
-:host-context(.signed-in-home) .workspace-sidebar__item {
+:host-context(.library-page) .workspace-sidebar__item {
   font-weight: 500;
 }
 
-:host-context(.signed-in-home) .workspace-sidebar__item.is-active {
+:host-context(.library-page) .workspace-sidebar__item.is-active {
   color: var(--mobile-green);
   font-weight: 700;
 }
 
-:host-context(.signed-in-home) .workspace-sidebar__icon-image,
-:host-context(.signed-in-home) .workspace-sidebar__brand img {
+:host-context(.library-page) .workspace-sidebar__icon-image,
+:host-context(.library-page) .workspace-sidebar__brand img {
   aspect-ratio: 1;
   background: white;
   padding: 0.2rem;
