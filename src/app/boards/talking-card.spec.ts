@@ -3,7 +3,7 @@ import {
   normalizeBoardCardConversation,
   normalizeTalkingCardActions,
   talkingCardCtaLabel,
-  talkingCardQuestionLabel,
+  talkingCardDisplayName,
   talkingCardStarters,
 } from './talking-card';
 
@@ -45,21 +45,18 @@ describe('Talking Card model', () => {
   for (const [language, cta] of [['it','Parla con me'],['ko','나와 대화하기'],['ar','تحدث معي'],['hi','मुझसे बात करें'],['ru','Поговорите со мной']] as const) {
     it(`provides ${language} character invitations without a translation request`, () => {
       expect(talkingCardCtaLabel(null, language)).toBe(cta);
-      expect(talkingCardQuestionLabel('Character', language)).toBeTruthy();
-      expect(talkingCardQuestionLabel('Character', language)).not.toContain('Ask');
       expect(talkingCardCtaLabel({version:1, provider:'atlas', atlasId:'a', openingMessage:'', ctaLabel:'Curated invitation'}, language)).toBe('Curated invitation');
     });
   }
 
-  it('turns the avatar title into an unambiguous question invitation', () => {
-    expect(talkingCardQuestionLabel('Edmond Mbadu')).toBe('Ask Edmond Mbadu a question');
-    expect(talkingCardQuestionLabel('Ask Edmond')).toBe('Ask Edmond a question');
-    expect(talkingCardQuestionLabel('Ask Jenny any questions')).toBe('Ask Jenny a question');
-    expect(talkingCardQuestionLabel('')).toBe('Ask the virtual agent a question');
-    expect(talkingCardQuestionLabel('Ask Jenny', 'pt')).toBe('Faça uma pergunta ao agente virtual');
-    expect(talkingCardQuestionLabel('Ask Jenny', 'es')).toBe('Hazle una pregunta al agente virtual');
-    expect(talkingCardQuestionLabel('Ask Jenny', 'de')).toBe('Stellen Sie dem virtuellen Assistenten eine Frage');
-    expect(talkingCardQuestionLabel('Ask Jenny', 'zh')).toBe('向虚拟助手提问');
+  it('shows the saved name and removes legacy question invitations', () => {
+    expect(talkingCardDisplayName(' Ada Lovelace ')).toBe('Ada Lovelace');
+    expect(talkingCardDisplayName('艾达·洛夫莱斯')).toBe('艾达·洛夫莱斯');
+    expect(talkingCardDisplayName('Ask Edmond')).toBe('Edmond');
+    expect(talkingCardDisplayName('Ask Jenny any questions')).toBe('Jenny');
+    expect(talkingCardDisplayName('Ask Theodore Roosevelt a question')).toBe('Theodore Roosevelt');
+    expect(talkingCardDisplayName('Ask Me Anything')).toBe('Ask Me Anything');
+    expect(talkingCardDisplayName('  ')).toBe('Talking Card');
   });
 
   it('normalizes scheduling and additional links while rejecting unsafe URLs', () => {

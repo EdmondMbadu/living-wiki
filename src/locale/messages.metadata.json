@@ -1123,10 +1123,6 @@
     "source": "You’re in. The organizer can now see you on the list.",
     "file": "src/app/boards/boards.ts"
   },
-  "1320693770019516171": {
-    "source": "this board",
-    "file": "src/app/boards/boards.ts"
-  },
   "1321273825816761655": {
     "source": "Enter manually",
     "file": "src/app/event-guide/event-guide-setup.html"
@@ -5587,10 +5583,6 @@
     "source": "Captions",
     "file": "src/app/boards/boards.html"
   },
-  "2603132717137814214": {
-    "source": "this property",
-    "file": "src/app/boards/boards.ts"
-  },
   "2603257164430817845": {
     "source": "Meet our team",
     "file": "src/app/teams/teams.ts"
@@ -7354,6 +7346,10 @@
   "3135994256278133060": {
     "source": "Banner URL",
     "file": "src/app/atlas-manage/atlas-manage.html"
+  },
+  "3136735559225379268": {
+    "source": "Subtitle (optional)",
+    "file": "src/app/talking-card-editor/talking-card-editor.html"
   },
   "313742988556360267": {
     "source": "{$START_TAG_STRONG}Daily cron:{$CLOSE_TAG_STRONG} a scheduled backend refresh runs once per day and writes the Philly snapshot to Firestore.",
@@ -9510,6 +9506,10 @@
   "3691747280800138696": {
     "source": "Grand Southwest Road Trip",
     "file": "src/app/membership/membership.html"
+  },
+  "3696441533714728177": {
+    "source": "{$START_TAG_SPAN}hub{$CLOSE_TAG_SPAN}Name and portrait also update the shared avatar profile. The subtitle stays on this card.",
+    "file": "src/app/talking-card-editor/talking-card-editor.html"
   },
   "3698972093462003988": {
     "source": "{count} countries · choose a flag first.",
@@ -17206,6 +17206,10 @@
   "5848829711328782178": {
     "source": "Add valid cover images for cities missing one.",
     "file": "src/app/atlas-manage/atlas-manage.html"
+  },
+  "5849491837485293927": {
+    "source": "e.g. Voice of Invention",
+    "file": "src/app/talking-card-editor/talking-card-editor.html"
   },
   "5850291152458166658": {
     "source": "Access your LivingWiki",
@@ -25559,10 +25563,6 @@
     "source": "Unlimited active TalkThrus",
     "file": "src/app/talkthrus/talkthrus.html"
   },
-  "822756730690661877": {
-    "source": "{$START_TAG_SPAN}hub{$CLOSE_TAG_SPAN}Name, role, and portrait also update the shared avatar profile.",
-    "file": "src/app/talking-card-editor/talking-card-editor.html"
-  },
   "8228222404681739736": {
     "source": "Complete living timeline of every MCU and DCU film, show, character, and interconnection — the most complex fictional narrative ever created, mapped as a LivingWiki.",
     "file": "src/app/public-wiki-catalog.ts"
@@ -27050,10 +27050,6 @@
   "8695381367136521291": {
     "source": "Lead the viewer naturally from one space to the next.",
     "file": "src/app/boards/boards.ts"
-  },
-  "869539408647714894": {
-    "source": "Get answers about {$INTERPOLATION} by text or voice.",
-    "file": "src/app/boards/boards.html"
   },
   "8695448432910720179": {
     "source": "Select a voice or preview it first",

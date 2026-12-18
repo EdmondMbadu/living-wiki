@@ -205,33 +205,10 @@ export function talkingCardCtaLabel(
   }[language];
 }
 
-export function talkingCardQuestionLabel(
-  title: string | null | undefined,
-  language: BoardTranslationLanguage = 'en',
-): string {
-  if (language !== 'en') {
-    return {
-      it: 'Fai una domanda al personaggio virtuale',
-      ko: '가상 인물에게 질문하기',
-      ar: 'اطرح سؤالًا على الشخصية الافتراضية',
-      hi: 'आभासी पात्र से सवाल पूछें',
-      ru: 'Задайте вопрос виртуальному персонажу',
-      de: 'Stellen Sie dem virtuellen Assistenten eine Frage',
-      zh: '向虚拟助手提问',
-      fr: 'Posez une question à l’agent virtuel',
-      ja: 'バーチャルエージェントに質問する',
-      pt: 'Faça uma pergunta ao agente virtual',
-      es: 'Hazle una pregunta al agente virtual',
-    }[language];
-  }
-  const normalizedTitle = (title ?? '').replace(/\s+/g, ' ').trim();
-  const subject = normalizedTitle
-    .replace(/^ask\s+/i, '')
-    .replace(/\s+(?:a|any)\s+questions?$/i, '')
-    .trim();
-  return subject
-    ? `Ask ${subject} a question`
-    : 'Ask the virtual agent a question';
+export function talkingCardDisplayName(title: string): string {
+  // Some older cards saved the invitation as part of the title.
+  const name = title.trim().replace(/^ask\s+(?!me\b|a\b|an\b)(.+?)(?:\s+(?:a|any)\s+questions?[?.!]?)?$/i, '$1');
+  return name || $localize`Talking Card`;
 }
 
 export function talkingCardActions(conversation: BoardCardConversation | null | undefined): TalkingCardAction[] {

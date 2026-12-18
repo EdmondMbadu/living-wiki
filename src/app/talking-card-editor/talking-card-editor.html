@@ -112,6 +112,19 @@
       }
     </ng-template>
 
+    <ng-template #subtitleField>
+      <label>
+        @if (isInterviewSetup() || isCommunitySummary() || conversionLabel()) {
+          <span i18n>Role or subtitle</span>
+          <input maxlength="240" dir="auto" [ngModel]="role()" (ngModelChange)="role.set($event)" [placeholder]="templateText.message18" />
+        } @else {
+          <span i18n>Subtitle (optional)</span>
+          <input id="talking-card-subtitle" maxlength="240" dir="auto" [ngModel]="role()" (ngModelChange)="role.set($event)"
+            placeholder="e.g. Voice of Invention" i18n-placeholder />
+        }
+      </label>
+    </ng-template>
+
     <ng-template #openingMessageField>
       <label>
         <span i18n>Opening message *</span>
@@ -276,7 +289,7 @@
           </header>
           <div class="talking-editor__grid">
             <label><span i18n>Display name *</span><input [id]="isEventSetup() ? 'event-avatar-name' : ''" [attr.aria-invalid]="eventAvatarErrors()['event-avatar-name'] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()['event-avatar-name'] ? 'event-avatar-name-error' : null" maxlength="120" [ngModel]="name()" (ngModelChange)="name.set($event)" /><ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: 'event-avatar-name' }" /></label>
-            <label><span i18n>Role or subtitle</span><input maxlength="240" [ngModel]="role()" (ngModelChange)="role.set($event)" /></label>
+            <ng-container [ngTemplateOutlet]="subtitleField" />
           </div>
           @if (isEventSetup()) { <ng-container [ngTemplateOutlet]="eventPortrait" /> }
           @else { <div class="talking-editor__portrait-editor">
@@ -296,7 +309,7 @@
           @if (isCommunitySummary()) {
             <small class="talking-editor__shared-note">Manage the connection and audience from the Interview Card.</small>
           } @else if (selectedAtlasEditable()) {
-            <small class="talking-editor__shared-note" i18n><span class="material-symbols-outlined">hub</span>Name, role, and portrait also update the shared avatar profile.</small>
+            <small class="talking-editor__shared-note" i18n><span class="material-symbols-outlined">hub</span>Name and portrait also update the shared avatar profile. The subtitle stays on this card.</small>
           } @else {
             <small class="talking-editor__shared-note" i18n><span class="material-symbols-outlined">lock</span>The linked public avatar remains unchanged; these presentation edits apply only to this card.</small>
           }
@@ -366,7 +379,7 @@
         </div>
         @if (selectedAtlas(); as avatar) {
           @let avatarName = conversionLabel() ? (avatar.chat_guide?.name || avatar.name) : name();
-          @let avatarRole = conversionLabel() ? (avatar.chat_guide?.label || avatar.description) : role();
+          @let avatarRole = avatar.chat_guide?.label || avatar.description;
           @let avatarImage = conversionLabel() ? (avatar.chat_guide?.image_url || avatar.logo_url || avatar.hero_url) : imagePreviewUrl();
           <div class="talking-editor__avatar-summary" role="status">
             @if (!isEventSetup()) { <div class="talking-editor__avatar-image">
@@ -375,6 +388,9 @@
             </div> }
             <div><strong>{{ avatarName }}</strong><span>{{ avatarRole || templateText.message18 }}</span><small i18n>Selected avatar</small></div>
           </div>
+          @if (!conversionLabel() && !isInterviewSetup()) {
+            <ng-container [ngTemplateOutlet]="subtitleField" />
+          }
           @if (isEventSetup()) { <ng-container [ngTemplateOutlet]="eventPortrait" /> }
           @if (!selectedAtlasEditable()) {
             <p class="talking-editor__notice" i18n><span class="material-symbols-outlined" aria-hidden="true">public</span> This public avatar keeps the persona and voice chosen by its creator.</p>
@@ -383,7 +399,7 @@
       } @else if (!isEditing()) {
         <div class="talking-editor__grid">
           <label><span i18n>Name *</span><input [id]="isEventSetup() ? 'event-avatar-name' : ''" [attr.aria-invalid]="eventAvatarErrors()['event-avatar-name'] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()['event-avatar-name'] ? 'event-avatar-name-error' : null" maxlength="120" [ngModel]="name()" (ngModelChange)="name.set($event)" placeholder="Maya Chen" i18n-placeholder /><ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: 'event-avatar-name' }" /></label>
-          <label><span i18n>Role or subtitle</span><input maxlength="240" [ngModel]="role()" (ngModelChange)="role.set($event)" [placeholder]="templateText.message18"/></label>
+          <ng-container [ngTemplateOutlet]="subtitleField" />
         </div>
         <ng-container [ngTemplateOutlet]="eventPortrait" />
         <label>

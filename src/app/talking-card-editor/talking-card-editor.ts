@@ -1004,7 +1004,8 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     // Keep the new-avatar form intact while comparing existing avatars for conversion.
     if (!this.conversionLabel()) {
       this.name.set(atlas.chat_guide?.name?.trim() || atlas.name);
-      this.role.set(atlas.chat_guide?.label?.trim() || atlas.description || 'Conversational guide');
+      const description = atlas.description?.trim() || '';
+      this.role.set(atlas.chat_guide?.label?.trim() || (description.length <= 240 ? description : ''));
       this.imagePreviewUrl.set(atlas.chat_guide?.image_url?.trim() || atlas.logo_url?.trim() || atlas.hero_url?.trim() || '');
     }
     this.publishAvatar.set(false);
@@ -1498,9 +1499,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
       let title = this.isEditing() || this.isRealEstateSetup()
         ? this.name().trim()
         : atlas?.chat_guide?.name?.trim() || atlas?.name || this.name().trim();
-      let subtitle = this.isEditing() || this.isRealEstateSetup()
-        ? this.role().trim()
-        : atlas?.chat_guide?.label?.trim() || atlas?.description || this.role().trim();
+      const subtitle = this.role().trim();
       let imageUrl = this.isEditing() || this.isRealEstateSetup() || this.isEventSetup()
         ? this.uploadedImageUrl() || this.imagePreviewUrl()
         : atlas?.chat_guide?.image_url?.trim() || atlas?.logo_url?.trim() || atlas?.hero_url?.trim() || '';
@@ -1538,7 +1537,6 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
         this.createdAtlasId.set(atlasId);
         if (createdNow) await this.persistDraftNow();
         title = this.name().trim();
-        subtitle = this.role().trim() || 'Conversational guide';
 
         const imageFile = this.imageFile();
         imageUrl = this.uploadedImageUrl();
@@ -1555,7 +1553,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
             this.atlasService.updateAtlas(atlasId, { logo_url: imageUrl }),
             this.atlasService.updateChatGuideConfig(atlasId, {
               name: title,
-              label: subtitle,
+              label: subtitle || null,
               image_url: imageUrl,
               banner_url: null,
             }),
@@ -1592,21 +1590,25 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
           await this.atlasService.updateAtlas(atlas.id, { is_public: true });
         }
         if (this.atlasService.canAdminAtlas(atlas)) {
-          if ((this.isEditing() || this.isRealEstateSetup()) && !this.editingCard()?.conversation.communitySummary) {
+          const card = this.editingCard();
+          if ((card || this.isRealEstateSetup()) && !card?.conversation.communitySummary) {
             this.saveStage.set('Saving avatar profile…');
+            // Only property setup edits the shared role. A card subtitle belongs to this board.
+            const nameChanged = !card || title !== card.title;
+            const portraitChanged = !card || imageUrl !== card.imageUrl;
+            const profile = {
+              ...(!card ? { description: subtitle || null, landing_summary: subtitle || null } : {}),
+              ...(portraitChanged && imageUrl ? { logo_url: imageUrl } : {}),
+            };
             await Promise.all([
-              this.atlasService.updateChatGuideConfig(atlas.id, {
-                name: title || atlas.name,
-                label: subtitle || null,
-                image_url: imageUrl || null,
+              (nameChanged || portraitChanged) && this.atlasService.updateChatGuideConfig(atlas.id, {
+                name: nameChanged ? title || atlas.name : atlas.chat_guide?.name ?? null,
+                label: card ? atlas.chat_guide?.label ?? null : subtitle || null,
+                image_url: portraitChanged ? imageUrl || null : atlas.chat_guide?.image_url ?? null,
                 banner_url: atlas.chat_guide?.banner_url ?? null,
               }),
-              this.atlasService.updateAtlas(atlas.id, {
-                description: subtitle || null,
-                landing_summary: subtitle || null,
-                ...(imageUrl ? { logo_url: imageUrl } : {}),
-              }),
-              this.atlasService.updatePersonaPrompt(atlas.id, this.personaPrompt()),
+              Object.keys(profile).length && this.atlasService.updateAtlas(atlas.id, profile),
+              this.personaPrompt() !== (atlas.persona_prompt ?? '') && this.atlasService.updatePersonaPrompt(atlas.id, this.personaPrompt()),
             ]);
           }
           await this.saveExistingVoiceIfChanged(atlas.id);

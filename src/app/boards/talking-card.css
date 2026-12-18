@@ -82,14 +82,26 @@
 .talking-card-cta > .material-symbols-outlined:first-child { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; color: #0d5737; background: #fff; }
 .board-detail .detail-card--talking .detail-card__summary--talking {
   min-height: 11.2rem;
+  flex: 1 0 auto;
+  grid-template-rows: 1fr auto;
   align-items: start;
   background:
     radial-gradient(circle at 92% 0%, rgba(112, 224, 169, .2), transparent 38%),
     linear-gradient(145deg, #f4fbf7, #fbfaf5 68%);
 }
-.board-detail .detail-card--talking:not(.detail-card--expanded) .board-square__rotor { min-height: 23rem; }
-.board-detail .detail-card--talking:not(.detail-card--expanded) .detail-card__media { aspect-ratio: 16 / 9; }
-.talking-card-invitation { display: grid; min-width: 0; gap: .38rem; }
+.board-detail .detail-card--talking:not(.detail-card--expanded):not(.board-square--flipped) .board-square__rotor {
+  display: grid;
+  flex: 1;
+  min-height: 23rem;
+  aspect-ratio: auto;
+  border-radius: inherit;
+}
+/* Let wrapped names and subtitles size the front so the button stays visible. */
+.board-detail .detail-card--talking:not(.detail-card--expanded):not(.board-square--flipped) .board-square__face:not(.board-square__face--back) {
+  position: relative;
+}
+.board-detail .detail-card--talking:not(.detail-card--expanded) .detail-card__media { flex: none; aspect-ratio: 16 / 9; }
+.talking-card-invitation { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: .38rem; }
 .talking-card-invitation__eyebrow {
   display: inline-flex;
   width: max-content;
@@ -117,6 +129,20 @@
   -webkit-line-clamp: 2;
 }
 .talking-card-invitation > p { margin: 0; color: #65736b; font-size: .72rem; font-weight: 650; line-height: 1.35; }
+.talking-card-invitation > .talking-card-invitation__name {
+  font-size: clamp(1.35rem, 1.9vw, 1.65rem);
+  overflow-wrap: anywhere;
+}
+.talking-card-invitation > .talking-card-invitation__subtitle {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: #465e54;
+  font-size: .95rem;
+  font-weight: 500;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 .talking-card-cta--invitation { grid-column: 1 / -1; min-height: 3.6rem; margin-top: .08rem; padding: .72rem .85rem; }
 .talking-card-cta--invitation strong { font-size: .9rem; }
 .talking-card-cta--invitation small { font-size: .65rem; }

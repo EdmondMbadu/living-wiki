@@ -1192,6 +1192,28 @@ describe('TalkingCardEditorComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Selected avatar');
   });
 
+  it('prefills an existing avatar’s role and allows a different subtitle on the board', async () => {
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent);
+    const editor = fixture.componentInstance;
+    const saved = jasmine.createSpy('saved');
+    editor.saved.subscribe(saved);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    editor.selectExistingAtlas('george');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const field: HTMLInputElement = fixture.nativeElement.querySelector('#talking-card-subtitle');
+    expect(field.value).toBe('Historical guide');
+    field.value = '  Commander of the Continental Army  ';
+    field.dispatchEvent(new Event('input'));
+    await editor.save();
+    expect(saved).toHaveBeenCalledWith(jasmine.objectContaining({
+      title: 'George Washington', subtitle: 'Commander of the Continental Army',
+    }));
+    expect(atlasService.updateChatGuideConfig).not.toHaveBeenCalled();
+    expect(atlasService.updateAtlas).not.toHaveBeenCalled();
+  });
+
   it('includes public avatars in search without allowing their voice configuration to be changed', async () => {
     const fixture = TestBed.createComponent(TalkingCardEditorComponent);
     fixture.componentRef.setInput('boardId', 'board-public-avatar');
@@ -1526,6 +1548,8 @@ describe('TalkingCardEditorComponent', () => {
     fixture.componentInstance.personaPrompt.set('You are Colonel John Glover.');
     const image = new File(['portrait'], 'glover.png', { type: 'image/png' });
     fixture.componentInstance.imageFile.set(image);
+    const saved = jasmine.createSpy('saved');
+    fixture.componentInstance.saved.subscribe(saved);
 
     await fixture.componentInstance.save();
 
@@ -1533,7 +1557,8 @@ describe('TalkingCardEditorComponent', () => {
     expect(atlasService.updateAtlas).toHaveBeenCalledWith('new-avatar', {
       logo_url: 'https://example.com/avatar.png',
     });
-    expect(atlasService.updateChatGuideConfig).toHaveBeenCalled();
+    expect(atlasService.updateChatGuideConfig).toHaveBeenCalledWith('new-avatar', jasmine.objectContaining({ label: null }));
+    expect(saved).toHaveBeenCalledWith(jasmine.objectContaining({ subtitle: '' }));
   });
 
   it('downscales a large portrait before previewing or uploading it', async () => {
@@ -1615,6 +1640,28 @@ describe('TalkingCardEditorComponent', () => {
     }));
   });
 
+  it('clears a card subtitle without writing to the shared avatar profile', async () => {
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent);
+    fixture.componentRef.setInput('editingCard', {
+      id: 'card-1', title: 'George Washington', subtitle: 'First president', imageUrl: '', placement: 'keep',
+      conversation: { version: 1, provider: 'atlas', atlasId: 'george', openingMessage: 'Hello!' },
+    });
+    const saved = jasmine.createSpy('saved');
+    fixture.componentInstance.saved.subscribe(saved);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const field: HTMLInputElement = fixture.nativeElement.querySelector('#talking-card-subtitle');
+    expect(field.value).toBe('First president');
+    field.value = '';
+    field.dispatchEvent(new Event('input'));
+    await fixture.componentInstance.save();
+    expect(saved).toHaveBeenCalledWith(jasmine.objectContaining({ cardId: 'card-1', subtitle: '' }));
+    expect(atlasService.updateChatGuideConfig).not.toHaveBeenCalled();
+    expect(atlasService.updateAtlas).not.toHaveBeenCalled();
+    expect(atlasService.updatePersonaPrompt).not.toHaveBeenCalled();
+  });
+
   it('edits the card presentation, shared persona, and conversation actions in one flow', async () => {
     const fixture = TestBed.createComponent(TalkingCardEditorComponent);
     fixture.componentRef.setInput('boardId', 'board-edit');
@@ -1651,6 +1698,7 @@ describe('TalkingCardEditorComponent', () => {
     expect(talkingCardKnowledgeService.listOwnedAtlasDocuments).toHaveBeenCalledOnceWith('george');
 
     fixture.componentInstance.name.set('George at Mount Vernon');
+    fixture.componentInstance.role.set('First president');
     fixture.componentInstance.personaPrompt.set('Answer as George Washington and cite the supplied documents.');
     fixture.componentInstance.updateAction(0, 'label', 'Schedule a private tour');
     fixture.componentInstance.addAction('link');
@@ -1663,11 +1711,15 @@ describe('TalkingCardEditorComponent', () => {
       'george',
       'Answer as George Washington and cite the supplied documents.',
     );
-    expect(atlasService.updateChatGuideConfig).toHaveBeenCalled();
+    expect(atlasService.updateChatGuideConfig).toHaveBeenCalledWith('george', jasmine.objectContaining({
+      name: 'George at Mount Vernon', label: 'Historical guide',
+    }));
+    expect(atlasService.updateAtlas).not.toHaveBeenCalled();
     expect(emitted).toEqual(jasmine.objectContaining({
       cardId: 'card-1',
       atlasId: 'george',
       title: 'George at Mount Vernon',
+      subtitle: 'First president',
       placement: 'keep',
       actions: [
         jasmine.objectContaining({ kind: 'schedule', label: 'Schedule a private tour' }),

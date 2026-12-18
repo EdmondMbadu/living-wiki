@@ -162,7 +162,7 @@ describe('Talking Card board persistence', () => {
       const { component, board, completeSave } = ordinaryBoardHarness();
       const originalCards = [...board.cards];
       const value: TalkingCardEditorResult = {
-        ...result, placement, title: 'Patient guide', subtitle: 'Ask a question',
+        ...result, placement, title: 'Patient guide', subtitle: 'Eye health educator',
         openingMessage: 'What would you like to learn about?', ctaLabel: 'Ask the guide',
         imageUrl: 'https://example.com/guide.jpg',
         actions: [{ id: 'learn-more', kind: 'link', label: 'Learn more', url: 'https://example.com/information' }],
@@ -179,6 +179,8 @@ describe('Talking Card board persistence', () => {
       expect(savedBoard.cards.filter((card: any) => card.id !== 'guide')).toEqual(originalCards);
       const reloaded = component.cardFromRecord(JSON.parse(JSON.stringify(savedBoard.cards.find((card: any) => card.id === 'guide'))));
       expect(component.isTalkingCard(reloaded)).toBeTrue();
+      expect(reloaded.title).toBe(value.title);
+      expect(reloaded.subtitle).toBe(value.subtitle);
       expect(reloaded.conversation).toEqual({
         version: 1, provider: 'atlas', atlasId: value.atlasId,
         openingMessage: value.openingMessage, ctaLabel: value.ctaLabel, actions: value.actions,

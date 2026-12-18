@@ -3741,8 +3741,10 @@
                                 <span class="material-symbols-outlined">smart_toy</span>
                                 Virtual agent · Ready to answer
                               </span>
-                              <strong>{{ talkingCardQuestionLabel(card) }}</strong>
-                              <p i18n>Get answers about {{ card.tags.includes('listing-agent-guide') ? templateText.message106 : templateText.message107 }} by text or voice.</p>
+                              <strong class="talking-card-invitation__name" dir="auto">{{ talkingCardDisplayName(card.title) }}</strong>
+                              @if (cardDisplaySubtitle(board, card); as subtitle) {
+                                <p class="talking-card-invitation__subtitle" dir="auto">{{ subtitle }}</p>
+                              }
                             }
                           </div>
                           <button

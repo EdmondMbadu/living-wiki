@@ -226,7 +226,7 @@ import {
   normalizeBoardCardConversation,
   talkingCardActions,
   talkingCardCtaLabel,
-  talkingCardQuestionLabel,
+  talkingCardDisplayName,
   talkingCardStarters,
   type BoardCardConversation,
   type TalkingCardAction,
@@ -1870,8 +1870,6 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     message103: $localize`Only your team can see this setup card`,
     message104: $localize`Only you can see this setup card`,
     message105: $localize`Questions about this home?`,
-    message106: $localize`this property`,
-    message107: $localize`this board`,
     message108: $localize`Talking Card`,
     message109: $localize`Add notes, memories, details, or fun facts when editing this card.`,
     message110: $localize`Talk Drop · `,
@@ -8828,9 +8826,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     return talkingCardCtaLabel(card.conversation, this.boardSpeechLanguage());
   }
 
-  talkingCardQuestionLabel(card: Pick<BoardCard, 'title'>): string {
-    return talkingCardQuestionLabel(card.title, this.boardSpeechLanguage());
-  }
+  readonly talkingCardDisplayName = talkingCardDisplayName;
 
   talkingCardActionLinks(card: Pick<BoardCard, 'conversation'>): TalkingCardAction[] {
     return talkingCardActions(card.conversation);
