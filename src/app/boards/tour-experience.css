@@ -174,9 +174,9 @@
   max-height: calc(100% - 11.75rem);
   grid-template-columns: minmax(10rem, 13.75rem) minmax(0, 1fr);
   overflow: hidden;
-  border: 2px solid var(--tour-ink);
-  border-radius: 1.2rem;
-  background: color-mix(in srgb, white 97%, var(--tour-mint));
+  border: 1px solid #12281f1c;
+  border-radius: 1.15rem;
+  background: #fff;
   box-shadow: 0 22px 60px rgba(9, 29, 22, 0.22);
 }
 
@@ -255,9 +255,9 @@
 
 .tour-experience__story-body h2 {
   margin: 0.72rem 0 0.45rem;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: WelcomeReader, Georgia, serif;
   font-size: clamp(1.4rem, 2.2vw, 2rem);
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: -0.03em;
   line-height: 1.02;
 }

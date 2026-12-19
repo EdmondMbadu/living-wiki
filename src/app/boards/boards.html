@@ -452,7 +452,7 @@
       <app-workspace-sidebar [active]="teamContextId() ? 'teams' : 'home'" [rail]="true"></app-workspace-sidebar>
     }
 
-    <div #boardsScrollViewport class="boards-main" (scroll)="onBoardsViewportScroll($event)">
+    <div #boardsScrollViewport class="boards-main" [class.boards-main--detail]="!!selectedBoard() || boardRouteLoading()" (scroll)="onBoardsViewportScroll($event)">
       <header
         class="boards-topbar"
         [class.boards-topbar--gallery]="!selectedBoard() && !boardRouteLoading()"
@@ -1571,8 +1571,6 @@
 
           <section class="board-editorial-hero" aria-labelledby="board-editorial-title">
             <div class="board-editorial-hero__story">
-              <span class="board-editorial-hero__steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-
               <div class="board-editorial-hero__eyebrow-row">
                 @if (board.logoUrl) {
                   @if (boardLogoHref(board)) {
@@ -1647,22 +1645,16 @@
                 </a>
               }
 
-              <div class="board-editorial-hero__view-row" aria-label="Board viewing options" i18n-aria-label>
-                <div class="board-editorial-hero__view-switch" role="group" aria-label="Choose board experience" i18n-aria-label>
-                  <button
-                    type="button"
-                    aria-current="page"
-                    aria-controls="board-content"
-                    (click)="scrollToBoardContent(board, $event)"
-                  >
-                    <span class="material-symbols-outlined" aria-hidden="true">{{ isSongBoard(board) ? 'queue_music' : isTourBoard(board) ? 'route' : 'dashboard' }}</span>
-                    <span>{{ isSongBoard(board) ? templateText.message61 : isTourBoard(board) ? templateText.message62 : templateText.message63 }}</span>
-                  </button>
-                  <button type="button" (click)="openStackView(board, $event)">
-                    <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
-                    <span i18n>Live</span>
-                  </button>
-                </div>
+              <div class="board-editorial-hero__view-row" role="group" aria-label="Board viewing options" i18n-aria-label>
+                <button
+                  type="button"
+                  aria-current="page"
+                  aria-controls="board-content"
+                  (click)="scrollToBoardContent(board, $event)"
+                >
+                  <span class="material-symbols-outlined" aria-hidden="true">{{ isSongBoard(board) ? 'queue_music' : isTourBoard(board) ? 'route' : 'dashboard' }}</span>
+                  <span>{{ isSongBoard(board) ? templateText.message61 : isTourBoard(board) ? templateText.message62 : templateText.message63 }}</span>
+                </button>
                 <button type="button" class="board-editorial-hero__live" (click)="openStackView(board, $event)">
                   <span class="material-symbols-outlined" aria-hidden="true">play_circle</span>
                   <span i18n>Open live view</span>
@@ -2129,6 +2121,7 @@
           }
 
           @if (board.mastermind?.enabled && !board.teamDraft) { @defer (on idle) {<app-mastermind-entry [boardId]="board.id" [hostName]="mastermindHostName(board)" />} }
+          <span id="board-content" class="board-editorial-content-anchor" aria-hidden="true"></span>
           @if (!isTourBoard(board) || tourBoardView() === 'cards') {
           <div class="board-editorial-utility">
             <label class="board-editorial-search">
@@ -2147,22 +2140,13 @@
                 </button>
               }
             </label>
-          </div>
-          }
-
-          <span id="board-content" class="board-editorial-content-anchor" aria-hidden="true"></span>
-
-          @if (!isSongBoard(board) && (!isTourBoard(board) || tourBoardView() === 'cards')) {
-          <div class="board-detail__toolbar">
-            @if (!exploredRelatedCardParent() && (board.cards.length || canEditBoard(board) || board.kind === 'off-grid')) {
+            @if (!isSongBoard(board) && !exploredRelatedCardParent() && (canEditBoard(board) || board.kind === 'off-grid')) {
               <div class="board-detail__actions">
-                @if (canEditBoard(board)) {
-                  @if (board.cards.length) {
-                    <button type="button" class="boards-ghost-action" (click)="toggleCardManageMode(board, $event)">
-                      <span class="material-symbols-outlined">{{ isManagingBoard(board.id) ? 'close' : 'checklist' }}</span>
-                      {{ isManagingBoard(board.id) ? templateText.message78 : templateText.message79 }}
-                    </button>
-                  }
+                @if (canEditBoard(board) && board.cards.length) {
+                  <button type="button" class="boards-ghost-action" (click)="toggleCardManageMode(board, $event)">
+                    <span class="material-symbols-outlined">{{ isManagingBoard(board.id) ? 'close' : 'checklist' }}</span>
+                    {{ isManagingBoard(board.id) ? templateText.message78 : templateText.message79 }}
+                  </button>
                 }
                 @if (board.kind === 'off-grid') {
                   <button type="button" class="boards-primary-action off-grid-drop-card-action" (click)="openOffGridContribution(board, $event)" i18n>
@@ -3351,7 +3335,6 @@
                   [class.detail-card--drop-after]="isCardDropAfter(card.id)"
                   [class.board-square--flipped]="isCardFlipped(card.id)"
                   [attr.draggable]="!exploredRelatedCardParent() && !isAlongsideInnerCard(board, card) && canReorderCard(board, card.id) ? 'true' : null"
-                  style="overflow: visible; perspective: 1400px;"
                   (pointerdown)="!isManagingBoard(board.id) && beginCardStickerDrag($event, cardHostBoard(board, card).id, card)"
                   (dragstart)="beginCardReorderDrag($event, board, card)"
                   (dragover)="dragCardOver($event, board, card)"
@@ -3402,137 +3385,139 @@
                       <span class="material-symbols-outlined">{{ isCardSelected(card.id) ? 'check_circle' : 'radio_button_unchecked' }}</span>
                     </button>
                   }
-                  @if (!isListingTalkingCardPlaceholder(card) && !isListingIntroCardPlaceholder(card)) {
-                    <button
-                      type="button"
-                      class="detail-card__like"
-                      [class.detail-card__like--active]="isCardLiked(cardHostBoard(board, card), card)"
-                      [attr.aria-label]="isCardLiked(cardHostBoard(board, card), card) ? templateText.message410 : templateText.message411"
-                      [attr.aria-pressed]="isCardLiked(cardHostBoard(board, card), card)"
-                      [disabled]="isLikePending(cardHostBoard(board, card), card)"
-                      (click)="toggleCardLike(cardHostBoard(board, card), card, $event)"
-                    >
-                      <span class="material-symbols-outlined">{{ isCardLiked(cardHostBoard(board, card), card) ? 'favorite' : 'favorite_border' }}</span>
-                      <span class="detail-card__like-count">{{ cardLikeCount(cardHostBoard(board, card), card) }}</span>
-                    </button>
-                  }
-                  @if (canOpenAvatarQa(cardHostBoard(board, card), card)) {
-                    <a class="detail-card__qa" [routerLink]="['/manage/boards', cardHostBoard(board, card).id, 'cards', card.id, 'qa']" aria-label="Open avatar QA" title="Avatar QA" (click)="$event.stopPropagation()">
-                      <span class="material-symbols-outlined" aria-hidden="true">fact_check</span><span>QA</span>
-                    </a>
-                  }
-                  @if (!isListingTalkingCardPlaceholder(card) && (!exploredRelatedCardParent() || !isLegacyMemoryRelatedCard(card))) {
-                    <div
-                      class="card-action-menu detail-card__action-menu"
-                      [class.card-action-menu--open]="isCardActionMenuOpen('card:' + card.id)"
-                    >
+                  <div class="detail-card__tools">
+                    @if (!isListingTalkingCardPlaceholder(card) && !isListingIntroCardPlaceholder(card)) {
                       <button
                         type="button"
-                        class="card-action-menu__trigger"
-                        [id]="'card-action-trigger-card:' + card.id"
-                        aria-label="Card actions"
-                        aria-haspopup="menu"
-                        [attr.aria-expanded]="isCardActionMenuOpen('card:' + card.id)"
-                        [attr.aria-controls]="'card-action-menu-card:' + card.id"
-                        (click)="toggleCardActionMenu('card:' + card.id, $event)"
-                       i18n-aria-label>
-                        <span class="material-symbols-outlined">more_horiz</span>
+                        class="detail-card__like"
+                        [class.detail-card__like--active]="isCardLiked(cardHostBoard(board, card), card)"
+                        [attr.aria-label]="isCardLiked(cardHostBoard(board, card), card) ? templateText.message410 : templateText.message411"
+                        [attr.aria-pressed]="isCardLiked(cardHostBoard(board, card), card)"
+                        [disabled]="isLikePending(cardHostBoard(board, card), card)"
+                        (click)="toggleCardLike(cardHostBoard(board, card), card, $event)"
+                      >
+                        <span class="material-symbols-outlined">{{ isCardLiked(cardHostBoard(board, card), card) ? 'favorite' : 'favorite_border' }}</span>
+                        <span class="detail-card__like-count">{{ cardLikeCount(cardHostBoard(board, card), card) }}</span>
                       </button>
-                      @if (isCardActionMenuOpen('card:' + card.id)) {
-                        <div
-                          class="card-action-menu__panel"
-                          [id]="'card-action-menu-card:' + card.id"
-                          role="menu"
-                          (click)="$event.stopPropagation()"
-                        >
-                          <button type="button" role="menuitem" (click)="openCardShare(card, cardHostBoard(board, card), $event)">
-                            <span class="material-symbols-outlined">qr_code_2</span>
-                            <span i18n>Share card</span>
-                          </button>
-                            @if(canOpenInterviewFindings(cardHostBoard(board, card),card)){<button type="button" role="menuitem" [routerLink]="['/manage/boards', cardHostBoard(board, card).id, 'cards', card.id, 'findings']" (click)="closeCardActionMenu()"><span class="material-symbols-outlined" aria-hidden="true">summarize</span><span>Findings</span></button>}
-                          @if (card.conversation?.interview && !cardHostBoard(board, card).teamId && canEditBoard(cardHostBoard(board, card)) && !exploredRelatedCardParent()) {
-                            <button type="button" role="menuitem" (click)="manageCommunity(cardHostBoard(board, card), card)">
-                              <span class="material-symbols-outlined" aria-hidden="true">forum</span>
-                              <span>{{ linkedSummary(cardHostBoard(board, card).cards, card.id) ? 'Manage Community Summary' : 'Community Summary Card' }}</span>
+                    }
+                    @if (canOpenAvatarQa(cardHostBoard(board, card), card)) {
+                      <a class="detail-card__qa" [routerLink]="['/manage/boards', cardHostBoard(board, card).id, 'cards', card.id, 'qa']" aria-label="Open avatar QA" title="Avatar QA" (click)="$event.stopPropagation()">
+                        <span class="material-symbols-outlined" aria-hidden="true">fact_check</span><span>QA</span>
+                      </a>
+                    }
+                    @if (!isListingTalkingCardPlaceholder(card) && (!exploredRelatedCardParent() || !isLegacyMemoryRelatedCard(card))) {
+                      <div
+                        class="card-action-menu detail-card__action-menu"
+                        [class.card-action-menu--open]="isCardActionMenuOpen('card:' + card.id)"
+                      >
+                        <button
+                          type="button"
+                          class="card-action-menu__trigger"
+                          [id]="'card-action-trigger-card:' + card.id"
+                          aria-label="Card actions"
+                          aria-haspopup="menu"
+                          [attr.aria-expanded]="isCardActionMenuOpen('card:' + card.id)"
+                          [attr.aria-controls]="'card-action-menu-card:' + card.id"
+                          (click)="toggleCardActionMenu('card:' + card.id, $event)"
+                         i18n-aria-label>
+                          <span class="material-symbols-outlined">more_horiz</span>
+                        </button>
+                        @if (isCardActionMenuOpen('card:' + card.id)) {
+                          <div
+                            class="card-action-menu__panel"
+                            [id]="'card-action-menu-card:' + card.id"
+                            role="menu"
+                            (click)="$event.stopPropagation()"
+                          >
+                            <button type="button" role="menuitem" (click)="openCardShare(card, cardHostBoard(board, card), $event)">
+                              <span class="material-symbols-outlined">qr_code_2</span>
+                              <span i18n>Share card</span>
                             </button>
-                          }
-                          @if (canEditBoard(cardHostBoard(board, card)) || canOpenAvatarQa(cardHostBoard(board, card), card)) {
-                            <button type="button" role="menuitem" [routerLink]="['/manage/boards', cardHostBoard(board, card).id, 'cards', card.id, 'analytics']" (click)="closeCardActionMenu()"><span class="material-symbols-outlined" aria-hidden="true">monitoring</span><span i18n>Analytics</span></button>
-                          }
-                          @if (canEditBoard(cardHostBoard(board, card))) {
-                          @if (exploredRelatedCardParent(); as relatedParent) {
-                            @if (!isLegacyMemoryRelatedCard(card)) {
-                              <button type="button" role="menuitem" (click)="closeCardActionMenu(); openEditRelatedCard(relatedParent.id, card, $event)">
-                                <span class="material-symbols-outlined">edit</span>
-                                <span i18n>Edit card</span>
+                              @if(canOpenInterviewFindings(cardHostBoard(board, card),card)){<button type="button" role="menuitem" [routerLink]="['/manage/boards', cardHostBoard(board, card).id, 'cards', card.id, 'findings']" (click)="closeCardActionMenu()"><span class="material-symbols-outlined" aria-hidden="true">summarize</span><span>Findings</span></button>}
+                            @if (card.conversation?.interview && !cardHostBoard(board, card).teamId && canEditBoard(cardHostBoard(board, card)) && !exploredRelatedCardParent()) {
+                              <button type="button" role="menuitem" (click)="manageCommunity(cardHostBoard(board, card), card)">
+                                <span class="material-symbols-outlined" aria-hidden="true">forum</span>
+                                <span>{{ linkedSummary(cardHostBoard(board, card).cards, card.id) ? 'Manage Community Summary' : 'Community Summary Card' }}</span>
                               </button>
-                              <button type="button" role="menuitem" (click)="closeCardActionMenu(); openEditRelatedCardPhotos(relatedParent.id, card, $event)">
+                            }
+                            @if (canEditBoard(cardHostBoard(board, card)) || canOpenAvatarQa(cardHostBoard(board, card), card)) {
+                              <button type="button" role="menuitem" [routerLink]="['/manage/boards', cardHostBoard(board, card).id, 'cards', card.id, 'analytics']" (click)="closeCardActionMenu()"><span class="material-symbols-outlined" aria-hidden="true">monitoring</span><span i18n>Analytics</span></button>
+                            }
+                            @if (canEditBoard(cardHostBoard(board, card))) {
+                            @if (exploredRelatedCardParent(); as relatedParent) {
+                              @if (!isLegacyMemoryRelatedCard(card)) {
+                                <button type="button" role="menuitem" (click)="closeCardActionMenu(); openEditRelatedCard(relatedParent.id, card, $event)">
+                                  <span class="material-symbols-outlined">edit</span>
+                                  <span i18n>Edit card</span>
+                                </button>
+                                <button type="button" role="menuitem" (click)="closeCardActionMenu(); openEditRelatedCardPhotos(relatedParent.id, card, $event)">
+                                  <span class="material-symbols-outlined">add_photo_alternate</span>
+                                  {{ cardImages(card).length ? templateText.message49 : templateText.message50 }}
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  [disabled]="!canMoveRelatedCard(relatedParent, card.id, -1)"
+                                  (click)="closeCardActionMenu(); moveRelatedCard(relatedParent.id, card.id, -1, $event)"
+                                >
+                                  <span class="material-symbols-outlined">arrow_upward</span>
+                                  <span i18n>Move earlier</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  [disabled]="!canMoveRelatedCard(relatedParent, card.id, 1)"
+                                  (click)="closeCardActionMenu(); moveRelatedCard(relatedParent.id, card.id, 1, $event)"
+                                >
+                                  <span class="material-symbols-outlined">arrow_downward</span>
+                                  <span i18n>Move later</span>
+                                </button>
+                                <button type="button" role="menuitem" (click)="closeCardActionMenu(); duplicateCard(card, $event, cardHostBoard(board, card), relatedParent.id)">
+                                  <span class="material-symbols-outlined">content_copy</span>
+                                  <span i18n>Duplicate this card</span>
+                                </button>
+                                <button type="button" role="menuitem" class="card-action-menu__danger" (click)="closeCardActionMenu(); deleteCard(card, $event)">
+                                  <span class="material-symbols-outlined">delete</span>
+                                  <span i18n>Delete card</span>
+                                </button>
+                              }
+                            } @else {
+                              <button type="button" role="menuitem" (click)="closeCardActionMenu(); isListingIntroCardPlaceholder(card) ? openListingIntroCardSetup(cardHostBoard(board, card), card, $event) : isTalkingCard(card) ? openEditTalkingCard(card, cardHostBoard(board, card)) : openEditCard(card, cardHostBoard(board, card))">
+                                <span class="material-symbols-outlined">{{ isTalkingCard(card) ? 'manage_accounts' : isListingIntroCardPlaceholder(card) ? 'waving_hand' : 'edit' }}</span>
+                                <span>{{ isTalkingCard(card) ? templateText.message47 : isListingIntroCardPlaceholder(card) ? templateText.message46 : templateText.message48 }}</span>
+                              </button>
+                              @if (isTourBoard(board) && card.tour) {
+                                <button type="button" role="menuitem" (click)="openAddTourStop(card.id, $event)">
+                                  <span class="material-symbols-outlined">add_location_alt</span>
+                                  <span i18n>Add next stop</span>
+                                </button>
+                              }
+                              <button type="button" role="menuitem" (click)="closeCardActionMenu(); openEditCardPhotos(card, $event, cardHostBoard(board, card))">
                                 <span class="material-symbols-outlined">add_photo_alternate</span>
                                 {{ cardImages(card).length ? templateText.message49 : templateText.message50 }}
                               </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                [disabled]="!canMoveRelatedCard(relatedParent, card.id, -1)"
-                                (click)="closeCardActionMenu(); moveRelatedCard(relatedParent.id, card.id, -1, $event)"
-                              >
-                                <span class="material-symbols-outlined">arrow_upward</span>
-                                <span i18n>Move earlier</span>
+                              <button type="button" role="menuitem" (click)="closeCardActionMenu(); openBoardInside(card, $event, cardHostBoard(board, card))">
+                                <span class="material-symbols-outlined">account_tree</span>
+                                <span i18n>Board inside</span>
+                                @if (hasBoardInside(card) || relatedCardCount(card) > 0) {
+                                  <small>{{ boardInsideCardCount(card) }}</small>
+                                }
                               </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                [disabled]="!canMoveRelatedCard(relatedParent, card.id, 1)"
-                                (click)="closeCardActionMenu(); moveRelatedCard(relatedParent.id, card.id, 1, $event)"
-                              >
-                                <span class="material-symbols-outlined">arrow_downward</span>
-                                <span i18n>Move later</span>
-                              </button>
-                              <button type="button" role="menuitem" (click)="closeCardActionMenu(); duplicateCard(card, $event, cardHostBoard(board, card), relatedParent.id)">
+                              <button type="button" role="menuitem" (click)="closeCardActionMenu(); duplicateCard(card, $event, cardHostBoard(board, card))">
                                 <span class="material-symbols-outlined">content_copy</span>
                                 <span i18n>Duplicate this card</span>
                               </button>
-                              <button type="button" role="menuitem" class="card-action-menu__danger" (click)="closeCardActionMenu(); deleteCard(card, $event)">
+                              <button type="button" role="menuitem" class="card-action-menu__danger" (click)="closeCardActionMenu(); deleteCard(card, $event, cardHostBoard(board, card))">
                                 <span class="material-symbols-outlined">delete</span>
                                 <span i18n>Delete card</span>
                               </button>
                             }
-                          } @else {
-                            <button type="button" role="menuitem" (click)="closeCardActionMenu(); isListingIntroCardPlaceholder(card) ? openListingIntroCardSetup(cardHostBoard(board, card), card, $event) : isTalkingCard(card) ? openEditTalkingCard(card, cardHostBoard(board, card)) : openEditCard(card, cardHostBoard(board, card))">
-                              <span class="material-symbols-outlined">{{ isTalkingCard(card) ? 'manage_accounts' : isListingIntroCardPlaceholder(card) ? 'waving_hand' : 'edit' }}</span>
-                              <span>{{ isTalkingCard(card) ? templateText.message47 : isListingIntroCardPlaceholder(card) ? templateText.message46 : templateText.message48 }}</span>
-                            </button>
-                            @if (isTourBoard(board) && card.tour) {
-                              <button type="button" role="menuitem" (click)="openAddTourStop(card.id, $event)">
-                                <span class="material-symbols-outlined">add_location_alt</span>
-                                <span i18n>Add next stop</span>
-                              </button>
                             }
-                            <button type="button" role="menuitem" (click)="closeCardActionMenu(); openEditCardPhotos(card, $event, cardHostBoard(board, card))">
-                              <span class="material-symbols-outlined">add_photo_alternate</span>
-                              {{ cardImages(card).length ? templateText.message49 : templateText.message50 }}
-                            </button>
-                            <button type="button" role="menuitem" (click)="closeCardActionMenu(); openBoardInside(card, $event, cardHostBoard(board, card))">
-                              <span class="material-symbols-outlined">account_tree</span>
-                              <span i18n>Board inside</span>
-                              @if (hasBoardInside(card) || relatedCardCount(card) > 0) {
-                                <small>{{ boardInsideCardCount(card) }}</small>
-                              }
-                            </button>
-                            <button type="button" role="menuitem" (click)="closeCardActionMenu(); duplicateCard(card, $event, cardHostBoard(board, card))">
-                              <span class="material-symbols-outlined">content_copy</span>
-                              <span i18n>Duplicate this card</span>
-                            </button>
-                            <button type="button" role="menuitem" class="card-action-menu__danger" (click)="closeCardActionMenu(); deleteCard(card, $event, cardHostBoard(board, card))">
-                              <span class="material-symbols-outlined">delete</span>
-                              <span i18n>Delete card</span>
-                            </button>
-                          }
-                          }
-                        </div>
-                      }
-                    </div>
-                  }
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
                   @if (card.stickers.length) {
                     <div class="detail-card__stickers" aria-hidden="true">
                       @for (sticker of card.stickers; track sticker.id) {
@@ -3558,11 +3543,11 @@
                       class="board-square__face"
                       [style.pointer-events]="isCardFlipped(card.id) ? 'none' : 'auto'"
                       [style.z-index]="isCardFlipped(card.id) ? 1 : 2"
-                      style="display: flex; flex-direction: column; overflow: hidden; border-radius: inherit; background: #fff;"
+                      [attr.inert]="isCardFlipped(card.id) ? '' : null"
                     >
                       <div class="detail-card__media">
-                        @if (cue) {
-                          <span class="talking-card-badge admin-card-cue">
+                        @if (cue && (isTalkingCard(card) || isListingContactCard(card))) {
+                          <span class="talking-card-badge admin-card-cue" [class.talking-card-badge--voice]="cue.icon === 'record_voice_over'">
                             <span class="material-symbols-outlined" [style.color]="cue.tint || '#d6e5f3'" aria-hidden="true">{{ cue.icon }}</span>
                             {{ cue.label }}
                           </span>
@@ -3571,7 +3556,7 @@
                         } @else if (card.conversation?.interview) {
                           <span class="talking-card-badge" i18n><span class="material-symbols-outlined">assignment</span> Interview Card</span>
                         } @else if (isTalkingCard(card)) {
-                          <span class="talking-card-badge" i18n><span class="material-symbols-outlined">graphic_eq</span> Talking Card</span>
+                          <span class="talking-card-badge talking-card-badge--voice" i18n><span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span> Talking Card</span>
                         } @else if (isListingIntroCardPlaceholder(card)) {
                           <span class="listing-intro-setup-card__media-label" i18n><span class="material-symbols-outlined">waving_hand</span> Opening card</span>
                         }
@@ -3583,13 +3568,15 @@
                             [attr.aria-label]="hasYoutubeVideo(card) ? templateText.message412 + card.title + templateText.message413 : templateText.message391 + card.title + templateText.message402"
                             (click)="hasYoutubeVideo(card) ? openCardVideoViewer(card, $event) : openCardPhotoViewer(card, $event)"
                           >
-                            <img
-                              class="detail-card__photo-backdrop"
-                              [src]="cardMediaPoster(card)"
-                              alt=""
-                              aria-hidden="true"
-                              loading="lazy"
-                            />
+                            @if (!isQrCodeCard(card)) {
+                              <img
+                                class="detail-card__photo-backdrop"
+                                [src]="cardMediaPoster(card)"
+                                alt=""
+                                aria-hidden="true"
+                                loading="lazy"
+                              />
+                            }
                             <img
                               class="detail-card__photo-image"
                               [src]="cardMediaPoster(card)"
@@ -3606,37 +3593,6 @@
                         } @else {
                           <span class="detail-card__fallback">
                             <span class="material-symbols-outlined">{{ isTalkingCard(card) || isListingTalkingCardPlaceholder(card) ? 'record_voice_over' : cardTypeIcon(card.type) }}</span>
-                          </span>
-                        }
-                        @if (!exploredRelatedCardParent() && (hasBoardInside(card) || relatedCardCount(card) > 0)) {
-                          <button
-                            type="button"
-                            class="detail-card__explore-related"
-                            [class.detail-card__explore-related--active]="isAlongsideBoardInsideActive(cardHostBoard(board, card), card)"
-                            [attr.aria-label]="(isAlongsideBoardInsideActive(cardHostBoard(board, card), card) ? 'Close cards inside ' : 'Open board inside ') + card.title"
-                            (click)="openBoardInside(card, $event, cardHostBoard(board, card))"
-                          >
-                            <span class="detail-card__memory-stack" aria-hidden="true">
-                              @if (boardInsideCards(card)[0]?.imageUrl) {
-                                <img [src]="boardInsideCards(card)[0].imageUrl" alt="" />
-                              }
-                              @if (boardInsideCards(card)[1]?.imageUrl) {
-                                <img [src]="boardInsideCards(card)[1].imageUrl" alt="" />
-                              }
-                            </span>
-                            <span class="detail-card__memory-summary-copy">
-                              <small>{{ isAlongsideBoardInsideActive(cardHostBoard(board, card), card) ? templateText.message102 : templateText.message54 }}</small>
-                              <strong>{{ boardInsideTitle(card) }}</strong>
-                            </span>
-                            <span class="material-symbols-outlined">
-                              {{ isAlongsideBoardInsideActive(cardHostBoard(board, card), card) ? 'close' : 'arrow_forward' }}
-                            </span>
-                          </button>
-                        }
-                        @if (!isPhotoOnlyCard(card) && !isListingContactCard(card) && !isListingTalkingCardPlaceholder(card) && !isListingIntroCardPlaceholder(card)) {
-                          <span class="detail-card__status">
-                            <span class="material-symbols-outlined">{{ statusIcon(card.status) }}</span>
-                            {{ statusLabel(card.status) }}
                           </span>
                         }
                         @if (card.audioPreviewUrl && !hasSpotifyTrack(card)) {
@@ -3674,6 +3630,32 @@
                           </a>
                         }
                       </div>
+
+                      @if (!exploredRelatedCardParent() && (hasBoardInside(card) || relatedCardCount(card) > 0)) {
+                        <button
+                          type="button"
+                          class="detail-card__explore-related"
+                          [class.detail-card__explore-related--active]="isAlongsideBoardInsideActive(cardHostBoard(board, card), card)"
+                          [attr.aria-label]="(isAlongsideBoardInsideActive(cardHostBoard(board, card), card) ? 'Close cards inside ' : 'Open board inside ') + card.title"
+                          (click)="openBoardInside(card, $event, cardHostBoard(board, card))"
+                        >
+                          <span class="detail-card__memory-stack" aria-hidden="true">
+                            @if (boardInsideCards(card)[0]?.imageUrl) {
+                              <img [src]="boardInsideCards(card)[0].imageUrl" alt="" />
+                            }
+                            @if (boardInsideCards(card)[1]?.imageUrl) {
+                              <img [src]="boardInsideCards(card)[1].imageUrl" alt="" />
+                            }
+                          </span>
+                          <span class="detail-card__memory-summary-copy">
+                            <small>{{ isAlongsideBoardInsideActive(cardHostBoard(board, card), card) ? templateText.message102 : templateText.message54 }}</small>
+                            <strong>{{ boardInsideTitle(card) }}</strong>
+                          </span>
+                          <span class="material-symbols-outlined">
+                            {{ isAlongsideBoardInsideActive(cardHostBoard(board, card), card) ? 'close' : 'arrow_forward' }}
+                          </span>
+                        </button>
+                      }
 
                       @if (isQrCodeCard(card)) {
                         <div class="qr-code-board-card">
@@ -3737,8 +3719,8 @@
                               <strong>{{ card.conversation?.interview?.title }}</strong>
                               <p>Share your experience by text or voice and receive your personal recap.</p>
                             } @else {
-                              <span class="talking-card-invitation__eyebrow" i18n>
-                                <span class="material-symbols-outlined">smart_toy</span>
+                              <span class="talking-card-invitation__eyebrow talking-card-invitation__eyebrow--ready" i18n>
+                                <span class="material-symbols-outlined" aria-hidden="true">smart_toy</span>
                                 Virtual agent · Ready to answer
                               </span>
                               <strong class="talking-card-invitation__name" dir="auto">{{ talkingCardDisplayName(card.title) }}</strong>
@@ -3758,7 +3740,7 @@
                             <span i18n>Flip</span>
                           </button>
                           <button type="button" class="talking-card-cta talking-card-cta--invitation" [disabled]="card.conversation?.communitySummary?.interviewCardId === ''" (click)="openTalkingCardConversation(card, $event, 'board')">
-                            <span class="material-symbols-outlined" aria-hidden="true">forum</span>
+                            <span class="talking-card-wave" aria-hidden="true"></span>
                             @if (card.conversation?.event || card.conversation?.interview || card.conversation?.communitySummary) {
                               <span><strong>{{ talkingCardButtonLabel(card) }}</strong>@if (card.conversation?.interview) {<small>{{ card.conversation?.interview?.mode === "quick" ? "Answer a few questions" : "Talk or type privately" }}</small>}</span>
                             } @else {
@@ -3769,6 +3751,10 @@
                         </div>
                       } @else {
                         <div class="detail-card__summary">
+                          <small class="detail-card__kind">
+                            <span class="material-symbols-outlined" aria-hidden="true">{{ cue?.icon || cardTypeIcon(card.type) }}</span>
+                            {{ cue?.label || cardTypeLabel(card.type) }}
+                          </small>
                           <button
                             type="button"
                             class="detail-card__peek"
@@ -3776,11 +3762,11 @@
                             [attr.aria-label]="(isCardExpanded(card.id) ? 'Hide details for ' : 'Show details for ') + card.title"
                             (click)="toggleCardExpanded(card.id, $event)"
                           >
-                            <small>{{ cue?.label || (isTalkingCard(card) ? templateText.message108 : cardTypeLabel(card.type)) }}</small>
                             <strong dir="auto">{{ card.title }}</strong>
                             @if (cardDisplaySubtitle(board, card); as summarySubtitle) {
-                              <span>{{ summarySubtitle }}</span>
+                              <span class="detail-card__caption" dir="auto">{{ summarySubtitle }}</span>
                             }
+                            <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
                           </button>
                           <button
                             type="button"
@@ -3880,19 +3866,18 @@
                       class="board-square__face board-square__face--back"
                       [style.pointer-events]="isCardFlipped(card.id) ? 'auto' : 'none'"
                       [style.z-index]="isCardFlipped(card.id) ? 2 : 1"
-                      style="display: flex; flex-direction: column; overflow: hidden; border-radius: inherit; background: radial-gradient(circle at 18% 14%, rgba(255,255,255,.95), transparent 22%), linear-gradient(135deg, var(--board-soft), #fff);"
+                      [attr.inert]="isCardFlipped(card.id) ? null : ''"
                     >
                       <button
                         type="button"
                         class="card-flip-button detail-card__flip-button detail-card__flip-button--back"
-                        [class.detail-card__flip-button--solo]="!canEditBoard(board)"
                         aria-label="Show card front"
                         (click)="toggleCardFlip(card.id, $event)"
                         i18n-aria-label>
                         <span class="material-symbols-outlined" aria-hidden="true">autorenew</span>
                         <span i18n>Flip</span>
                       </button>
-                      <div class="detail-card__body" style="justify-content: space-between;">
+                      <div class="detail-card__body">
                         <div>
                           <div class="detail-card__line">
                             <span i18n>
@@ -3908,7 +3893,7 @@
                               <b i18n>Exact spot</b>
                             </a>
                           }
-                          <p class="detail-card__notes" style="-webkit-line-clamp: 8;">
+                          <p class="detail-card__notes" dir="auto">
                             {{ card.notes || cardDisplaySubtitle(board, card) || templateText.message109 }}
                           </p>
                           @if (card.tags.length) {
@@ -3937,8 +3922,8 @@
                   @if ((canGoThere(card) && (isCardExpanded(card.id) || isCardFlipped(card.id))) || (isTalkingCard(card) && isCardFlipped(card.id))) {
                     <div class="detail-card__go-there-bar">
                       @if (isTalkingCard(card) && isCardFlipped(card.id)) {
-                        <button type="button" class="talking-card-cta talking-card-cta--back" (click)="openTalkingCardConversation(card, $event, 'board')">
-                          <span class="material-symbols-outlined" aria-hidden="true">mic</span>
+                        <button type="button" class="talking-card-cta talking-card-cta--back" [disabled]="card.conversation?.communitySummary?.interviewCardId === ''" (click)="openTalkingCardConversation(card, $event, 'board')">
+                          <span class="talking-card-wave" aria-hidden="true"></span>
                           @if (card.conversation?.event) {
                             <span><strong>{{ talkingCardButtonLabel(card) }}</strong></span>
                           } @else {

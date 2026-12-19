@@ -85,15 +85,28 @@
   .special-card-editor__qr-preview { width: 9rem; justify-self: center; }
 }
 
-.board-detail .detail-card--qr-code .detail-card__media { aspect-ratio: 1; background: #fff; padding: 1rem; }
-.board-detail .detail-card--qr-code .detail-card__photo-button { cursor: default; }
+/* Reserve a quiet zone and keep all controls clear of the code. */
+.board-detail .detail-card--qr-code .detail-card__media {
+  aspect-ratio: 1;
+  background: #fff;
+}
+.board-detail .detail-card--qr-code .detail-card__photo-button {
+  padding: 3.6rem 1rem .5rem;
+}
 .board-detail .detail-card--qr-code .detail-card__photo-button::after,
 .board-detail .detail-card--qr-code .detail-card__photo-hint { display: none; }
-.board-detail .detail-card--qr-code .detail-card__photo-image { object-fit: contain; }
-.qr-code-board-card { display: grid; gap: .22rem; border-top: 1px solid #e1ddd2; background: #fffefa; padding: .8rem 1rem 1rem; text-align: center; }
-.qr-code-board-card > span { color: #997927; font-size: .58rem; font-weight: 900; letter-spacing: .14em; text-transform: uppercase; }
-.qr-code-board-card > strong { font-family: Georgia, 'Times New Roman', serif; font-size: 1.05rem; font-weight: 600; }
-.qr-code-board-card > small { color: #69766f; font-size: .68rem; }
+.board-detail .detail-card--qr-code .detail-card__tools { color: #132821; }
+.qr-code-board-card {
+  display: grid;
+  gap: .35rem;
+  border-top: 1px solid var(--line);
+  padding: 1rem var(--card-inset);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.qr-code-board-card > span { color: var(--card-green); font-size: .8rem; font-weight: 600; }
+.qr-code-board-card > strong { font: 400 1.6rem/1.1 WelcomeReader, Georgia, serif; }
+.qr-code-board-card > small { color: var(--card-muted); font-size: .85rem; }
 .stack-preview__media--qr { object-fit: contain !important; background: #fff; padding: clamp(3rem, 10vh, 7rem); }
 .stack-preview__content--qr-card { inset: auto 1.5rem 1.5rem !important; display: grid; width: auto !important; max-width: none !important; justify-items: center; border: 1px solid rgba(23, 100, 66, .2); border-radius: 1rem; color: #17372d !important; background: rgba(255, 254, 250, .94); padding: .8rem 1rem !important; text-align: center; backdrop-filter: blur(10px); }
 .stack-preview__content--qr-card h4 { margin: .12rem 0 !important; color: #17372d !important; font-size: clamp(1.15rem, 3vw, 1.65rem) !important; }

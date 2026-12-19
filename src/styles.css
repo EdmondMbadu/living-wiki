@@ -2036,3 +2036,22 @@ body:has(.library-page) app-kiwi .kiwi-launcher img {
     display: none;
   }
 }
+
+/* Leave the board's card controls clear while keeping the assistant within reach. */
+body:has(.boards-main--detail) app-kiwi .kiwi-launcher {
+  right: max(.65rem, env(safe-area-inset-right));
+  bottom: calc(.85rem + env(safe-area-inset-bottom));
+  width: 3rem;
+  min-width: 0;
+  height: 3rem;
+  padding: .2rem;
+}
+
+body:has(.boards-main--detail) app-kiwi .kiwi-launcher img {
+  width: 100%;
+  height: 100%;
+}
+
+body:has(.boards-main--detail) app-kiwi .kiwi-launcher > span {
+  display: none;
+}

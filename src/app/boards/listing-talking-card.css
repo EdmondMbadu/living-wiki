@@ -62,11 +62,6 @@
   border-bottom-color: #c8dad0;
 }
 
-.board-detail .detail-card--listing-talking-setup .detail-card__photo-button::after {
-  height: 62%;
-  background: linear-gradient(to top, rgba(7, 42, 31, 0.58), transparent);
-}
-
 .listing-talking-setup-card__content {
   position: relative;
   z-index: 4;
@@ -99,9 +94,7 @@
 
 .listing-talking-setup-card__content > strong {
   color: #102c22;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(1.12rem, 1.65vw, 1.38rem);
-  font-weight: 600;
+  font: 400 clamp(1.4rem, 2vw, 1.8rem)/1.08 WelcomeReader, Georgia, serif;
   letter-spacing: -0.025em;
   line-height: 1.08;
 }
@@ -161,11 +154,6 @@
   border-bottom-color: #e5d8b3;
 }
 
-.board-detail .detail-card--listing-intro-setup .detail-card__photo-button::after {
-  height: 66%;
-  background: linear-gradient(to top, rgba(39, 29, 12, 0.56), transparent);
-}
-
 .listing-intro-setup-card__media-label {
   position: absolute;
   z-index: 4;
@@ -216,9 +204,7 @@
 
 .listing-intro-setup-card__content > strong {
   color: #1f2f25;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(1.14rem, 1.7vw, 1.42rem);
-  font-weight: 600;
+  font: 400 clamp(1.4rem, 2vw, 1.8rem)/1.08 WelcomeReader, Georgia, serif;
   letter-spacing: -0.025em;
   line-height: 1.08;
 }

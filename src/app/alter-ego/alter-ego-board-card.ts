@@ -158,12 +158,11 @@ import { CardProgress } from '../card-progress/card-progress';
         display: flex;
         flex-direction: column;
         height: 100%;
-        border: 1px solid var(--border, #e5dfd4);
-        border-radius: 22px;
-        background: var(--surface, #fffdf9);
-        box-shadow: 0 8px 26px #182c320b;
+        border-radius: var(--card-radius, 1.15rem);
+        background: var(--card-paper, var(--surface));
+        box-shadow: 0 0 0 1px var(--line), var(--card-shadow, 0 8px 26px #182c320b);
         overflow: hidden;
-        color: var(--text, #182c32);
+        color: var(--card-ink, var(--text));
       }
       header,
       footer {
@@ -174,9 +173,9 @@ import { CardProgress } from '../card-progress/card-progress';
         gap: 8px;
       }
       header {
-        font-size: 12px;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
+        color: var(--card-green, var(--text));
+        font-size: .88rem;
+        font-weight: 550;
       }
       header > span {
         display: flex;
@@ -254,6 +253,10 @@ import { CardProgress } from '../card-progress/card-progress';
       footer strong,
       footer small {
         display: block;
+      }
+      footer strong {
+        font: 400 1.4rem/1.1 WelcomeReader, Georgia, serif;
+        overflow-wrap: anywhere;
       }
       footer small {
         font-size: 13px;

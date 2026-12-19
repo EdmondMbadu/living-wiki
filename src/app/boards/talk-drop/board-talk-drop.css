@@ -1,13 +1,7 @@
 /* A place keeps its full photo, with a separate Talk Drop action beneath it. */
-.board-detail .detail-card--talk-drop .board-square__rotor {
-  aspect-ratio: auto;
-}
-.board-detail .detail-card--talk-drop .board-square__face:not(.board-square__face--back) {
-  position: relative;
-}
 .board-detail .detail-card--talk-drop app-talk-drop {
   flex: none;
-  padding: 0 .85rem .85rem;
+  padding: 0 var(--card-inset) 1rem;
 }
 .card-video-lightbox__stage video {
   display: block;

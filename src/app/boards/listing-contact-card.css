@@ -143,73 +143,33 @@
   font-weight: 900;
 }
 
-.board-detail .detail-card--listing-contact {
-  border-color: #bfcfc5;
-  background: #f7fbf8;
-  box-shadow: 0 14px 36px rgba(12, 62, 45, 0.12);
-}
-
-.board-detail .detail-card--listing-contact:hover {
-  border-color: #8fb19f;
-  box-shadow: 0 20px 46px rgba(12, 62, 45, 0.17);
-}
-
-.board-detail .detail-card--listing-contact .board-square__face:not(.board-square__face--back) {
-  background: linear-gradient(145deg, #fbfdfb, #eef7f1) !important;
-}
-
-.board-detail .detail-card--listing-contact .detail-card__media {
+.detail-card--listing-contact .detail-card__media {
   aspect-ratio: 3 / 2;
-  border-bottom-color: #c9dacf;
-}
-
-.board-detail .detail-card--listing-contact .detail-card__photo-button::after {
-  height: 42%;
-  background: linear-gradient(to top, rgba(7, 46, 34, 0.48), transparent);
 }
 
 .listing-contact-board {
-  position: relative;
-  z-index: 4;
   display: grid;
-  min-height: 0;
-  flex: 1;
   align-content: center;
-  gap: 0.34rem;
-  background:
-    radial-gradient(circle at 95% 5%, rgba(74, 168, 126, 0.12), transparent 38%),
-    linear-gradient(145deg, #fbfdfb, #eef7f1);
-  padding: 0.9rem 1rem 1rem;
+  flex: 1 0 auto;
+  gap: .45rem;
+  padding: 1rem var(--card-inset);
+  overflow-wrap: anywhere;
 }
 
 .listing-contact-board__eyebrow {
-  color: #8a6b22;
-  font-size: 0.6rem;
-  font-weight: 900;
-  letter-spacing: 0.13em;
-  line-height: 1;
-  text-transform: uppercase;
+  color: var(--card-green);
+  font-size: .8rem;
+  font-weight: 550;
 }
 
 .listing-contact-board > strong {
-  overflow: hidden;
-  color: #102c22;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(1.15rem, 1.75vw, 1.42rem);
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 1.08;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font: 400 clamp(1.4rem, 7cqi, 1.9rem)/1.1 WelcomeReader, Georgia, serif;
+  letter-spacing: -.025em;
 }
 
 .listing-contact-board > small {
-  overflow: hidden;
-  color: #64776d;
-  font-size: 0.7rem;
-  font-weight: 680;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--card-muted);
+  font-size: .9rem;
 }
 
 .listing-contact-board__actions {
@@ -221,16 +181,16 @@
 
 .listing-contact-board__actions a {
   display: inline-flex;
-  min-height: 2.3rem;
+  min-height: 2.75rem;
   flex: 1 1 6.5rem;
   align-items: center;
   justify-content: center;
-  gap: 0.38rem;
-  border: 1px solid #a9c3b4;
-  border-radius: 999px;
-  background: #fff;
-  color: #174f3d;
-  font-size: 0.72rem;
+  gap: .38rem;
+  border: 1px solid var(--line-strong);
+  border-radius: .8rem;
+  background: var(--soft-fill);
+  color: var(--card-green);
+  font-size: .85rem;
   text-decoration: none;
   transition: transform 150ms ease, border-color 150ms ease, background 150ms ease;
 }

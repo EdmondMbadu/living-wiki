@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 64" preserveAspectRatio="none">
+  <linearGradient id="fade">
+    <stop stop-color="#84e4ad" stop-opacity="0"/>
+    <stop offset=".55" stop-color="#84e4ad" stop-opacity=".22"/>
+    <stop offset="1" stop-color="#84e4ad" stop-opacity=".08"/>
+  </linearGradient>
+  <path fill="none" stroke="url(#fade)" stroke-width=".7" d="
+    M0 25C64 64 105 -5 180 11
+    M0 27C64 63 105 1 180 17
+    M0 29C64 62 105 7 180 23
+    M0 31C64 61 105 13 180 29
+    M0 33C64 60 105 19 180 35
+    M0 35C64 59 105 25 180 41
+    M0 37C64 58 105 31 180 47
+    M0 39C64 57 105 37 180 53"/>
+</svg>

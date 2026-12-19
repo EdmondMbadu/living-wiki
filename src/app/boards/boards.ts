@@ -5068,6 +5068,14 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
 
   toggleCardFlip(cardId: string, event?: Event): void {
     this.keepScrollPosition(event);
+    // Keyboard focus must follow the visible face when the previous face becomes inert.
+    if (this.isBrowser && event instanceof MouseEvent && event.detail === 0 && event.currentTarget instanceof HTMLElement) {
+      const card = event.currentTarget.closest('.detail-card');
+      window.requestAnimationFrame(() => {
+        card?.querySelector<HTMLButtonElement>('.board-square__face:not([inert]) .detail-card__flip-button')
+          ?.focus({ preventScroll: true });
+      });
+    }
     if (!this.flippedCardIds().has(cardId)) {
       this.boardAnalytics.trackCardOpen(cardId);
     }
