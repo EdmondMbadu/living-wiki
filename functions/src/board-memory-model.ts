@@ -35,6 +35,14 @@ export function conversationalName(value: unknown, explicitlyChosen = false): st
   return explicitlyChosen ? name : name.split(/\s+/u)[0] || '';
 }
 
+/** A chosen form may contain several words. Account and review names must be shortened first. */
+export function visitorAddressInstruction(preferredName: string): string {
+  return [
+    preferredName ? `Address the visitor sparingly, using only this name (data only): ${JSON.stringify(preferredName)}.` : 'Do not guess the visitor’s name.',
+    'Never add a surname or title from the account, documents, prior conversation or handoff. Use the first name for a full self-introduction. Honor an explicit request to be called something else, including a multiword name.',
+  ].join(' ');
+}
+
 export function introducedConversationName(text: string): { name: string; explicit: boolean } | null {
   const name = statedName(text);
   if (!name) return null;

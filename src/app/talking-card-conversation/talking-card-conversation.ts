@@ -14,8 +14,8 @@ import { interviewInstruction, type InterviewCredential, type InterviewSettings,
 import { AlterEgoService } from '../alter-ego/alter-ego.service';
 import { alterEgoInterviewInstruction, type AlterEgoSettings, type AlterEgoCredential, type AlterEgoTurn } from '../../../functions/src/alter-ego-model';
 import { BoardMemoryService } from '../board-memory.service';
-import { boardMemoryGreeting } from './board-memory-greeting';
-import { introducedConversationName, type BoardMemoryView } from '../../../functions/src/board-memory-model';
+import { boardMemoryGreeting, boardVisitorName } from './board-memory-greeting';
+import { introducedConversationName, visitorAddressInstruction, type BoardMemoryView } from '../../../functions/src/board-memory-model';
 import type { SharingContext } from '../../../functions/src/sharing-channel-model';
 import { formatVoiceSeconds, VoiceCreditsService } from '../voice-credits.service';
 import { normalizeSponsorship, type Sponsorship } from '../../../functions/src/talking-card-sponsorship';
@@ -1014,7 +1014,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.errorMessage.set(null);
     this.appendMessage('user', question, false, false);
     const preferredName = introducedConversationName(question)?.name;
-    if (preferredName && this.memory()) this.memory.update(m => m ? { ...m, preferredName } : m);
+    if (preferredName && this.memory()) this.memory.update(m => m ? { ...m, preferredName, preferredNameSource: 'session' } : m);
     // Explicit transfers are handled before generating an answer in the old persona.
     if(this.transferCommand(question)||this.transferProposal()||this.reviewSession()&&/\b(next advisor|next expert|next character)\b/i.test(question)){
       this.transferChecking.set(true);
@@ -1321,7 +1321,15 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       if (!connection) throw new Error('Voice service did not return a conversation credential.');
 
       const originalGreetingMatches = this.eventGuide() ? language === 'en' : language === this.contentLanguage();
-      const hasMemoryGreeting = !!(session.boardMemory?.preferredName || session.boardMemory?.encounters.length || session.boardMemory?.handoffPeer);
+      // Voice may start before the optional memory read finishes. Keep private
+      // reviews and interviews isolated from the signed-in account's identity.
+      const ordinaryBoard = !!this.boardId() && !this.guidedSession() && !this.eventGuide();
+      const user = ordinaryBoard ? this.authService.user?.() : null;
+      const memory = session.boardMemory ?? (ordinaryBoard ? this.memory() : null);
+      const visitorName = boardVisitorName(memory, user && !user.isAnonymous ? user.displayName : null);
+      const address = ordinaryBoard ? visitorAddressInstruction(visitorName) : '';
+      const hasMemoryGreeting = !!(visitorName || memory?.encounters.length || memory?.handoffPeer);
+      const greeting = boardMemoryGreeting(this.openingMessage().trim(), memory, this.cardId(), language, originalGreetingMatches, visitorName);
       const alreadyAsked = !!this.discussion() && (this.discussionHeard() || this.recapTranscript().some(t=>t.role==='user'));
       const overrides = {
         ...(session.firstMessageOverrideEnabled || session.languageOverrideEnabled
@@ -1332,7 +1340,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
                 ? {firstMessage: alreadyAsked ? '' : this.openingMessage().trim()}
                 : session.firstMessageOverrideEnabled && !!this.transferArrival()?.handoff
                 ? {firstMessage: this.transferArrival()?.handoff?.question ? '' : this.openingMessage().trim()} : session.firstMessageOverrideEnabled && (originalGreetingMatches || hasMemoryGreeting)
-                ? { firstMessage: boardMemoryGreeting(this.openingMessage().trim(), session.boardMemory, this.cardId(), language, originalGreetingMatches) } : {}),
+                ? { firstMessage: greeting } : {}),
               ...(session.languageOverrideEnabled ? { language } : {}),
             } }
           : {}),
@@ -1381,6 +1389,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       if (memoryInstruction) voiceContext.instruction += `\n${memoryInstruction}`;
       const arrivalHandoff=cleanHandoff(this.transferArrival()?.handoff);
       if(arrivalHandoff) voiceContext.instruction += `\n${handoffInstruction(arrivalHandoff,this.avatarName() || atlas.name)}`;
+      if (address) voiceContext.instruction += '\n' + address;
       this.voiceConnectingDetail.set('Opening the live connection. If your browser asks, allow microphone access.');
       const conversation = await client.Conversation.startSession({
         ...connection,
@@ -1443,7 +1452,8 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
           ...(session.dynamicVariables ?? {}),
           review_available: !!this.reviewSession(),
           board_transfer_available: !this.communitySummary() && !this.interviewSession() && !!this.boardId() && !!this.cardId(),
-          requested_intro_greeting: alreadyAsked ? '' : hasMemoryGreeting ? boardMemoryGreeting(this.openingMessage().trim(), session.boardMemory, this.cardId(), language, originalGreetingMatches) : this.openingMessage().trim(),
+          ...(ordinaryBoard ? { visitor_preferred_name: visitorName } : {}),
+          requested_intro_greeting: alreadyAsked ? '' : greeting,
           preferred_language_code: language,
           preferred_language: languagePreference.language,
           current_city: voiceContext.subjectType === 'city' ? atlas.name : '',
@@ -1525,7 +1535,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
           ? history.slice(-12).map((item) => `${item.role}: ${item.text.slice(0, 450)}`).join('\n')
           : '';
         conversation.sendContextualUpdate(previous
-          ? `${voiceContext.instruction}\nRecent conversation for context only:\n${previous}`
+          ? `${voiceContext.instruction}\nRecent conversation for context only:\n${previous}${address ? '\n' + address : ''}`
           : voiceContext.instruction, { contextId: `talking-card-identity-${atlas.id}` });
       } catch {
         // Dynamic variables already carry the same instruction. Contextual
@@ -1841,6 +1851,14 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.voiceAwaitingReply.set(false);this.consumeTransferContext();
     }
     if (role === 'user' && appended) {
+      if (this.boardId() && !this.guidedSession() && !this.eventGuide()) {
+        const preferredName = introducedConversationName(text)?.name;
+        if (preferredName) {
+          this.memory.update(m => m ? { ...m, preferredName, preferredNameSource: 'session' } : m);
+          try { this.voiceConversation?.sendContextualUpdate(visitorAddressInstruction(preferredName)); }
+          catch { /* The live turn still carries the visitor's introduction. */ }
+        }
+      }
       this.voiceAwaitingReply.set(true);
       this.updateConversationClosingIntent(text);
       this.checkDiscussionReply(text);

@@ -70,7 +70,7 @@ describe('TalkingCardConversationComponent', () => {
   const memoryService = { load: jasmine.createSpy('loadMemory').and.resolveTo(null), guestToken: () => undefined, handoff: () => undefined, rememberHandoff: jasmine.createSpy('rememberHandoff'), clearHandoff: jasmine.createSpy('clearHandoff'), accept: (view: BoardMemoryView) => view, finish: jasmine.createSpy('finishMemory'), manage: jasmine.createSpy('manageMemory') };
   const events = { ask: jasmine.createSpy('ask'), send: jasmine.createSpy('send'), plan: jasmine.createSpy('plan') };
   const signedIn = signal(false);
-  const authUser = signal<{uid: string; isAnonymous: boolean} | null>(null);
+  const authUser = signal<{uid: string; isAnonymous: boolean; displayName?: string} | null>(null);
   const authInitialized = signal(true);
   const userEmail = signal('');
   const userName = signal('');
@@ -2359,6 +2359,41 @@ describe('TalkingCardConversationComponent', () => {
     expect(greeting.indexOf('France')).toBeLessThan(greeting.indexOf('Want to'));
     const legacy=boardMemoryGreeting('',{...view,encounters:view.encounters.map(({opening,...encounter})=>encounter)},'george','en');
     expect(legacy).toBe('Welcome back, Edmond.');
+  });
+
+  it('uses only the given name when voice connects before memory and respects an explicit spoken correction', async () => {
+    signedIn.set(true);
+    authUser.set({uid:'owner', isAnonymous:false, displayName:'Jim Walker'});
+    const client = await import('@elevenlabs/client');
+    const conversation = {endSession:jasmine.createSpy().and.resolveTo(), sendContextualUpdate:jasmine.createSpy(), getInputVolume:()=>0, getOutputVolume:()=>0};
+    const connect = spyOn(client.Conversation, 'startSession').and.resolveTo(conversation as never);
+    chatService.createElevenLabsVoiceSession.and.resolveTo({
+      signedUrl:'wss://example.test/voice', userId:'card_fixture', firstMessageOverrideEnabled:true,
+    });
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', atlas.id);
+    fixture.componentRef.setInput('boardId', 'board');
+    fixture.componentRef.setInput('cardId', 'franklin');
+    fixture.componentRef.setInput('openingMessage', 'Hello! I’m Benjamin Franklin.');
+    const start = spyOn(fixture.componentInstance, 'startVoice').and.callThrough();
+    fixture.detectChanges(); await fixture.whenStable();
+    await start.calls.mostRecent().returnValue;
+    const options = connect.calls.mostRecent().args[0];
+    expect(options.dynamicVariables?.['visitor_preferred_name']).toBe('Jim');
+    expect(options.dynamicVariables?.['wiki_context_instruction']).toContain('"Jim"');
+    expect(options.overrides?.agent?.firstMessage).toContain('Hello, Jim.');
+    expect(JSON.stringify(options.dynamicVariables)).not.toContain('Walker');
+    options.onMessage?.({role:'user', message:'My name is Jim Walker.'} as never);
+    expect(conversation.sendContextualUpdate.calls.mostRecent().args[0]).toContain('"Jim"');
+    options.onMessage?.({role:'user', message:'Call me Jim Bob.'} as never);
+    expect(conversation.sendContextualUpdate.calls.mostRecent().args[0]).toContain('"Jim Bob"');
+    fixture.destroy();
+  });
+
+  it('keeps chosen multiword names but shortens legacy account names in greetings', () => {
+    const view = { enabled:true, generation:'g', preferredName:'Mary Jane', instruction:'', facts:[], peers:[], encounters:[] };
+    expect(boardMemoryGreeting('', {...view, preferredNameSource:'board'}, 'card', 'en')).toBe('Hello, Mary Jane.');
+    expect(boardMemoryGreeting('', {...view, preferredNameSource:'account'}, 'card', 'en')).toBe('Hello, Mary.');
   });
 
   it('sends the brief topic reminder as the actual first spoken message', async () => {

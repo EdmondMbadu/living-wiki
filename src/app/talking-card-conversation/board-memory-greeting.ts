@@ -1,15 +1,18 @@
-import type { BoardMemoryView } from '../../../functions/src/board-memory-model';
+import { conversationalName, type BoardMemoryView } from '../../../functions/src/board-memory-model';
 import { usableMemoryOpening } from '../../../functions/src/board-memory-opening';
 
+export function boardVisitorName(memory: BoardMemoryView | null | undefined, accountName?: string | null): string {
+  if (memory?.preferredName) return conversationalName(memory.preferredName, memory.preferredNameSource !== 'account');
+  return accountName?.includes('@') ? '' : conversationalName(accountName);
+}
+
 /** Cached spoken copy only: never read internal notes or wait for a model before speech. */
-export function boardMemoryGreeting(original: string, memory: BoardMemoryView | null | undefined, cardId: string, language: string, includeOriginal = true): string {
-  if (!memory) return original;
-  const name = memory.preferredName;
-  const peer = memory.handoffPeer;
-  const ready = memory.enabled ? memory.encounters.filter(row => usableMemoryOpening(row.opening, language))
+export function boardMemoryGreeting(original: string, memory: BoardMemoryView | null | undefined, cardId: string, language: string, includeOriginal = true, name = boardVisitorName(memory)): string {
+  const peer = memory?.handoffPeer;
+  const ready = memory?.enabled ? memory.encounters.filter(row => usableMemoryOpening(row.opening, language))
     .sort((a,b) => (a.opening?.sourceAt ?? a.at) - (b.opening?.sourceAt ?? b.at)) : [];
   const last = peer ? [...ready].reverse().find(row => row.cardId === peer.cardId && row.atlasId === peer.atlasId) : ready.at(-1);
-  const returning = memory.enabled && (memory.encounters.length > 0 || !!peer);
+  const returning = memory?.enabled && (memory.encounters.length > 0 || !!peer);
   if (!name && !returning) return original;
   const copies: Record<string, [string, string, string]> = {
     en: ['Hello', 'Welcome back', 'Want to continue there?'],

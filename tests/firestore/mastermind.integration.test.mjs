@@ -129,6 +129,22 @@ test('one private source, shared by eligible experts, never writes the permanent
   assert.equal((await db.collection('documents').get()).size, beforeDocs);
   assert.equal((await db.collection('board_visitor_memories').get()).size, beforeMemory);
 });
+test('review hosts and receiving advisors use the given name in voice and text without renaming the review', async () => {
+  const c = await ready({ name: 'Jim Walker' });
+  for (const cardId of [host, peer]) {
+    await call('enter', { ...c, cardId });
+    const voice = await f.mastermindVoiceContext({
+      experience: 'mastermind', reviewSessionId: c.sessionId, reviewKey: c.key, reviewVersion: 1,
+      boardId, cardId, atlasId: cardId,
+    }, null);
+    await call('ask', { ...c, cardId, question: 'What should I test first?', requestId: 'name_' + cardId });
+    for (const prompt of [voice, prompts.at(-1)]) {
+      assert.match(prompt, /"Jim"/);
+      assert.doesNotMatch(prompt, /Walker/);
+    }
+  }
+  assert.equal((await call('read', c)).name, 'Jim Walker');
+});
 test('two visitors and two reviews on one board cannot cross access; board owner and admin gain no implicit access', async () => {
   const a = await ready(),
     b = await ready();
