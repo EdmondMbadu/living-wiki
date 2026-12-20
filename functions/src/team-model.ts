@@ -1,4 +1,5 @@
 import { normalizeSponsorship, normalizeSponsorshipChoice } from './talking-card-sponsorship';
+import { reviewConfig, reviewHost } from './mastermind-model';
 import boardContentLimits from './board-content-limits.json';
 /** Pure team policy and projection helpers. Keep this module independent of Firebase. */
 export type TeamRole = 'admin' | 'member';
@@ -188,6 +189,11 @@ export function publicTeamCard(card: TeamRecord, depth = 0): TeamRecord | null {
       'actions',
       'starters',
     ]);
+    // A public listing omits private mode settings. Keep those placements out
+    // of document reviews even after their mode details have been stripped.
+    const c = card['conversation'];
+    if (c.event || c.interview || c.alterEgo || c.communitySummary || c.reviewExcluded)
+      result['conversation'].reviewExcluded = true;
     if (card['conversation']['sponsorship']) result['conversation']['sponsorship'] = normalizeSponsorshipChoice(card['conversation']['sponsorship']);
   }
   if (Array.isArray(card['relatedCards'])) {
@@ -207,6 +213,7 @@ export function publicTeamBoard(
 ): TeamRecord {
   return {
     ...select(board, BOARD_FIELDS),
+    ...(reviewHost(board['mastermind'], board['cards']) ? { mastermind: reviewConfig(board['mastermind']) } : {}),
     ...(board['sponsorship'] !== undefined ? { sponsorship: normalizeSponsorship(board['sponsorship']) } : {}),
     team_id: teamId,
     owner_user_id: `team:${teamId}`,

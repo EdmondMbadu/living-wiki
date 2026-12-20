@@ -112,6 +112,22 @@ test('saving a Talking Card on a team listing preserves long board text', async 
   assert.equal((await db.doc(`teams/${teamId}/listings/long-listing`).get()).data().title, title);
 });
 
+test('team publication includes only valid review settings and clearing them removes the visitor entry', async () => {
+  const { teamId } = await create('owner');
+  const guide = {id:'guide',title:'Guide',conversation:{provider:'atlas',atlasId:'public-guide'}};
+  await db.doc('atlases/public-guide').set({ user_id:'owner', is_public:true });
+  const config = {enabled:true,hostCardId:'guide'};
+  const boardId = 'review-listing';
+  const publish = async (revision) => {
+    await command('owner','listing',{teamId,boardId,operation:'publish',revision});
+    return (await db.doc('boards/' + boardId).get()).data();
+  };
+  const first = await save(teamId,'owner',boardId,{title:'Test',cards:[guide],mastermind:{...config,privateText:'hidden'}});
+  const live = await publish(first.team_revision);
+  assert.deepEqual(live.mastermind, config);
+  const second = await save(teamId,'owner',boardId,{...first,mastermind:null},first.team_revision);
+  assert.equal((await publish(second.team_revision)).mastermind, undefined);
+});
 test('concurrent creation enforces one team, is idempotent, and never grants platform admin', async () => {
   const results = await Promise.allSettled([
     create('owner', 'request-a', 'team-a'),

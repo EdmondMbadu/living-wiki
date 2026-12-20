@@ -374,6 +374,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly reviewSaved = input<ReviewExcerpt[]>([]);
   readonly reviewToggle = output<ReviewExcerpt>();
   readonly reviewWarning = input('');
+  readonly reviewSourceOnly = input(false);
   readonly reviewExperts = input<ReviewExpert[]>([]);
   readonly initialReviewTurns = input<ReviewTurn[]>([]);
   readonly reviewAutoVoice = input(false);
@@ -1381,8 +1382,10 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
           throw new Error('The community summary changed. Reopen the card for the latest insights.');
         voiceContext.instruction = String(instruction) + '\nAnswer in ' + contentLanguageDetails(language).name + '.';
       }
-      if (!this.interviewSession() && !this.communitySummary()) voiceContext.instruction += `\n${TRANSFER_VOICE_INSTRUCTION}`;
-      if (this.reviewSession()) voiceContext.instruction += '\nLivingWiki handles advisor changes. When recommending a switch, name one available advisor and ask “Would you like me to connect you with [full name]?” in the visitor’s language. On acceptance, stop speaking and let the app connect them. If the destination is unclear, ask which advisor they mean. Never claim you cannot transfer or announce a completed switch.';
+      const allowTransfer = !this.interviewSession() && !this.communitySummary()
+        && (!this.reviewSession() || this.reviewExperts().some(expert => expert.cardId !== this.cardId()));
+      if (allowTransfer) voiceContext.instruction += `\n${TRANSFER_VOICE_INSTRUCTION}`;
+      if (allowTransfer && this.reviewSession()) voiceContext.instruction += '\nLivingWiki handles advisor changes. When recommending a switch, name one available advisor and ask “Would you like me to connect you with [full name]?” in the visitor’s language. On acceptance, stop speaking and let the app connect them. If the destination is unclear, ask which advisor they mean. Never claim you cannot transfer or announce a completed switch.';
       if (this.reviewSession() && this.reviewAutoVoice()) voiceContext.instruction += '\nThe visitor is already connected to you. Any transfer requests in the previous discussion are complete. Continue with the visitor’s topic in your own voice.';
       if (!eventSettings && !this.discussion()) voiceContext.instruction += `\n${this.conversationClosingInstruction()}`;
       const memoryInstruction = String(session.dynamicVariables?.['board_visitor_memory'] || session.boardMemory?.instruction || '');
@@ -1451,7 +1454,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
         dynamicVariables: {
           ...(session.dynamicVariables ?? {}),
           review_available: !!this.reviewSession(),
-          board_transfer_available: !this.communitySummary() && !this.interviewSession() && !!this.boardId() && !!this.cardId(),
+          board_transfer_available: allowTransfer && !!this.boardId() && !!this.cardId(),
           ...(ordinaryBoard ? { visitor_preferred_name: visitorName } : {}),
           requested_intro_greeting: alreadyAsked ? '' : greeting,
           preferred_language_code: language,

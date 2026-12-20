@@ -30,6 +30,7 @@ export type BoardCardConversation = {
   communitySummary?: CommunitySummary;
   interview?: InterviewSettings;
   transfer?: TalkingCardTransferSettings;
+  reviewExcluded?: true;
 };
 
 export type TalkingCardEditorPrefill = {
@@ -192,6 +193,7 @@ export function normalizeBoardCardConversation(value: unknown): BoardCardConvers
     ...(summary ? { communitySummary: summary } : {}),
     ...(starters.length ? { starters } : {}),
     ...(data['transfer'] ? {transfer:transferSettings(data['transfer'])} : {}),
+    ...(data['reviewExcluded'] === true ? {reviewExcluded: true} : {}),
   };
 }
 

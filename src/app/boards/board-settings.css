@@ -306,7 +306,30 @@
   gap: 0.55rem;
 }
 
+.board-review-host {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.5rem;
+  font-size: 0.78rem;
+}
+
+.board-review-host select {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  color: var(--text);
+  background: var(--surface);
+}
+
+.board-settings-choice__copy .board-settings-error {
+  display: block;
+}
+
 .board-settings-toggle {
+  align-self: center;
+  flex-shrink: 0;
   display: inline-flex;
   min-width: 3.7rem;
   align-items: center;

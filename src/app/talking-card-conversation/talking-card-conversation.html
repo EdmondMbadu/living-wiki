@@ -145,6 +145,9 @@
         <span class="material-symbols-outlined" aria-hidden="true">lock</span>
         <span><strong>Private review · {{ reviewWarning() ? 'See reading notes' : 'Ready' }}</strong>
           <span class="review-file" [title]="reviewFilename()">{{ reviewFilename() }}</span>
+          @if (reviewSourceOnly() && conversationMode() === 'text') {
+            <span>Written feedback is temporarily unavailable. Switch to Voice to discuss your saved content or reopen the review later.</span>
+          }
           @if (reviewWarning()) {
             <details><summary>Reading notes</summary>{{ reviewWarning() }}</details>
           }

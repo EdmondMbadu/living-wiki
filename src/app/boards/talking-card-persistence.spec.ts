@@ -394,3 +394,85 @@ describe('Talking Card board persistence', () => {
     expect(savedBoard.cards.map((card: { id: string }) => card.id)).toEqual(['guide', 'contact']);
   });
 });
+
+describe('Add document or idea in Board settings', () => {
+  const guide = (id: string) => ({id, title: id, conversation: { provider:'atlas', atlasId:id }});
+  function settings(cards: any[], config?: unknown, saved = true) {
+    const {component, board} = ordinaryBoardHarness(saved);
+    Object.assign(board, { cards, mastermind:config, visibility:'public', description:'Test' });
+    Object.assign(component, {
+      boardSettingsBoard: () => component.boards()[0],
+      boardSettingsBoardId: signal(null), boardSettingsSaving: signal(false),
+      boardSettingsDraft: signal({}), boardSettingsError: signal(null),
+      cardSearch: signal('No matches'), voiceCreditStatus: {refresh: async () => {}},
+      closeBoardSettings: jasmine.createSpy('close'), assertBoardVisitorKnowledge: async () => {},
+      persistVisibilityAndReplaceBoard: jasmine.createSpy('visibility only'),
+      activeAlongsideBoardIds: signal(new Set()), nestedBoardsUnder: () => [],
+      publishedStackVideoFiles:new Map(), publishedStackTrailerFiles:new Map(),
+      stackPublishedVideoReady:signal(false), stackPublishedTrailerReady:signal(false),
+    });
+    component.openBoardSettings(board);
+    return component;
+  }
+
+  it('keeps the switch off and requests a Talking Card if no visible regular card is ready', async () => {
+    const c = settings([
+      {id:'plain'}, {...guide('hidden'),authorOnly:true},
+      {id:'hidden-group', tags:['author-only'],relatedCards:[guide('child')]},
+      ...['event','alterEgo','interview','communitySummary'].map(mode => ({
+        ...guide(mode), conversation:{...guide(mode).conversation,[mode]:{}},
+      })),
+    ]);
+    expect(c.boardSettingsDraft().mastermindEnabled).toBeFalse();
+    c.toggleDocumentReviews();
+    expect(c.boardSettingsDraft().mastermindEnabled).toBeFalse();
+    expect(c.boardSettingsDraft().mastermindNeedsCard).toBeTrue();
+    await c.saveBoardSettings(new Event('submit'));
+    expect(c.persistAndReplaceBoard).not.toHaveBeenCalled();
+  });
+
+  it('enables only on request and saves the sole host even when changing visibility or filtering cards', async () => {
+    const c = settings([guide('Franklin')]);
+    expect(c.mastermindHostName(c.boards()[0])).toBe('');
+    c.toggleDocumentReviews();
+    expect(c.boardSettingsDraft().mastermindHost).toBe('Franklin');
+    c.updateBoardSettingsDraft('visibility','unlisted');
+    await c.saveBoardSettings(new Event('submit'));
+    expect(c.persistVisibilityAndReplaceBoard).not.toHaveBeenCalled();
+    expect(c.persistAndReplaceBoard).toHaveBeenCalledWith(jasmine.objectContaining({
+      visibility:'unlisted',mastermind:{enabled:true,hostCardId:'Franklin'},
+    }), 'settings');
+    expect(c.mastermindHostName(c.boards()[0])).toBe('Franklin');
+    c.openBoardSettings(c.boards()[0]);
+    expect(c.boardSettingsDraft().mastermindEnabled).toBeTrue();
+    c.toggleDocumentReviews();
+    await c.saveBoardSettings(new Event('submit'));
+    expect(c.boards()[0].mastermind).toBeNull();
+    expect(c.mastermindHostName(c.boards()[0])).toBe('');
+  });
+
+  it('preserves an existing host, supports a nested choice and blocks a missing host at save', async () => {
+    const c = settings([{id:'group',relatedCards:[guide('Teddy')]}, guide('Franklin')], {enabled:true,hostCardId:'Franklin'});
+    expect(c.boardSettingsDraft().mastermindHost).toBe('Franklin');
+    c.updateBoardSettingsDraft('mastermindHost','Teddy');
+    await c.saveBoardSettings(new Event('submit'));
+    expect(c.mastermindHostName(c.boards()[0])).toBe('Teddy');
+    c.openBoardSettings(c.boards()[0]);
+    c.boards.set([{...c.boards()[0],cards:[]}]);
+    expect(c.mastermindHostName(c.boards()[0])).toBe('');
+    await c.saveBoardSettings(new Event('submit'));
+    expect(c.boardSettingsError()).toContain('at least one Talking Card');
+    expect(c.persistAndReplaceBoard).toHaveBeenCalledTimes(1);
+    c.openBoardSettings(c.boards()[0]);
+    expect(c.boardSettingsDraft().mastermindEnabled).toBeFalse();
+  });
+
+  it('restores the opt-in after a failed save and never offers a review in a team draft', async () => {
+    const c = settings([guide('Franklin')], {enabled:true,hostCardId:'Franklin'}, false);
+    expect(c.mastermindHostName({...c.boards()[0],teamDraft:true})).toBe('');
+    c.toggleDocumentReviews();
+    await c.saveBoardSettings(new Event('submit'));
+    expect(c.boardSettingsError()).toBeTruthy();
+    expect(c.mastermindHostName(c.boards()[0])).toBe('Franklin');
+  });
+});

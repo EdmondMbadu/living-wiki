@@ -202,6 +202,7 @@ describe('TalkingCardConversationComponent', () => {
     f.componentRef.setInput('cardId', 'host');
     f.componentRef.setInput('reviewSession', credential);
     f.componentRef.setInput('reviewFilename', 'Willow.pdf');
+    f.componentRef.setInput('reviewExperts', [{cardId:'host', atlasId:atlas.id, name:'Guide', specialty:'', imageUrl:''}]);
     const lookup = spyOn(TestBed.inject(MastermindService), 'lookup').and.resolveTo({
       filename:'Willow.pdf', passages:[{ location:'Page 2', text:'The budget is $248.' }],
     });
@@ -217,6 +218,10 @@ describe('TalkingCardConversationComponent', () => {
     f.detectChanges();
     await f.whenStable();
     expect(f.nativeElement.querySelector('.review-source').textContent).toContain('Willow.pdf');
+    expect(f.nativeElement.querySelector('.review-source').textContent).not.toContain('Switch to Voice');
+    f.componentRef.setInput('reviewSourceOnly', true);
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.review-source').textContent).toContain('Switch to Voice');
     c.conversationMode.set('voice');
     await c.startVoice();
     expect(chatService.createElevenLabsVoiceSession).toHaveBeenCalledWith(jasmine.objectContaining({
@@ -224,6 +229,8 @@ describe('TalkingCardConversationComponent', () => {
     }));
     const options = connect.calls.mostRecent().args[0];
     expect(options.dynamicVariables?.['wiki_context_instruction']).toContain('Review Willow.pdf');
+    expect(options.dynamicVariables?.['board_transfer_available']).toBeFalse();
+    expect(options.dynamicVariables?.['wiki_context_instruction']).not.toContain('LivingWiki handles advisor changes');
     const reply = await options.clientTools!['lookup_review_document']({question:'budget'});
     expect(lookup).toHaveBeenCalledWith(credential,'host','budget','card_review');
     expect(reply).toContain('$248');

@@ -22,12 +22,14 @@ let prompts = [],
   sent = [],
   seq = 0,
   summaryTimeout=false,
+  writtenBlocked = false,
   customReply = null;
 ai.GoogleGenAI = class {
   models = {
     generateContent: async (args) => {
       const prompt = args.contents[0].parts[0].text;
       prompts.push(prompt);
+      if (writtenBlocked) throw Object.assign(new Error('payment required'), {status:402});
       if (summaryTimeout && prompt.startsWith('Synthesize ONE')) throw Object.assign(new Error('deadline'),{status:504});
       thinkingLevels.push(args.config.thinkingConfig?.thinkingLevel);
       const value =
@@ -145,6 +147,120 @@ test('review hosts and receiving advisors use the given name in voice and text w
   }
   assert.equal((await call('read', c)).name, 'Jim Walker');
 });
+test('one Talking Card supports a full private review without recommending unavailable transfers', async () => {
+  const boardId = 'solo-review', board = db.doc('boards/' + boardId);
+  const card = { id: host, title: 'Hill', conversation: { provider: 'atlas', atlasId: host } };
+  const mastermind = { enabled: true, hostCardId: host };
+  await board.set({ owner_user_id: 'owner', visibility: 'unlisted', title: 'A solo host', cards: [card] });
+  await assert.rejects(create({ boardId }), /unavailable/);
+  await board.update({ mastermind });
+  const c = await ready({ boardId });
+  const { view } = await call('enter', { ...c, cardId: host, returnView: true });
+  assert.deepEqual(view.experts.map(x => x.cardId), [host]);
+  assert.match(prompts.at(-1), /only advisor/);
+  assert.doesNotMatch(prompts.at(-1), /recommend up to two/);
+  const ctx = await f.mastermindVoiceContext({
+    experience: 'mastermind', reviewSessionId:c.sessionId, reviewKey:c.key, reviewVersion:1,
+    boardId, cardId:host, atlasId:host,
+  }, null);
+  assert.match(ctx, /only advisor/);
+  assert.match(ctx, /lookup_review_document/);
+  await call('ask', { ...c, cardId:host, question:'How can we test this?', requestId:'solo' });
+  assert.match(prompts.at(-1), /only advisor/);
+  assert.deepEqual((await call('synthesize', c)).synthesis.expertIds, [host]);
+  await board.update({ mastermind: null });
+  await assert.rejects(create({ boardId }), /unavailable/);
+  await assert.rejects(call('enter', { ...c, cardId: host }), /unavailable/);
+  assert.equal((await call('read', c)).hostCardId, host);
+});
+
+test('empty boards, hidden or specialized cards and stale host IDs cannot start a review', async () => {
+  const boardId = 'ineligible-review', board = db.doc('boards/' + boardId);
+  const card = { id: host, title: 'Hill', conversation: { provider: 'atlas', atlasId: host } };
+  await board.set({ owner_user_id: 'owner', visibility: 'public', title: 'Test', mastermind: { enabled:true, hostCardId:host } });
+  for (const cards of [
+    [], [{id:host}], [{...card,id:'other'}], [{...card,authorOnly:true}],
+    [{id:'parent',tags:['author-only'],relatedCards:[card]}],
+    ...['event','interview','communitySummary','alterEgo'].map(mode =>
+      [{...card,conversation:{...card.conversation,[mode]:{enabled:true}}}]),
+  ]) {
+    await board.update({ cards });
+    await assert.rejects(create({ boardId }), /at least one regular Talking Card/);
+  }
+  await board.update({ cards: [{id:'parent',relatedCards:[card]}] });
+  const c = await ready({ boardId });
+  assert.equal((await call('read', c)).experts[0].cardId, host);
+});
+
+test('team reviews require a published board and public avatar and keep voice out of team history', async context => {
+  const boardId = 'team-review', board = db.doc('boards/' + boardId);
+  const card = { id: host, title: 'Hill', conversation: { provider:'atlas', atlasId:host } };
+  await board.set({ team_id:'team', owner_user_id:'team:team', visibility:'private', title:'Draft',
+    cards:[card], mastermind:{enabled:true,hostCardId:host} });
+  await assert.rejects(create({ boardId }), /unavailable/);
+  await board.update({ visibility:'public' });
+  await assert.rejects(create({ boardId }, 'owner'), /unavailable/);
+  await db.doc('atlases/public-guide').set({user_id:'another',is_public:true,name:'Public guide'});
+  await board.update({ cards:[{...card,conversation:{...card.conversation,atlasId:'public-guide'}}] });
+  const c = await ready({ boardId });
+  await call('enter', { ...c, cardId:host });
+  await assert.rejects(call('read', { ...c, key:'' }, 'owner'), /unavailable/);
+
+  await db.doc('teams/team').set({status:'active'});
+  await db.doc('team_published_configs/' + boardId).set({team_id:'team'});
+  const { createElevenLabsVoiceSession } = require('./lib/index');
+  const previousAgent = process.env.ELEVENLABS_AGENT_ID;
+  process.env.ELEVENLABS_AGENT_ID = 'agent_local_fixture';
+  context.after(() => {
+    if (previousAgent === undefined) delete process.env.ELEVENLABS_AGENT_ID;
+    else process.env.ELEVENLABS_AGENT_ID = previousAgent;
+  });
+  context.mock.method(globalThis, 'fetch', async () => Response.json({signed_url:'wss://example.test/solo',voices:[]}));
+  const voice = await createElevenLabsVoiceSession.run({data: {
+    boardId, cardId:host, atlasId:'public-guide', experience:'mastermind',
+    anonymousVisitorId:'visitor_fixture_12345678', connectionType:'websocket',
+    reviewSessionId:c.sessionId, reviewKey:c.key, reviewVersion:1,
+  }});
+  assert.match(voice.userId, /^card_/);
+  assert.equal(voice.boardMemory, null);
+  assert.match(voice.dynamicVariables.atlas_persona_instruction, /only advisor/);
+  assert.equal((await db.doc('mastermind_reviews/' + c.sessionId + '/voices/' + voice.userId).get()).exists, true);
+  assert.equal((await db.collection('team_voice_sessions').where('boardId','==',boardId).get()).empty, true);
+});
+
+test('a provider payment failure leaves verified passages usable by voice and retries text without another upload', async () => {
+  const c = await ready();
+  const enter = () => call('enter', { ...c, cardId:host, returnView:true });
+  const q = { ...c, cardId:host, question:'What should I test first?', requestId:'retry-text' };
+  writtenBlocked = true;
+  try {
+    const {view} = await enter();
+    assert.equal(view.feedback[0].sourceOnly, true);
+    assert.equal(view.feedback[0].perspective, '');
+    assert.equal(view.turns.length, 0);
+    const ctx = await f.mastermindVoiceContext({
+      experience:'mastermind', reviewSessionId:c.sessionId, reviewKey:c.key, reviewVersion:1,
+      boardId, cardId:host, atlasId:host,
+    }, null);
+    assert.match(ctx, /200 dollars/);
+    assert.match(ctx, /Give your own assessment/);
+    await assert.rejects(call('ask', q), /Switch to Voice/);
+    const available = await call('ask', {...q, question:'Can you read my file?', requestId:'availability'});
+    assert.match(available.answer, /200 dollars/);
+    const summary = await call('synthesize', c);
+    assert.equal(summary.synthesis.fallback, true);
+    assert.match(summary.synthesis.text, /temporarily unavailable/);
+  } finally {
+    writtenBlocked = false;
+  }
+  const {view} = await enter();
+  assert.equal(view.feedback[0].sourceOnly, undefined);
+  assert.equal(view.feedback[0].discussed, true);
+  assert.match(view.feedback[0].perspective, /prototype/);
+  assert.equal(view.turns.filter(t => t.id === 'opening_' + host).length, 1);
+  assert.match((await call('ask', q)).answer, /sunlight/);
+});
+
 test('two visitors and two reviews on one board cannot cross access; board owner and admin gain no implicit access', async () => {
   const a = await ready(),
     b = await ready();
@@ -249,7 +365,7 @@ test('deleted or substituted board experts are rejected, including voice binding
     .update({
       cards: [{ id: host, title: host, conversation: { provider: 'atlas', atlasId: host } }],
     });
-  await assert.rejects(call('feedback', { ...c, cardId: peer }), /at least/);
+  await assert.rejects(call('feedback', { ...c, cardId: peer }), /no longer/);
   await db
     .doc(`boards/${boardId}`)
     .update({
@@ -560,6 +676,11 @@ test('visual outages retain available text with a warning and never claim to hav
   const result=await readReviewDocument(Buffer.from(await pdf.save()),'pdf',unavailable);
   assert.match(result.passages[0].text,/235 dollars/);
   assert.match(result.warning,/Only the text/);
+  const blocked = async () => {throw {status:402};};
+  const textOnly = await readReviewDocument(Buffer.from(await pdf.save()),'pdf',blocked);
+  assert.match(textOnly.passages[0].text,/235 dollars/);
+  assert.match(textOnly.warning,/Only the text/);
+  await assert.rejects(readReviewDocument(Buffer.from('test'),'png',blocked), /paste the text/);
   await assert.rejects(readReviewDocument(Buffer.from('test'),'png',unavailable), /Retry reading/);
 });
 

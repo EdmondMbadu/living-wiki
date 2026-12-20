@@ -752,7 +752,10 @@ export class MastermindWorkspace implements OnInit, OnDestroy {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  readonly sourceOnly = computed(() =>
+    !!this.view()?.feedback.some(f => f.cardId === this.advisor()?.cardId && f.sourceOnly));
   get opening() {
+    if (this.sourceOnly()) return 'Your content is ready. What would you like to discuss?';
     const v = this.view(),
       a = this.advisor(),
       f = v?.feedback.find((x) => x.cardId === a?.cardId);

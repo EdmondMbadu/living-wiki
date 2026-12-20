@@ -127,6 +127,11 @@ export async function readReviewDocument(
         break;
       } catch (err) {
         const e = err as { status?: number; code?: string; name?: string };
+        if (e.status === 402) {
+          if (supplemental) break; // Use the saved text layer with a visible reading limitation.
+          throw new HttpsError('failed-precondition',
+            'Image reading is temporarily unavailable. Your upload is saved. Retry later or paste the text as a new idea.');
+        }
         if (
           !(
             e.code === 'unavailable' ||

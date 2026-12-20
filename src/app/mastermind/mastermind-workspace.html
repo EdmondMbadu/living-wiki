@@ -46,7 +46,8 @@
     [reviewSession]="credential()"
     [reviewFilename]="view()!.filename"
     [reviewWarning]="view()!.warning"
-    [starterQuestions]="['What stood out to you?', 'What should I do first?']"
+    [reviewSourceOnly]="sourceOnly()"
+    [starterQuestions]="sourceOnly() ? [] : ['What stood out to you?', 'What should I do first?']"
     [reviewExperts]="view()!.experts"
     [reviewPassages]="sources()"
     [reviewSaved]="savedQuotes()"
@@ -568,7 +569,7 @@
           @if (v.pendingVoices) {
             <app-card-progress
               label="Saving your complete voice transcript…"
-              detail="You can continue with another advisor. The synthesis becomes available once all voice discussions are saved."
+              detail="The synthesis becomes available once all voice discussions are saved."
             />
           }
           @if (v.feedback.length) {
@@ -644,6 +645,9 @@
             <section aria-labelledby="perspectives-title">
               <h2 id="perspectives-title">Individual perspectives</h2>
               @for (f of v.feedback; track f.cardId) {
+                @if (f.sourceOnly) {
+                  <p>{{ f.name }} · Written feedback unavailable. Reopen the chat to retry.</p>
+                } @else {
                 <details class="feedback">
                   <summary>
                     <strong>{{ f.name }}</strong
@@ -697,6 +701,7 @@
                     />
                   }
                 </details>
+                }
               }
             </section>
           }

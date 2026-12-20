@@ -1,7 +1,7 @@
 import { MastermindSessions } from '../mastermind/mastermind-sessions';
 import { MastermindWorkspace } from '../mastermind/mastermind-workspace';
 import { MastermindEntry } from '../mastermind/mastermind-entry';
-import { reviewConfig } from '../../../functions/src/mastermind-model';
+import { reviewAdvisors, reviewConfig, reviewHost } from '../../../functions/src/mastermind-model';
 import { CommunitySetup } from '../interview/community-setup';
 import { communityDraft, linkedSummary, defaultGreeting, newSummary, type CommunityDraft } from '../interview/community-draft';
 import { InterviewGuest } from '../interview/interview-guest';
@@ -765,6 +765,7 @@ type BoardDraft = {
 
 type BoardSettingsDraft = {
   mastermindEnabled: boolean;
+  mastermindNeedsCard?: boolean;
   mastermindHost: string;
   askVisitorLanguage: boolean;
   title: string;
@@ -2625,7 +2626,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   readonly offerPrivateReview = signal(false);
   readonly dismissPrivateReview = () => this.closeTalkingCardConversation();
   mastermindHostName(board: Board) {
-    return board.cards.find(card => card.id === board.mastermind?.hostCardId)?.title || 'your host';
+    return board.teamDraft ? '' : reviewHost(board.mastermind, board.cards)?.name || '';
   }
   readonly talkingConversationCard = computed(() => {
     const cardId = this.talkingConversationCardId();
@@ -7534,8 +7535,10 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       this.boardsSyncError.set($localize`Only the board owner can edit this board.`);
       return;
     }
+    const host = reviewHost(board.mastermind, board.cards);
     this.boardSettingsDraft.set({
-      mastermindEnabled:board.mastermind?.enabled===true,mastermindHost:board.mastermind?.hostCardId||this.mastermindCandidates(board)[0]?.id||'',
+      mastermindEnabled: !!host,
+      mastermindHost: host?.cardId || '',
       askVisitorLanguage: board.askVisitorLanguage === true,
       title: board.title,
       description: board.description,
@@ -7547,7 +7550,24 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     this.boardSettingsBoardId.set(board.id);
   }
 
-  mastermindCandidates(board: Board): BoardCard[] {return this.talkingCards(board).filter(c=>c.conversation?.provider==='atlas'&&!c.conversation.event&&!c.conversation.alterEgo&&!c.conversation.interview);}
+  readonly reviewCandidates = computed(() => reviewAdvisors(this.boardSettingsBoard()?.cards));
+
+  toggleDocumentReviews(): void {
+    const board = this.boardSettingsBoard();
+    if (!board || this.boardSettingsSaving()) return;
+    const candidates = reviewAdvisors(board.cards);
+    this.boardSettingsDraft.update(draft => {
+      const enabling = !draft.mastermindEnabled;
+      const selected = candidates.find(card => card.cardId === draft.mastermindHost) || candidates[0];
+      return {
+        ...draft,
+        mastermindEnabled: enabling && !!selected,
+        mastermindNeedsCard: enabling && !selected,
+        mastermindHost: selected?.cardId || '',
+      };
+    });
+    this.boardSettingsError.set(null);
+  }
 
   closeBoardSettings(event?: Event): void {
     event?.preventDefault();
@@ -7614,8 +7634,17 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     const languagePromptChanged = (current.askVisitorLanguage === true) !== draft.askVisitorLanguage;
     const showCardNumbersChanged = this.boardShowsCardNumbers(current) !== draft.showCardNumbers;
     const insideCardsDisplayChanged = this.boardInsideDisplay(current) !== draft.insideCardsDisplay;
-    const mastermindChanged=draft.mastermindEnabled!==(current.mastermind?.enabled===true)||draft.mastermindEnabled&&draft.mastermindHost!==current.mastermind?.hostCardId;
-    if(draft.mastermindEnabled&&(this.mastermindCandidates(current).length<2||!this.mastermindCandidates(current).some(c=>c.id===draft.mastermindHost))){this.boardSettingsError.set('Choose a host from at least two regular Talking Cards.');return;}
+    const mastermindChanged = draft.mastermindEnabled !== (current.mastermind?.enabled === true)
+      || (draft.mastermindEnabled && draft.mastermindHost !== current.mastermind?.hostCardId);
+    if (draft.mastermindEnabled) {
+      const candidates = reviewAdvisors(current.cards);
+      if (!candidates.some(card => card.cardId === draft.mastermindHost)) {
+        this.boardSettingsError.set(candidates.length
+          ? 'Choose an available Talking Card to host the review.'
+          : 'Add at least one Talking Card before turning on “Add document or idea”.');
+        return;
+      }
+    }
     const contentChanged = mastermindChanged || title !== current.title
       || draft.description.trim() !== current.description
       || showCardNumbersChanged || insideCardsDisplayChanged;
@@ -7642,7 +7671,8 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       title,
       description: draft.description.trim(),
       visibility,
-      ...(draft.mastermindEnabled?{mastermind:{enabled:true,hostCardId:draft.mastermindHost}}:current.mastermind!==undefined?{mastermind:null}:{}),
+      ...(mastermindChanged ? { mastermind: draft.mastermindEnabled
+        ? { enabled: true, hostCardId: draft.mastermindHost } : null } : {}),
       askVisitorLanguage: draft.askVisitorLanguage,
       showCardNumbers: draft.showCardNumbers,
       insideCardsDisplay: draft.insideCardsDisplay,
@@ -7658,7 +7688,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       this.activeAlongsideBoardIds.set(new Set());
     }
     try {
-      const visibilityOnlyEdit = !languagePromptChanged && !showCardNumbersChanged
+      const visibilityOnlyEdit = !mastermindChanged && !languagePromptChanged && !showCardNumbersChanged
         && !insideCardsDisplayChanged
         && this.isVisibilityOnlyBoardEdit(current, nextBoard);
       const saved = current.teamId
@@ -8908,8 +8938,8 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     const board = this.selectedBoard();
     // A direct click on an advisor must not silently start an unrelated voice call
     // when this visitor has a private document open on the same board.
-    this.offerPrivateReview.set(!!event && !!board?.mastermind?.enabled &&
-      !card.conversation.event && !card.conversation.alterEgo && !card.conversation.interview && !card.conversation.communitySummary &&
+    this.offerPrivateReview.set(!!event && !!board && !!this.mastermindHostName(board) &&
+      reviewAdvisors(board.cards).some(advisor => advisor.cardId === card.id) &&
       !!this.reviewSessions.get(board.id));
     this.talkingConversationSurface.set(surface);
     this.talkingConversationCardId.set(card.id);
@@ -15757,6 +15787,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     const copiedCards = this.remapCopiedTourLegs(board.cards, cards);
     const forked: Board = {
       ...board,
+      mastermind: null,
       ...this.currentOwnerSnapshot(),
       id: this.createId(),
       title,
@@ -24262,7 +24293,12 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
           ),
         } : {}),
       };
+      // Remove the opt-in with its host. Restoring or converting the card
+      // later must not turn reviews back on without an explicit choice.
+      const clearHost = (kind === 'cards' || kind === 'script' || kind === 'fresh-narration')
+        && board.mastermind?.enabled && !reviewHost(board.mastermind, prepared.cards);
       await updateDoc(doc(this.firestore!, 'boards', board.id), {
+        ...(clearHost ? { mastermind: null } : {}),
         ...omitUndefinedDeep(boardStudioPatch({
           ...(prepared as unknown as Record<string, unknown>),
           updated_at_iso: prepared.updatedAt,
@@ -24271,6 +24307,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       });
       return {
         ...board,
+        ...(clearHost ? { mastermind: null } : {}),
         ...(kind === 'script' || kind === 'cover' || kind === 'settings' ? {
           description: prepared.description,
         } : {}),
@@ -24295,6 +24332,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   }
 
   private async persistBoardUnqueued(board: Board): Promise<Board> {
+    if (board.mastermind?.enabled && !reviewHost(board.mastermind, board.cards)) board = { ...board, mastermind: null };
     if (board.teamId || this.teamContextId()) {
       const teamId = board.teamId || this.teamContextId();
       const record = await this.teams.saveBoard(teamId, board.id, omitUndefinedDeep({ ...board, visibility: 'private' }) as Record<string, unknown>, board.teamRevision || 0);

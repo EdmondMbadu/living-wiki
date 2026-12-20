@@ -1787,5 +1787,11 @@ test('Mastermind config is additive, typed, owner-controlled and survives focuse
   await assertSucceeds(updateDoc(ref,{...boardStudioPatch({...initial,mastermind:{enabled:true,hostCardId:'another-host'},updated_at_iso:new Date().toISOString()},'settings'),server_updated_at:serverTimestamp()}));
   await assertFails(updateDoc(ref,{...boardStudioPatch({...initial,mastermind:{enabled:'yes',hostCardId:'host'},updated_at_iso:new Date().toISOString()},'settings'),server_updated_at:serverTimestamp()}));
   await assertFails(updateDoc(ref,{...boardStudioPatch({...initial,mastermind:{enabled:true,hostCardId:'../other',key:'private-secret'},updated_at_iso:new Date().toISOString()},'settings'),server_updated_at:serverTimestamp()}));
+  const cards = [{ id: 'host-card', title: 'Guide', conversation: { provider:'atlas', atlasId:'guide' } }];
+  const cardPatch = (cards) => ({...boardStudioPatch({...initial, cards}, 'cards'), server_updated_at:serverTimestamp()});
+  await assertSucceeds(updateDoc(ref, cardPatch(cards)));
+  await assertFails(updateDoc(ref, {...cardPatch([]), mastermind:{enabled:true,hostCardId:'new-host'}}));
+  await assertSucceeds(updateDoc(ref, {...cardPatch([]),mastermind:null}));
+  assert.equal((await getDoc(ref)).data().mastermind, null);
   const other=testEnvironment.authenticatedContext('another-user').firestore();await assertFails(updateDoc(doc(other,'boards','wizard-board-1'),{mastermind:{enabled:false,hostCardId:'host'}}));
 });

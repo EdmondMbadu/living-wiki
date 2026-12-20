@@ -2120,7 +2120,11 @@
           </div>
           }
 
-          @if (board.mastermind?.enabled && !board.teamDraft) { @defer (on idle) {<app-mastermind-entry [boardId]="board.id" [hostName]="mastermindHostName(board)" />} }
+          @if (mastermindHostName(board); as reviewHostName) {
+            @defer (on idle) {
+              <app-mastermind-entry [boardId]="board.id" [hostName]="reviewHostName" />
+            }
+          }
           <span id="board-content" class="board-editorial-content-anchor" aria-hidden="true"></span>
           @if (!isTourBoard(board) || tourBoardView() === 'cards') {
           <div class="board-editorial-utility">
@@ -9543,13 +9547,41 @@
           </label>
 
 
-          @if (!settingsBoard.teamId && mastermindCandidates(settingsBoard).length >= 2) {
-            <section class="board-inside-display board-settings-choice" aria-label="Mastermind Reviews">
-              <label><input type="checkbox" [checked]="boardSettingsDraft().mastermindEnabled" [disabled]="boardSettingsSaving()" (change)="updateBoardSettingsDraft('mastermindEnabled',$any($event.target).checked)"/> Enable private Mastermind Reviews</label>
-              <p>Visitors can review a document or idea with this board’s regular Talking Cards. Their source and discussion stay private to their review.</p>
-              @if(boardSettingsDraft().mastermindEnabled){<label>Review host<select [value]="boardSettingsDraft().mastermindHost" [disabled]="boardSettingsSaving()" (change)="updateBoardSettingsDraft('mastermindHost',$any($event.target).value)">@for(host of mastermindCandidates(settingsBoard);track host.id){<option [value]="host.id">{{host.title}}</option>}</select></label>}
-            </section>
-          }
+          <section class="board-inside-display board-settings-choice" aria-labelledby="board-review-title">
+            <div class="board-inside-display__copy board-settings-choice__copy">
+              <span class="material-symbols-outlined" aria-hidden="true">upload_file</span>
+              <span>
+                <strong id="board-review-title">Add document or idea</strong>
+                <small id="board-review-help">Let visitors privately review a file or idea with this board’s Talking Cards.</small>
+                @if (boardSettingsDraft().mastermindNeedsCard && !reviewCandidates().length) {
+                  <span class="board-settings-error" role="alert">Add at least one Talking Card to turn this on. Choose a regular Talking Card that visitors can see.</span>
+                }
+                @if (boardSettingsDraft().mastermindEnabled) {
+                  @if (reviewCandidates().length === 1 && reviewCandidates()[0].cardId === boardSettingsDraft().mastermindHost) {
+                    <small>{{ reviewCandidates()[0].name }} will host the review.</small>
+                  } @else if (reviewCandidates().length) {
+                    <label class="board-review-host">Review host
+                      <select [disabled]="boardSettingsSaving()" (change)="updateBoardSettingsDraft('mastermindHost', $any($event.target).value)">
+                        @for (host of reviewCandidates(); track host.cardId) {
+                          <option [value]="host.cardId" [selected]="host.cardId === boardSettingsDraft().mastermindHost">{{ host.name }}</option>
+                        }
+                      </select>
+                    </label>
+                  } @else {
+                    <span class="board-settings-error" role="alert">Add at least one Talking Card or turn this off before saving.</span>
+                  }
+                }
+              </span>
+            </div>
+            <button type="button" role="switch" class="board-settings-toggle"
+              [class.board-settings-toggle--active]="boardSettingsDraft().mastermindEnabled"
+              [attr.aria-checked]="boardSettingsDraft().mastermindEnabled"
+              aria-labelledby="board-review-title" aria-describedby="board-review-help"
+              [disabled]="boardSettingsSaving()" (click)="toggleDocumentReviews()">
+              <span class="board-settings-toggle__thumb" aria-hidden="true"></span>
+              <small>{{ boardSettingsDraft().mastermindEnabled ? 'On' : 'Off' }}</small>
+            </button>
+          </section>
           <section class="board-inside-display board-settings-choice" aria-labelledby="board-settings-card-numbers-title">
             <div class="board-inside-display__copy board-settings-choice__copy">
               <span class="material-symbols-outlined" aria-hidden="true">format_list_numbered</span>

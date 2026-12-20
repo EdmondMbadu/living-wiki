@@ -32,6 +32,8 @@ export type ReviewTurn = {
   citations?: string[];
 };
 export type ExpertFeedback = {
+  /** Source is ready for private voice, but no written assessment was generated. */
+  sourceOnly?: boolean;
   cardId: string;
   name: string;
   perspective: string;
@@ -95,9 +97,35 @@ export function reviewConfig(v: unknown): { enabled: boolean; hostCardId: string
   return x &&
     typeof x === 'object' &&
     x['enabled'] === true &&
-    /^[A-Za-z0-9_-]{1,180}$/.test(String(x['hostCardId'] || ''))
-    ? { enabled: true, hostCardId: String(x['hostCardId']) }
+    typeof x['hostCardId'] === 'string' && /^[A-Za-z0-9_-]{1,180}$/.test(x['hostCardId'])
+    ? { enabled: true, hostCardId: x['hostCardId'] }
     : null;
+}
+
+/** Settings, the visitor entry, and the callable must use the same unfiltered roster. */
+export function reviewAdvisors(cards: unknown, depth = 0): ReviewExpert[] {
+  if (!Array.isArray(cards) || depth > 10) return [];
+  const validId = (value: unknown): value is string =>
+    typeof value === 'string' && /^[A-Za-z0-9_-]{1,180}$/.test(value);
+  const advisors: ReviewExpert[] = [];
+  for (const card of cards) {
+    if (!card || card.authorOnly || card.visibility === 'author-only' || card.tags?.includes?.('author-only')) continue;
+    const c = card.conversation;
+    if (c?.provider === 'atlas' && validId(card.id) && validId(c.atlasId)
+        && !c.reviewExcluded && !c.event && !c.alterEgo && !c.interview && !c.communitySummary) {
+      advisors.push({
+        cardId: card.id, atlasId: c.atlasId, name: reviewText(card.title, 120) || 'Talking Card',
+        imageUrl: reviewText(card.imageUrl, 2000), specialty: reviewText(card.subtitle || card.notes, 320),
+      });
+    }
+    if (card.relatedCards) advisors.push(...reviewAdvisors(card.relatedCards, depth + 1));
+  }
+  return advisors;
+}
+
+export function reviewHost(config: unknown, cards: unknown): ReviewExpert | undefined {
+  const host = reviewConfig(config);
+  return host ? reviewAdvisors(cards).find(card => card.cardId === host.hostCardId) : undefined;
 }
 /** Stable source IDs are the only references an AI response may cite. */
 export function reviewCitations(v: unknown, passages: ReviewPassage[]): string[] {

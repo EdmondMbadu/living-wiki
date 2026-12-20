@@ -16512,7 +16512,7 @@ export const createElevenLabsVoiceSession = onCall(
     if (managedBoardVoice && (!atlasId || !/^[A-Za-z0-9_-]{1,180}$/.test(voiceBoardId) || !/^[A-Za-z0-9_-]{1,180}$/.test(voiceCardId))) {
       throw new HttpsError('invalid-argument', 'Choose a valid board and avatar to start voice.');
     }
-    const listingVoice = requestedTeamBoardId ? await teamVoiceBinding(requestedTeamBoardId, uid) : null;
+    const listingVoice = requestedTeamBoardId ? await teamVoiceBinding(requestedTeamBoardId, uid, !!reviewInstruction) : null;
     if (listingVoice) {
       const hasAvatar = (cards: Array<Record<string, any>>): boolean => cards.some(card =>
         card['authorOnly'] !== true && (card['conversation']?.['atlasId'] === atlasId || hasAvatar(card['relatedCards'] || [])));
@@ -16677,7 +16677,8 @@ export const createElevenLabsVoiceSession = onCall(
     if (requestedConnectionType === 'websocket' ? !signedUrl : !conversationToken) {
       throw new HttpsError('internal', 'ElevenLabs did not return a conversation credential.');
     }
-    if (listingVoice) visitorId = await issueTeamVoiceSession(listingVoice, requestedTeamBoardId, agentId, visitorId, textValue(request.data?.cardId,180)||'');
+    // Private review recordings belong only to the review participant.
+    if (listingVoice && !reviewInstruction) visitorId = await issueTeamVoiceSession(listingVoice, requestedTeamBoardId, agentId, visitorId, textValue(request.data?.cardId,180)||'');
     const memoryWaitStarted = Date.now();
     const boardMemory = await withinMemoryBudget(boardMemoryPromise);
     timings.boardMemoryWaitMs = Date.now() - memoryWaitStarted;
