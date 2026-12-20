@@ -28,6 +28,11 @@ import { boardVisibilityDescription, type BoardVisibility } from './board-visibi
     button:disabled { opacity: .6; cursor: default; }
     .material-symbols-outlined { font-size: 1.2rem; }
     .help { margin: .55rem 0 0; font-size: .85rem; line-height: 1.45; color: var(--muted, #52615a); }
+    @media (max-width: 24rem) {
+      :host(.board-settings-visibility) button {
+        flex-direction: column; padding: .5rem .25rem; gap: .25rem; font-size: .8125rem;
+      }
+    }
   `,
 })
 export class BoardVisibilityControlComponent {
