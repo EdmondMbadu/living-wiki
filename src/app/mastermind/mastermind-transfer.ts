@@ -1,7 +1,9 @@
 import {
   explicitTransfer,
   isTransferRequest,
+  needsNameClarification,
   transferKey,
+  transferSelection,
   type TalkingCardPeer,
   type TalkingCardTransferProposal,
   type TransferTurn,
@@ -9,14 +11,14 @@ import {
 
 // Speech recognition can produce "All right. C- please connect me ...".
 // Only strip leading fillers, never search free-form document text for a command.
-export function reviewRequest(text: string): string {
+export function reviewRequest(text: string, current = ''): string {
   const request = text
     .trim()
     .replace(
       /^(?:(?:all right|alright|okay|ok|yes|yeah|well|um|uh|so)\b[,.!\s]+|[a-z]{1,2}[-–—]\s*)+/i,
       '',
     );
-  return isTransferRequest(request) ? request : '';
+  return isTransferRequest(request, current) ? request : '';
 }
 
 export function requestsConnection(text: string): boolean {
@@ -31,18 +33,13 @@ const surname = (name: string) => {
   return parts.length > 1 && last.length >= 4 ? last : '';
 };
 
-export function reviewSelection(choice: string, peers: TalkingCardPeer[]): TalkingCardPeer[] {
-  const exact = peers.filter((p) => transferKey(p.name) === choice);
-  return exact.length ? exact : peers.filter((p) => !!choice && surname(p.name) === choice);
-}
-
 export function namedAdvisor(
   request: string,
   peers: TalkingCardPeer[],
   current: string,
 ): TalkingCardTransferProposal | null {
   if (!request) return null;
-  const exact = explicitTransfer(request, peers);
+  const exact = explicitTransfer(request, peers, current);
   if (exact) return exact;
   // A mistranscribed given name is tolerable only in the destination slot.
   // A surname in "talk to someone about Tagore" is a topic, not a destination.
@@ -55,6 +52,7 @@ export function namedAdvisor(
     /\b(?:about|regarding|on|and|or|except|not|from|instead|discuss)\b/.test(destination)
   )
     return null;
+  if (needsNameClarification(request, current)) return null;
   const last = destination.split(' ').at(-1)!;
   const matches = peers.filter((p) => surname(p.name) === last);
   if (!matches.length || surname(current) === last) return null;
@@ -80,14 +78,17 @@ export function reviewOffer(
   // "I suggest speaking with X ... Would you like me to connect you with him?"
   // Only resolve pronouns inside this one offer, never against the whole chat.
   const names = /^(?:him|her|them)\b/.test(offer[1]) ? turn.slice(0, offer.index) : offer[1];
-  const matches = peers.filter((p) => {
-    const full = transferKey(p.name);
-    const last = surname(p.name);
-    return (
-      !!full &&
-      (` ${names} `.includes(` ${full} `) || (!!last && ` ${names} `.startsWith(` ${last} `)))
-    );
-  });
+  const selection = transferSelection(names, peers);
+  const matches = selection.length
+    ? selection
+    : peers.filter((p) => {
+        const full = transferKey(p.name);
+        const last = surname(p.name);
+        return (
+          !!full &&
+          (` ${names} `.includes(` ${full} `) || (!!last && ` ${names} `.startsWith(` ${last} `)))
+        );
+      });
   if (!matches.length) return null;
   return {
     kind: matches.length === 1 ? 'suggestion' : 'choices',
@@ -114,7 +115,7 @@ export function retryAdvisor(turns: TransferTurn[], peers: TalkingCardPeer[], cu
     )
       break;
     if (!requestsConnection(previous.text))
-      return namedAdvisor(reviewRequest(previous.text), peers, current);
+      return namedAdvisor(reviewRequest(previous.text, current), peers, current);
   }
   return null;
 }

@@ -214,6 +214,8 @@ describe('Same-board transfer continuity', () => {
     stay.click();
     expect(dismissed).toHaveBeenCalled();
     f.componentInstance.open.set(true);
+    f.componentInstance.query.set('Jim Madison');
+    expect(f.componentInstance.filtered()).toEqual([peer]);
     f.componentInstance.query.set('Constitution');
     f.detectChanges();
     expect(f.nativeElement.querySelectorAll('.guide-list button').length).toBe(1);
@@ -277,6 +279,39 @@ describe('Same-board transfer continuity', () => {
     for(const q of ['Yes, but tell me more first.','Maybe later.','What did Madison say?']) expect(transferReply(q)).withContext(q).toBeNull();
     expect(isTransferRequest('Actually, do not transfer me to Madison.')).toBeFalse();
     expect(isTransferRequest('He asked could you transfer me to Madison.')).toBeFalse();
+  });
+
+  it('matches only the requested destination and separates nicknames from shared surnames', () => {
+    const teddy = {...peer, cardId:'theodore', atlasId:'t', name:'Theodore Roosevelt', aliases:[]};
+    const eleanor = {...peer, cardId:'eleanor', atlasId:'e', name:'Eleanor Roosevelt', aliases:[]};
+    const peers = [eleanor, teddy, peer];
+    for (const q of [
+      'Transfer me to Teddy Roosevelt.', 'I’d like to speak with Teddy.',
+      'Hey Ben, could I talk to Theo?', 'Put me through to President Theodore Roosevelt.',
+      'Please connect me with Teddy Roosevelt about Eleanor Roosevelt.',
+      'All right. C- please connect me to Theodore.',
+    ]) {
+      expect(explicitTransfer(q,peers,'Benjamin Franklin')?.peers).withContext(q).toEqual([teddy]);
+    }
+    expect(explicitTransfer('Transfer me to Roosevelt.',peers)?.kind).toBe('choices');
+    expect(explicitTransfer('Let me talk to Teddy or Eleanor Roosevelt.',peers)?.kind).toBe('choices');
+    const franklin = {...peer, name:'Benjamin Franklin', aliases:[]};
+    expect(explicitTransfer('Transfer me back to Ben Franklin.', [franklin])?.peers).toEqual([franklin]);
+    expect(explicitTransfer('Je voudrais parler avec Theodore Roosevelt.', peers)?.peers).toEqual([teddy]);
+    expect(isTransferRequest('Je voudrais en savoir plus sur Theodore Roosevelt.')).toBeFalse();
+    expect(isTransferRequest('Can I talk to you about Theodore Roosevelt?')).toBeFalse();
+    expect(cleanHandoff({
+      sourceCardId:'franklin', sourceName:'Benjamin Franklin', targetCardId:'theodore',
+      question:'Franklin, transfer me to Teddy.', turns:[{role:'user',text:'Ben, let me speak with Teddy.'}],
+    })).toEqual(jasmine.objectContaining({question:'', turns:[]}));
+    expect(explicitTransfer('Switch to Eleanor.',peers)?.peers).toEqual([eleanor]);
+    expect(explicitTransfer('Transfer me to Teddy Roosevelt.',[eleanor])).toBeNull();
+    expect(explicitTransfer('Transfer me to Roosevelt.',[eleanor],teddy.name)).toBeNull();
+    for (const q of [
+      'What would Teddy Roosevelt say?', 'Don’t transfer me to Teddy.',
+      'He asked if you could transfer me to Theodore Roosevelt.',
+      'I want to talk to someone about Theodore Roosevelt.',
+    ]) expect(explicitTransfer(q,peers)).withContext(q).toBeNull();
   });
 
   it('defaults to conversation when the same avatar also has an Alter Ego, while honoring an explicit experience request',()=>{

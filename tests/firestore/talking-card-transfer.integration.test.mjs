@@ -82,6 +82,44 @@ test('same-board directory works for guests without loading or enabling saved me
   assert.match(peers.find((p) => p.cardId === 'ego').recommendFor, /fictional alter ego/);
   assert.match(peers.find((p) => p.cardId === 'event').recommendFor, /itinerary planning/);
 });
+test('unlisted board routes Teddy without a model and revalidates the destination on prepare', async () => {
+  const id = 'transfer-franklin';
+  const roster = ['Benjamin Franklin', 'Theodore Roosevelt', 'Eleanor Roosevelt'].map(name => ({
+    ...card(name.split(' ')[0].toLowerCase(), { transfer: { enabled: true, aliases: [] } }),
+    title: name,
+  }));
+  const ref = db.doc(`boards/${id}`);
+  const route = (question) => resolveTransfer(
+    req('route', { boardId: id, cardId: 'benjamin', question }),
+    async () => assert.fail('Name matching must not call the optional classifier'),
+  );
+  const prepare = () => resolveTransfer(req('prepare', {
+    boardId: id, cardId: 'benjamin', targetCardId: 'theodore',
+  }));
+  const avatars = roster.map(c => db.doc(`atlases/${c.conversation.atlasId}`));
+  try {
+    await Promise.all(roster.map((c, i) => avatars[i].set({
+      user_id: 'transfer-owner', is_public: false, name: c.title, chat_guide: { name: c.title },
+    })));
+    await ref.set({ owner_user_id: 'transfer-owner', visibility: 'unlisted', cards: roster });
+    for (const q of ['Transfer me to Teddy Roosevelt.', 'May I speak with Teddy?', 'Franklin, let me talk to Theodore Roosevelt.']) {
+      const result = await route(q);
+      assert.equal(result.kind, 'explicit', q);
+      assert.deepEqual(result.peers.map(p => p.cardId), ['theodore']);
+    }
+    const ambiguous = await route('Connect me with Roosevelt');
+    assert.equal(ambiguous.kind, 'choices');
+    assert.deepEqual(ambiguous.peers.map(p => p.cardId), ['theodore', 'eleanor']);
+    assert.equal((await prepare()).peer.name, 'Theodore Roosevelt');
+    roster[1].conversation.transfer.enabled = false;
+    await ref.update({ cards: roster });
+    await assert.rejects(prepare(), e => e.code === 'not-found');
+    const unavailable = await route('Transfer me to Teddy Roosevelt.');
+    assert.equal(unavailable.kind, 'none');
+  } finally {
+    await Promise.all([ref.delete(), ...avatars.map(a => a.delete())]);
+  }
+});
 test('explicit names and authored aliases transfer; ordinary mentions and negations do not', async () => {
   for (const q of [
     'Let me speak with James Madison',

@@ -3400,11 +3400,6 @@
                         <span class="detail-card__like-count">{{ cardLikeCount(cardHostBoard(board, card), card) }}</span>
                       </button>
                     }
-                    @if (canOpenAvatarQa(cardHostBoard(board, card), card)) {
-                      <a class="detail-card__qa" [routerLink]="['/manage/boards', cardHostBoard(board, card).id, 'cards', card.id, 'qa']" aria-label="Open avatar QA" title="Avatar QA" (click)="$event.stopPropagation()">
-                        <span class="material-symbols-outlined" aria-hidden="true">fact_check</span><span>QA</span>
-                      </a>
-                    }
                     @if (!isListingTalkingCardPlaceholder(card) && (!exploredRelatedCardParent() || !isLegacyMemoryRelatedCard(card))) {
                       <div
                         class="card-action-menu detail-card__action-menu"
@@ -3440,7 +3435,19 @@
                                 <span>{{ linkedSummary(cardHostBoard(board, card).cards, card.id) ? 'Manage Community Summary' : 'Community Summary Card' }}</span>
                               </button>
                             }
-                            @if (canEditBoard(cardHostBoard(board, card)) || canOpenAvatarQa(cardHostBoard(board, card), card)) {
+                            @let showAvatarQa = canOpenAvatarQa(cardHostBoard(board, card), card);
+                            @if (showAvatarQa) {
+                              <button
+                                type="button"
+                                role="menuitem"
+                                [routerLink]="['/manage/boards', cardHostBoard(board, card).id, 'cards', card.id, 'qa']"
+                                (click)="closeCardActionMenu()"
+                              >
+                                <span class="material-symbols-outlined" aria-hidden="true">fact_check</span>
+                                <span i18n>Avatar QA</span>
+                              </button>
+                            }
+                            @if (canEditBoard(cardHostBoard(board, card)) || showAvatarQa) {
                               <button type="button" role="menuitem" [routerLink]="['/manage/boards', cardHostBoard(board, card).id, 'cards', card.id, 'analytics']" (click)="closeCardActionMenu()"><span class="material-symbols-outlined" aria-hidden="true">monitoring</span><span i18n>Analytics</span></button>
                             }
                             @if (canEditBoard(cardHostBoard(board, card))) {

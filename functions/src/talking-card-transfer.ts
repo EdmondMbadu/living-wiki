@@ -11,6 +11,7 @@ import {
   transferSettings,
   transferText,
   explicitTransfer,
+  needsNameClarification,
   preferredTransferPeers,
   isTransferRequest,
   cleanHandoff,
@@ -113,9 +114,11 @@ export async function resolveTransfer(
     throw new HttpsError('invalid-argument', 'Choose a valid transfer action.');
   const question = transferText(request.data.question, 1000);
   if (!question || !peers.length) return empty;
-  const direct = explicitTransfer(question, peers);
+  const current = all.find(p => p.cardId === request.data.cardId);
+  const direct = explicitTransfer(question, peers, current?.name);
   if (direct) return direct;
-  if (!classify || question.length < 10) return empty;
+  if (!classify || question.length < 10 || needsNameClarification(question, current?.name))
+    return empty;
   // Compact metadata only: no document, private prompt, photo or stored visitor memory.
   const ranked = [...peers].sort((a, b) => score(question, b) - score(question, a));
   const matches: Array<{ peer: TalkingCardPeer; confidence: number; reason: string }> = [];
@@ -127,11 +130,7 @@ export async function resolveTransfer(
   for (let i = 0; i < batches.length; i += 3) {
     await Promise.all(
       batches.slice(i, i + 3).map(async (shortlist) => {
-        const result = await classify(
-          question,
-          shortlist,
-          all.find((p) => p.cardId === request.data.cardId),
-        );
+        const result = await classify(question, shortlist, current);
         if (!Array.isArray(result?.cardIds) || !(Number(result.confidence) >= 0.88)) return;
         for (const peer of shortlist.filter((p) => result.cardIds.includes(p.cardId)).slice(0, 3))
           matches.push({
@@ -148,7 +147,7 @@ export async function resolveTransfer(
   return selected.length
     ? ({
         kind:
-          selected.length > 1 ? 'choices' : isTransferRequest(question) ? 'explicit' : 'suggestion',
+          selected.length > 1 ? 'choices' : isTransferRequest(question, current?.name) ? 'explicit' : 'suggestion',
         peers: selected.map((m) => m.peer),
         reason: selected[0].reason,
       } as TalkingCardTransferProposal)

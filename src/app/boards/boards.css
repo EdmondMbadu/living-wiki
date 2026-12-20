@@ -6603,7 +6603,7 @@
   pointer-events: auto;
 }
 
-.detail-card__like, .detail-card__qa, .detail-card .card-action-menu__trigger {
+.detail-card__like, .detail-card .card-action-menu__trigger {
   position: relative;
   display: inline-flex;
   width: auto;
@@ -6633,7 +6633,7 @@
   font-weight: 600;
 }
 
-.detail-card__tools :is(button, a):hover {
+.detail-card__tools button:hover {
   background: #ffffff24;
 }
 
@@ -6648,14 +6648,10 @@
     right: .4rem;
   }
 
-  .detail-card__tools :is(.detail-card__like, .detail-card__qa, .card-action-menu__trigger) {
+  .detail-card__tools :is(.detail-card__like, .card-action-menu__trigger) {
     min-width: 2.25rem;
     padding-inline: .32rem;
     gap: .18rem;
-  }
-
-  .detail-card__qa .material-symbols-outlined {
-    display: none;
   }
 }
 

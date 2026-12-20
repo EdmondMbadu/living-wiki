@@ -2,11 +2,11 @@ import { reviewExcerpt } from '../../../functions/src/mastermind-model';
 import { ReviewCitations } from '../mastermind/review-citations';
 import type { ReviewExcerpt, ReviewPassage } from '../../../functions/src/mastermind-model';
 import { MastermindService } from '../mastermind/mastermind.service';
-import { isTransferResponse, namedAdvisor, requestsConnection, retryAdvisor, reviewOffer, reviewRequest, reviewSelection } from '../mastermind/mastermind-transfer';
+import { isTransferResponse, namedAdvisor, requestsConnection, retryAdvisor, reviewOffer, reviewRequest } from '../mastermind/mastermind-transfer';
 import type { ReviewCredential, ReviewExpert, ReviewTurn } from '../../../functions/src/mastermind-model';
 import { TalkingCardTransferService, type TransferArrival } from './talking-card-transfer.service';
 import { TalkingCardSwitcher } from './talking-card-switcher';
-import { explicitTransfer, isTransferRequest, isTransferControlText, transferKey, cleanHandoff, handoffInstruction, transferReply, TRANSFER_VOICE_INSTRUCTION, type TransferTurn, type TalkingCardPeer, type TalkingCardTransferProposal } from '../../../functions/src/talking-card-transfer-model';
+import { explicitTransfer, needsNameClarification, transferSelection, isTransferRequest, isTransferControlText, transferKey, cleanHandoff, handoffInstruction, transferReply, TRANSFER_VOICE_INSTRUCTION, type TransferTurn, type TalkingCardPeer, type TalkingCardTransferProposal } from '../../../functions/src/talking-card-transfer-model';
 import { CardProgress } from '../card-progress/card-progress';
 import type { CommunitySummary, CommunityStatus } from '../../../functions/src/community-summary-model';
 import { InterviewService } from '../interview/interview.service';
@@ -520,6 +520,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   private transferDirectoryReady:Promise<void>|null=null;
   private transferEvaluation:Promise<boolean>|null=null;
   private transferEvaluationQuestion = '';
+  private evaluatedVoiceTurnId = '';
   private transferOfferAnnounced = false;
   private transferTimer?: ReturnType<typeof setTimeout>;
 
@@ -536,10 +537,13 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   }
 
   dismissTransfer(): void {
-    const peers=this.transferProposal()?.peers || [];
-    if (!this.reviewSession() || peers.length === 1) peers.forEach(p=>this.declinedTransferPeers.add(p.cardId));
-    if(!this.reviewSession()) this.transferService.decline(peers);
+    const proposal = this.transferProposal();
+    if (proposal?.kind === 'suggestion') {
+      proposal.peers.forEach(p => this.declinedTransferPeers.add(p.cardId));
+      if (!this.reviewSession()) this.transferService.decline(proposal.peers);
+    }
     this.transferProposal.set(null);
+    this.voiceAwaitingReply.set(false);
     this.transferOfferAnnounced = false;
     this.transferHandoffTurns = null;
     this.transferHandoffQuestion = null;
@@ -547,56 +551,74 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     try { this.voiceConversation?.sendContextualUpdate('The visitor declined the guide transfer. Stay with the current guide. Do not repeat that suggestion.'); } catch {}
   }
 
-  private transferCommand(text: string): string {
-    return this.reviewSession() ? reviewRequest(text) : isTransferRequest(text) ? text : '';
+  private currentGuideName(): string {
+    return this.reviewExperts().find(p => p.cardId === this.cardId())?.name || this.avatarName();
   }
 
-  private clarifyAdvisor(peers: TalkingCardPeer[], spoken: boolean): void {
-    const reason = 'Which advisor would you like to speak with?';
-    this.transferProposal.set({kind:'choices', peers, reason});
+  private transferCommand(text: string): string {
+    const current = this.currentGuideName();
+    return this.reviewSession() ? reviewRequest(text, current) : isTransferRequest(text, current) ? text : '';
+  }
+
+  private clarifyTransfer(peers: TalkingCardPeer[], spoken: boolean): void {
+    const role = this.reviewSession() ? 'advisor' : 'guide';
+    this.voiceAwaitingReply.set(false);
+    this.transferProposal.set({kind:'choices', peers, reason:'Which ' + role + ' would you like to speak with?'});
     this.transferOfferAnnounced = false;
     if (spoken) {
       const options = peers.length <= 3 ? ' Choices: ' + JSON.stringify(peers.map(p => p.name)) : '';
-      try { this.voiceConversation?.sendContextualUpdate(`Ask only which advisor the visitor wants.${options} The app connects them when they name one.`); } catch {}
+      try { this.voiceConversation?.sendContextualUpdate('Ask only which ' + role + ' the visitor wants.' + options + ' The app connects them when they name one.'); } catch {}
     }
   }
 
   async considerTransfer(question:string, spoken=false):Promise<boolean> {
     if (this.interviewSession() || this.communitySummary()) return false;
     if (this.outgoingTransfer || this.transferring() || this.destroyed || this.conversationStage()!=='conversation') return false;
-    if(!this.transferPeers().length)await this.transferDirectoryReady;
-    if(this.outgoingTransfer||this.transferring()||this.destroyed||!this.transferPeers().length||this.conversationStage()!=='conversation')return false;
+    if (!this.transferPeers().length) await this.transferDirectoryReady;
+    if (this.outgoingTransfer || this.transferring() || this.destroyed || this.conversationStage() !== 'conversation') return false;
+    if (!this.transferPeers().length) {
+      if (!this.boardId() || !this.cardId() || !this.transferCommand(question)) return false;
+      this.voiceAwaitingReply.set(false);
+      if (!this.transferError()) this.transferError.set('No other guide is available on this board right now.');
+      this.discardPrivateTransferTurn(question);
+      return true;
+    }
     const pending=this.transferProposal();
     const review = !!this.reviewSession();
-    const connect = review && requestsConnection(question);
+    const connect = requestsConnection(question);
     const reply = connect ? 'yes' : transferReply(question);
     if(pending?.peers.length && reply==='no'){this.discardPrivateTransferTurn(question);this.dismissTransfer();return true;}
-    if(pending?.peers.length===1 && reply==='yes'){
+    if(pending?.kind==='suggestion' && pending.peers.length===1 && reply==='yes'){
       this.discardPrivateTransferTurn(question);
       await this.continueWithPeer(pending.peers[0].cardId);return true;
     }
     // Naming a guide from an existing offer is also a selection, not another request to confirm.
     const choice = transferKey(question).replace(/^(?:(?:yes|please|i d like|i would like)\s+)+/, '').replace(/ please$/, '');
-    const selection = review && pending ? reviewSelection(choice, pending.peers) :
-      pending?.peers.filter(p => [p.name, ...p.aliases].some(name => transferKey(name) === choice));
-    if (selection?.length === 1) { this.discardPrivateTransferTurn(question); await this.continueWithPeer(selection[0].cardId); return true; }
-    if (review && pending) {
-      if (reply === 'yes' || selection?.length) {
+    if (pending) {
+      const selection = reply ? [] : transferSelection(choice, pending.peers, this.currentGuideName());
+      if (selection.length === 1) {
         this.discardPrivateTransferTurn(question);
-        this.clarifyAdvisor(selection?.length ? selection : pending.peers, spoken);
+        await this.continueWithPeer(selection[0].cardId);
+        return true;
+      }
+      if (reply === 'yes' || selection.length) {
+        this.discardPrivateTransferTurn(question);
+        this.clarifyTransfer(selection.length ? selection : pending.peers, spoken);
         return true;
       }
       // A change of subject ends the offer. A later "yes" belongs to a new turn.
       this.transferProposal.set(null);
       this.transferOfferAnnounced = false;
+      this.transferHandoffTurns = null;
+      this.transferHandoffQuestion = null;
     }
     if(this.reviewSession() && /\b(next advisor|next expert|next character)\b/i.test(question)) {
       const roster=this.reviewExperts(),index=roster.findIndex(x=>x.cardId===this.cardId()),next=roster[(index+1)%roster.length];
       if(next && next.cardId!==this.cardId()){await this.continueWithPeer(next.cardId);return true;}
     }
     const command = this.transferCommand(question);
-    const current = this.reviewExperts().find(p => p.cardId === this.cardId())?.name || this.avatarName();
-    const direct = !review ? explicitTransfer(question,this.transferPeers()) :
+    const current = this.currentGuideName();
+    const direct = !review ? explicitTransfer(question, this.transferPeers(), current) :
       connect ? retryAdvisor(this.messages(), this.transferPeers(), current) :
       namedAdvisor(command, this.transferPeers(), current);
     if(direct?.kind==='explicit'){
@@ -605,17 +627,18 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.lastTransferQuestion=question;
       await this.continueWithPeer(direct.peers[0].cardId);return true;
     }
-    if (review && (direct || connect)) {
+    if (direct || connect || (command && needsNameClarification(command, current))) {
+      ++this.transferRequest;
+      this.captureTransferContext(question, true);
       this.discardPrivateTransferTurn(question);
-      this.clarifyAdvisor(direct?.peers || this.transferPeers(), spoken);
+      this.clarifyTransfer(direct?.peers || this.transferPeers(), spoken);
       return true;
     }
-    if(direct){this.captureTransferContext(question,true);this.discardPrivateTransferTurn(question);this.transferProposal.set(direct);return true;}
     // Document questions belong only to the private review. Named and next
     // advisor switches above still work without asking the board to route them.
-    if (review && !command) return false;
-    // A repeated provider tool call must not cause another model lookup or duplicate switch.
-    if(question===this.lastTransferQuestion)return false;
+    if ((review && !command) || reply === 'no') return false;
+    // Don't route the substantive question that brought the visitor here back to the old guide.
+    if(!command && question===this.lastTransferQuestion)return false;
     this.lastTransferQuestion=question;
     const run=++this.transferRequest;
     try {
@@ -629,23 +652,37 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
           this.discardPrivateTransferTurn(question);
           await this.continueWithPeer(peers[0].cardId);return true;
         }
+        if (proposal.kind === 'choices') {
+          this.clarifyTransfer(peers, spoken);
+          if (command) this.discardPrivateTransferTurn(question);
+          return !!command;
+        }
         this.transferOfferAnnounced = false;
         this.transferProposal.set({...proposal,peers});
         if(spoken)try{this.voiceConversation?.sendContextualUpdate(`A same-board guide suggestion is now visible: ${JSON.stringify(peers.map(p=>({name:p.name,role:p.role})))}. Ask once whether the visitor wants to connect. A spoken yes will connect automatically; no button is required. Do not transfer on a mere topic mention.`);}catch{}
       }
       if(peers.length&&command){this.discardPrivateTransferTurn(question);return true;}
     } catch { /* Optional topic suggestions must never block the existing answer. */ }
-    if (review && command && run === this.transferRequest && !this.destroyed && !this.outgoingTransfer && !this.transferring() && this.conversationStage() === 'conversation') {
+    if (command && run === this.transferRequest && !this.destroyed && !this.outgoingTransfer && !this.transferring() && this.conversationStage() === 'conversation') {
       this.discardPrivateTransferTurn(question);
-      this.clarifyAdvisor(this.transferPeers(), spoken);
+      this.captureTransferContext(question, true);
+      this.clarifyTransfer(this.transferPeers(), spoken);
       return true;
     }
     return false;
   }
 
-  private evaluateVoiceTransfer(question: string): Promise<boolean> {
+  private evaluateVoiceTransfer(question: string, fromTool = false): Promise<boolean> {
     clearTimeout(this.transferTimer);
     if (this.transferEvaluation && this.transferEvaluationQuestion === question) return this.transferEvaluation;
+    // The provider can request the same transfer again after the transcript
+    // already resolved it. Returning the existing proposal avoids interpreting
+    // the original command as an answer to that very proposal.
+    const turn = this.messages().at(-1);
+    if (turn?.role === 'user' && turn.text === question) {
+      if (fromTool && turn.id === this.evaluatedVoiceTurnId) return Promise.resolve(false);
+      this.evaluatedVoiceTurnId = turn.id;
+    }
     const previous = this.transferEvaluation;
     const approval = transferReply(question);
     const lastGuideTurn = [...this.messages()].reverse().find(t => t.role === 'agent');
@@ -711,7 +748,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
         if(this.destroyed)return;
         this.outgoingTransfer=true;
         const handoff = this.recapTranscript().slice(-20).filter(t =>
-          t.role === 'user' ? !reviewRequest(t.text) : !isTransferControlText(t.text) && !isTransferResponse(t.text) && !reviewOffer(t.text, this.transferPeers()));
+          t.role === 'user' ? !this.transferCommand(t.text) : !isTransferControlText(t.text) && !isTransferResponse(t.text) && !reviewOffer(t.text, this.transferPeers()));
         this.reviewPeerRequested.emit({cardId,voice,language:this.activeLanguage(),handoff});return;
       }
       const {peer,source,privateSource}=await this.transferService.prepare(this.boardId(),this.cardId(),cardId);
@@ -729,6 +766,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       else this.peerRequested.emit(cardId);
     } catch {
       if(this.reviewSession() && !this.destroyed)this.reviewChanging.emit(null);
+      this.voiceAwaitingReply.set(false);
       if(!this.destroyed)this.transferError.set('The connection could not be prepared. Stay here, try again, or choose another guide.');
       try { this.voiceConversation?.setVolume({volume:1}); } catch {}
       this.transferService.cancel();
@@ -1139,7 +1177,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     if (!question.trim() || this.submitting()) return;
     if (this.conversationMode() === 'voice' && this.voiceConversation && this.voiceStatus() === 'connected') {
       this.draft.set(question);
-      this.submitVoiceText();
+      await this.submitVoiceText();
       return;
     }
     await this.setConversationMode('text');
@@ -1201,17 +1239,22 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.savingDiscussionVoice.set(false);
     }
   }
-  submitVoiceText(): void {
+  async submitVoiceText(): Promise<void> {
     const question = this.draft().trim();
     const conversation = this.voiceConversation;
-    if (!question || !conversation || this.transferring() || this.voiceStatus() !== 'connected') return;
+    if (!question || !conversation || this.transferProgress() || this.voiceStatus() !== 'connected') return;
     this.draft.set('');
     this.appendMessage('user', question);
+    this.activity.emit('message');
+    // Typed voice messages need not produce a provider transcript or tool call.
+    if (!this.communitySummary() && !this.interviewSession() && (this.transferCommand(question) || this.transferProposal())) {
+      if (await this.evaluateVoiceTransfer(question)) return;
+      if (this.destroyed || this.voiceConversation !== conversation) return;
+    }
     this.voiceAwaitingReply.set(true);
     this.updateConversationClosingIntent(question);
     this.checkDiscussionReply(question);
     conversation.sendUserMessage(question);
-    this.activity.emit('message');
   }
 
   async startVoice(paid = false): Promise<void> {
@@ -1349,14 +1392,16 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
             return JSON.stringify(await this.reviews.lookup(this.reviewSession()!,this.cardId(),question,this.reviewNonce));
           },
           request_board_transfer: async () => {
+            if (!this.transferPeers().length) await this.transferDirectoryReady;
             const question=[...this.messages()].reverse().find(t=>t.role==='user')?.text||'';
-            if(!this.transferPeers().length||!question)return 'No other guide is available for this conversation.';
+            if (!this.transferPeers().length || !question) return 'No other guide is available for this conversation.';
             // A late tool call after an offer is not a reply from the visitor.
-            if (!this.reviewSession() || this.messages().at(-1)?.role === 'user') await this.evaluateVoiceTransfer(question);
+            if (this.messages().at(-1)?.role === 'user') await this.evaluateVoiceTransfer(question, true);
             const connecting=this.outgoingTransfer||this.transferring();
             const proposal=this.transferProposal();
-            if (!connecting && this.reviewSession() && proposal?.kind === 'choices') {
-              return JSON.stringify({status:'proposal',proposal,instruction:'Ask which advisor the visitor means. Do not pick for them. A name is enough to connect.'});
+            if (!connecting && proposal?.kind === 'choices') {
+              const role = this.reviewSession() ? 'advisor' : 'guide';
+              return JSON.stringify({status:'proposal',proposal,instruction:'Ask which ' + role + ' the visitor means. Do not pick for them. A name is enough to connect.'});
             }
             return JSON.stringify({status:connecting?'connecting':proposal?'proposal':'none',proposal:connecting?null:proposal,instruction:connecting?'Stop speaking now. The approved transfer is automatic and the app displays its progress. Do not ask for confirmation, a button click, or say please wait.':proposal?this.transferOfferAnnounced?'This offer was already spoken. Do not repeat it or add holding messages. The visitor can answer yes or name their chosen guide.':'Offer the suggested guide once. A spoken yes or guide name connects automatically. Do not require a button.':'Continue as your current character. No new transfer is pending; never offer to transfer the visitor to yourself.'});
           },
@@ -1691,15 +1736,22 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       return [...retained, { id: this.id(), role, text: displayText, ...(citations?.length ? {citations} : {}) }];
     });
     if (appended) {
-      if (role === 'agent' && this.reviewSession() && !this.transferring() && !this.outgoingTransfer) {
+      if (role === 'agent' && this.transferPeers().length && !this.transferring() && !this.outgoingTransfer
+        && (this.reviewSession() || (!this.guidedSession() && this.conversationMode() === 'voice'))) {
         const offer = reviewOffer(displayText, this.transferPeers());
         if (offer && !offer.peers.some(p => this.declinedTransferPeers.has(p.cardId))) {
           clearTimeout(this.transferTimer);
           ++this.transferRequest;
+          if (!this.reviewSession() && !this.transferHandoffTurns) {
+            const topic = [...this.messages()].reverse().find(t => t.role === 'user')?.text;
+            if (topic) this.captureTransferContext(topic, !!this.transferCommand(topic));
+          }
           this.transferProposal.set(offer);
           this.transferOfferAnnounced = true;
         } else if (this.transferOfferAnnounced && this.transferProposal()?.kind === 'suggestion' && !isTransferControlText(displayText)) {
           this.transferProposal.set(null);
+          this.transferHandoffTurns = null;
+          this.transferHandoffQuestion = null;
           this.transferOfferAnnounced = false;
         }
       }

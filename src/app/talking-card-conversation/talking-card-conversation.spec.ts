@@ -342,6 +342,26 @@ describe('TalkingCardConversationComponent', () => {
     f.destroy();
   });
 
+  it('takes a private voice review directly to Teddy even with two Roosevelts and no classifier', async () => {
+    const {f,c,user,tool,next,route,end} = await advisorCall();
+    const handoff = c.recapTranscript();
+    user('May I speak with Teddy Roosevelt?');
+    expect((await tool()).status).toBe('connecting');
+    expect(next).toHaveBeenCalledOnceWith({cardId:'theodore',voice:true,language:'en',handoff});
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(route).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('never substitutes Eleanor when a private review has no Teddy', async () => {
+    const {f,c,user,tool,next} = await advisorCall();
+    c.transferPeers.update(peers => peers.filter(p => p.cardId !== 'theodore'));
+    user('Transfer me to Teddy Roosevelt.');
+    expect((await tool()).instruction).toContain('which advisor');
+    expect(next).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
   it('asks which Roosevelt, ignores a generic yes, and accepts a named choice', async () => {
     const {f,c,user,tool,next,changing,route} = await advisorCall();
     user('Connect me with Roosevelt.');
@@ -666,6 +686,144 @@ describe('TalkingCardConversationComponent', () => {
     expect(chatService.askPublic).not.toHaveBeenCalled();expect(chatService.sendVoiceConversationSummary).not.toHaveBeenCalled();
     expect(api.stage.calls.mostRecent().args[4]).toBe('text');f.destroy();
   });
+  async function franklinCall() {
+    const {f, c, peer, api} = await transferFixture();
+    c.atlas.set({...atlas, name:'Benjamin Franklin', chat_guide:{...atlas.chat_guide!, name:'Benjamin Franklin'}});
+    f.componentRef.setInput('cardId', 'franklin');
+    const roster = ['Theodore', 'Eleanor'].map(first => ({
+      ...peer, cardId:first.toLowerCase(), atlasId:first, name:first + ' Roosevelt', aliases:[first + ' Roosevelt'],
+    }));
+    c.transferPeers.set(roster);
+    api.route = jasmine.createSpy('route').and.rejectWith(new Error('Classifier unavailable'));
+    api.prepare = jasmine.createSpy('prepare').and.resolveTo({peer:roster[0], source:{name:'Benjamin Franklin'}, privateSource:false});
+    api.stage = jasmine.createSpy('stage');
+    const client = await import('@elevenlabs/client');
+    const end = jasmine.createSpy('end').and.resolveTo();
+    const volume = jasmine.createSpy('volume');
+    const start = spyOn(client.Conversation, 'startSession').and.resolveTo({
+      endSession:end, setVolume:volume, sendContextualUpdate:()=>{}, getInputVolume:()=>0, getOutputVolume:()=>0,
+    } as never);
+    chatService.createElevenLabsVoiceSession.and.resolveTo({signedUrl:'wss://example.test', userId:'card_franklin', dynamicVariables:{}});
+    (c.startVoice as jasmine.Spy).and.callThrough();
+    c.conversationMode.set('voice');
+    await c.startVoice();
+    const options = start.calls.mostRecent().args[0];
+    options.onConnect?.({conversationId:'franklin-voice'});
+    const user = (message:string) => options.onMessage?.({role:'user', source:'user', message});
+    const agent = (message:string) => options.onMessage?.({role:'agent', source:'ai', message});
+    const tool = async () => JSON.parse(await options.clientTools!['request_board_transfer']({}) as string);
+    const next = spyOn(c.peerRequested, 'emit');
+    return {f, c, api, roster, next, user, agent, tool, end, volume};
+  }
+
+  it('waits for the real roster, then hands off Franklin to Teddy once for transcript and tool together', async () => {
+    const {f,c,api,roster,next,user,tool,end,volume} = await franklinCall();
+    c.transferPeers.set([]);
+    let ready!: () => void;
+    (c as any).transferDirectoryReady = new Promise<void>(resolve => { ready = resolve; });
+    const previous = c.messages().map(({role,text}) => ({role,text}));
+    user('Franklin, transfer me to Teddy Roosevelt.');
+    const result = tool();
+    expect(api.prepare).not.toHaveBeenCalled();
+    c.transferPeers.set(roster);
+    ready();
+    expect((await result).status).toBe('connecting');
+    expect(api.route).not.toHaveBeenCalled();
+    expect(api.prepare).toHaveBeenCalledOnceWith('board','franklin','theodore');
+    expect(volume).toHaveBeenCalledWith({volume:0});
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    const staged = api.stage.calls.mostRecent().args;
+    expect(staged[4]).toBe('voice');
+    expect(staged[6].handoffTurns).toEqual(previous);
+    expect(staged[7]).toBe('');
+    f.destroy();
+  });
+
+  it('routes text typed during a call without waiting for a voice provider callback', async () => {
+    const {f,c,api,next} = await franklinCall();
+    c.draft.set('Can I speak with Teddy Roosevelt?');
+    await c.submitVoiceText();
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    expect(api.stage.calls.mostRecent().args[4]).toBe('voice');
+    expect(api.route).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('restores audio on a failed prepare and lets the visitor repeat the exact request', async () => {
+    const {f,c,api,roster,user,tool,next,volume,end} = await franklinCall();
+    api.prepare.and.rejectWith(Error('Unavailable'));
+    user('Transfer me to Teddy.');
+    await tool();
+    expect(api.prepare).toHaveBeenCalledTimes(1);
+    expect(volume.calls.mostRecent().args).toEqual([{volume:1}]);
+    expect(c.transferProgress()).toBeFalse();
+    expect(end).not.toHaveBeenCalled();
+    api.prepare.and.resolveTo({peer:roster[0],source:{name:'Benjamin Franklin'},privateSource:false});
+    user('Transfer me to Teddy.');
+    expect((await tool()).status).toBe('connecting');
+    expect(api.prepare).toHaveBeenCalledTimes(2);
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    f.destroy();
+  });
+
+  it('recognizes a spoken offer without a model lookup and waits for visitor approval', async () => {
+    const {f,api,user,agent,tool,next} = await franklinCall();
+    user('Who could help me with conservation?');
+    agent('Would you like me to connect you with Teddy Roosevelt?');
+    expect((await tool()).status).toBe('proposal');
+    expect(api.prepare).not.toHaveBeenCalled();
+    user('Please connect me.');
+    expect((await tool()).status).toBe('connecting');
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    expect(api.stage.calls.mostRecent().args[7]).toBe('Who could help me with conservation?');
+    f.destroy();
+  });
+
+  it('asks which Roosevelt, ignores yes, and accepts a nickname in ordinary board voice', async () => {
+    const {f,c,api,user,tool,next} = await franklinCall();
+    user('Please connect me with Roosevelt.');
+    expect((await tool()).instruction).toContain('which guide');
+    expect(c.transferProposal()?.peers.map(p => p.cardId)).toEqual(['theodore','eleanor']);
+    user('Yes.');
+    await tool();
+    expect(api.prepare).not.toHaveBeenCalled();
+    user('Teddy, please.');
+    expect((await tool()).status).toBe('connecting');
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    expect(api.route).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('keeps the current call on a failed lookup and lets a visitor resolve it with a name', async () => {
+    const {f,c,api,user,tool,next,end} = await franklinCall();
+    user('Transfer me to the conservationist.');
+    expect((await tool()).instruction).toContain('which guide');
+    expect(c.transferProposal()?.kind).toBe('choices');
+    expect((await tool()).instruction).toContain('which guide');
+    expect(api.route).toHaveBeenCalledTimes(1);
+    expect(end).not.toHaveBeenCalled();
+    expect(api.prepare).not.toHaveBeenCalled();
+    user('Theodore.');
+    await tool();
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    f.destroy();
+  });
+
+  it('keeps an unmatched text request out of general chat and never accepts a bare yes for a guess', async () => {
+    const {f,c,api} = await transferFixture();
+    api.route = jasmine.createSpy('route').and.resolveTo({kind:'none',peers:[],reason:''});
+    api.prepare = jasmine.createSpy('prepare');
+    for (const text of ['Transfer me to an unknown person.', 'Yes.']) {
+      c.draft.set(text);
+      await c.send();
+      expect(c.transferProposal()?.kind).toBe('choices');
+    }
+    expect(api.prepare).not.toHaveBeenCalled();
+    expect(chatService.askPublic).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
   it('waits for the initial directory on an immediate explicit request without asking the wrong guide',async()=>{
     const {f,c,peer,api}=await transferFixture();c.transferPeers.set([]);
     let ready!:()=>void;(c as any).transferDirectoryReady=new Promise<void>(resolve=>{ready=()=>{c.transferPeers.set([peer]);resolve();};});

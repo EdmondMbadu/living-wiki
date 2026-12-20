@@ -4,6 +4,12 @@ Talking cards can transfer a visitor to another eligible Talking Card on the **s
 
 ## Access and routing
 
+To control incoming transfers, edit the destination Talking Card and open **Pass the conversation**. **Allow incoming transfers to this card** defaults to on. Use **Other names visitors may use** for additional aliases. Existing enabled cards need no re-save.
+
+The browser and transfer function share a name matcher. Explicit requests can use a full name, an authored alias, a unique first or last name, or a supported nickname. For example, “Transfer me to Teddy Roosevelt” selects Theodore even on a board with Eleanor Roosevelt. “Connect me with Roosevelt” asks for a name. “Teddy” then selects Theodore. A generic “yes” cannot resolve that choice. Typed messages during a call use the same logic.
+
+The optional topic matcher can fail independently of the directory and preparation steps. If logs show `Optional board guide matching unavailable`, check the provider status separately. Reproduce with the same eligible names and a classifier that fails the test if invoked. When a request remains unresolved, the visitor can name or select a guide without leaving the current call.
+
 `talkingCardTransfer` handles directory, route and prepare operations. Every operation rechecks board visibility/team access, visible card placement and avatar availability. Hidden ancestors, author-only cards and cards with incoming transfers disabled are excluded. Preparation validates the target again immediately before switching. The directory is independent of board visitor memory and is fetched only inside an opened experience, never while initially loading a board.
 
 The optional `conversation.transfer` settings contain incoming-transfer enablement, specialties, aliases and a recommendation description. These are card-specific and survive the existing editor/draft/board persistence flow. Existing cards use their current names, role and atlas description/landing summary as defaults. Routing uses compact descriptions rather than raw private documents or persona prompts; creators should add specialties for precise knowledge matching. Semantic matching processes the eligible directory in bounded batches, including guides beyond the old memory-roster limits. A model result can only propose existing allowed card IDs; it cannot authorize an automatic switch.
@@ -30,7 +36,7 @@ firebase deploy --only hosting --project living-atlas-7622a
 node scripts/configure-board-transfer-voice.mjs --apply
 ```
 
-Publish the compatible web client before enabling the provider tool. Browser regressions are included in `npm run test:alter-ego`. Emulator regressions in `tests/firestore/talking-card-transfer.integration.test.mjs` cover access, aliases, semantic proposal validation, large boards and private-context exclusion. Existing card, memory, event and Alter Ego suites are run alongside them. No guest emails are sent by these tests.
+Publish the compatible web client before enabling the provider tool. Browser regressions run in `npm run test:mastermind` and `npm run test:alter-ego`. The default `npm run test:firestore-rules` includes `tests/firestore/talking-card-transfer.integration.test.mjs` for access, aliases, shared surnames, semantic proposal validation, large boards and private-context exclusion. No guest emails are sent by these tests.
 
 
 ## Smooth voice handoffs

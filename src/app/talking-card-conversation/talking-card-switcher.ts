@@ -1,7 +1,8 @@
 import { Component, input, output, signal, computed } from '@angular/core';
-import type {
-  TalkingCardPeer,
-  TalkingCardTransferProposal,
+import {
+  transferSelection,
+  type TalkingCardPeer,
+  type TalkingCardTransferProposal,
 } from '../../../functions/src/talking-card-transfer-model';
 @Component({
   selector: 'app-talking-card-switcher',
@@ -55,11 +56,11 @@ import type {
         @if (p.peers.length) {
           <section class="transfer-offer" role="status" aria-label="Continue with another guide">
             <p>{{ p.reason || 'Another guide on this board may be able to help.' }}</p>
-            @if (voice() && p.peers.length === 1) {
+            @if (voice() && p.kind === 'suggestion' && p.peers.length === 1) {
               <small class="voice-hint"
                 >Say “yes” to connect, or “no” to stay here. You can also choose below.</small
               >
-            } @else if (voice() && p.peers.length > 1) {
+            } @else if (voice()) {
               <small class="voice-hint">Say a name or choose below. Say “no” to stay here.</small>
             }
             <div class="transfer-options">
@@ -204,8 +205,11 @@ export class TalkingCardSwitcher {
   readonly query = signal('');
   readonly filtered = computed(() => {
     const q = this.query().toLocaleLowerCase().trim();
-    return this.peers().filter((p) =>
-      [p.name, p.role, ...p.topics, ...p.aliases].join(' ').toLocaleLowerCase().includes(q),
+    const matches = new Set(transferSelection(q, this.peers()));
+    return this.peers().filter(
+      (p) =>
+        matches.has(p) ||
+        [p.name, p.role, ...p.topics, ...p.aliases].join(' ').toLocaleLowerCase().includes(q),
     );
   });
 }
