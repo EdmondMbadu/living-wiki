@@ -1425,7 +1425,7 @@ export async function runAtlasQuery(params: {
     };
   }
 
-  const topics = await loadCandidateTopics(params.userId, trimmedQuestion, params.topicIds, broadQuestion);
+  const topics = await loadCandidateTopics(params.userId, trimmedQuestion, params.topicIds, broadQuestion, params.atlasId);
   timer.mark('topic_retrieval_ms');
   const tokens = tokenize(trimmedQuestion);
   const entryLimit = broadQuestion ? broadQuestionMaxAnswerEntries : maxAnswerEntries;
@@ -1952,6 +1952,7 @@ export async function runPublicAtlasQuery(params: {
     trimmedQuestion,
     params.topicIds,
     broadQuestion,
+    params.atlasId,
   );
   timer.mark('topic_retrieval_ms');
   const tokens = tokenize(trimmedQuestion);
@@ -2772,12 +2773,22 @@ async function loadCandidateTopics(
   question: string,
   forcedTopicIds?: string[],
   broadQuestion = false,
+  atlasId?: string | null,
 ): Promise<Array<{ id: string; name: string; entry_ids: string[]; retrieval_entries?: TopicEntryPreview[]; score: number }>> {
+  // A large group must not compete for the 40 most recent account-wide topics.
+  if (atlasId?.startsWith('mm_council-')) {
+    const scoped = await wikiTopicsCollection.where('atlas_id', '==', atlasId).limit(40).get();
+    return scoped.docs.filter(doc => doc.get('user_id') === userId &&
+      (!forcedTopicIds?.length || forcedTopicIds.includes(doc.id))).map(doc => ({
+        id: doc.id, name: doc.get('name'), entry_ids: doc.get('entry_ids') || [],
+        retrieval_entries: normalizeTopicPreviewEntries(doc.get('retrieval_entries'), doc.get('name')), score: 1,
+      }));
+  }
   if (forcedTopicIds && forcedTopicIds.length > 0) {
     const snapshots = await Promise.all(forcedTopicIds.map((topicId) => wikiTopicsCollection.doc(topicId).get()));
     return compact(
       snapshots.map((snapshot) =>
-        snapshot.exists && snapshot.data()?.user_id === userId
+        snapshot.exists && snapshot.data()?.user_id === userId && !String(snapshot.data()?.atlas_id).startsWith('mm_council-')
           ? {
               id: snapshot.id,
               name: snapshot.data()?.name as string,
@@ -2809,7 +2820,7 @@ async function loadCandidateTopics(
     topicScore: number;
     entryScore: number;
   }>(
-    snapshot.docs.map((doc) => {
+    snapshot.docs.filter(doc => !String(doc.get('atlas_id')).startsWith('mm_council-')).map((doc) => {
       const data = doc.data();
       return [
         doc.id,
@@ -2863,7 +2874,7 @@ async function loadCandidateTopics(
 
   for (const doc of entrySnapshot.docs) {
     const data = doc.data() as Omit<KnowledgeEntryRecord, 'created_at' | 'last_updated'>;
-    if (data.orphaned) {
+    if (data.orphaned || data.atlas_id?.startsWith('mm_council-')) {
       continue;
     }
 

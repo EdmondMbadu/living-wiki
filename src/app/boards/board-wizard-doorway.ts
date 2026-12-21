@@ -1,4 +1,5 @@
 export type BoardWizardDoorwayId =
+  | 'mastermind'
   | 'describe'
   | 'manual'
   | 'paste'
@@ -11,9 +12,10 @@ export type BoardWizardDoorwayId =
   | 'real-estate'
   | 'rental-properties';
 
-export type BoardWizardDoorwayMode = Exclude<BoardWizardDoorwayId, 'real-estate' | 'rental-properties'>;
+export type BoardWizardDoorwayMode = Exclude<BoardWizardDoorwayId, 'mastermind' | 'real-estate' | 'rental-properties'>;
 
 export function boardWizardModeForDoorway(id: BoardWizardDoorwayId): BoardWizardDoorwayMode {
+  if (id === 'mastermind') return 'describe';
   return id === 'real-estate' || id === 'rental-properties' ? 'url' : id;
 }
 

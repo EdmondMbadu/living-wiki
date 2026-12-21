@@ -109,7 +109,7 @@ function requestClauses(text: string, current: string): string[] {
   const spoken = text.trim();
   if (!spoken) return [];
   // Exclude titles such as "Mr. Twain" from the sentence boundaries.
-  const clauses = spoken.split(/(?<=[!?;])\s*|(?<!\b(?:mr|mrs|ms|dr|prof)\.)(?<=\.)\s+|\n+/i).slice(-8);
+  const clauses = spoken.split(/(?<=[!?;])\s*|(?<!\b(?:mr|mrs|ms|dr|prof|st)\.)(?<=\.)\s+|\n+/i).slice(-8);
   const named: string[] = [];
   let generic = '';
   for (const clause of clauses) {

@@ -1,3 +1,4 @@
+import { useMastermindModel, vertexClient, vertexParams } from './mastermind-vertex';
 import { selectVisual, visualInstructions } from './recap-selection';
 import { recapThemes, type RecapVisual } from './recap-visual';
 import { contentLanguageDetails } from './content-language';
@@ -1002,6 +1003,7 @@ export async function generateBoardWizardListingStory(params: {
 }
 
 function createClient(): GoogleGenAI {
+  if (useMastermindModel()) return vertexClient();
   return new GoogleGenAI({
     apiKey: geminiApiKey.value(),
   });
@@ -1077,7 +1079,7 @@ async function generateContentWithRetry(
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      return await ai.models.generateContent(params);
+      return await ai.models.generateContent(vertexParams(params));
     } catch (error) {
       const normalized = normalizeGeminiError(error);
       if (!normalized.retryable || attempt === maxAttempts) {
@@ -1098,7 +1100,7 @@ async function generateContentStreamWithRetry(
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      return await ai.models.generateContentStream(params);
+      return await ai.models.generateContentStream(vertexParams(params));
     } catch (error) {
       const normalized = normalizeGeminiError(error);
       if (!normalized.retryable || attempt === maxAttempts) {

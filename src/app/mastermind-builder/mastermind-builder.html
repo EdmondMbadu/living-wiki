@@ -1,0 +1,392 @@
+<dialog #panel aria-labelledby="council-title" (cancel)="$event.preventDefault(); close()">
+  <header>
+    <span class="seal" aria-hidden="true">
+      <svg
+        width="30"
+        height="30"
+        viewBox="0 0 32 32"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+      >
+        <circle cx="16" cy="10" r="4" />
+        <path
+          d="M8 26v-2a8 7 0 0 1 16 0v2M5 10a3.5 3.5 0 1 1 0 7M2 24q0-5 6-5M27 10a3.5 3.5 0 1 0 0 7M30 24q0-5-6-5"
+        />
+      </svg>
+    </span>
+    <div>
+      <small>LivingWiki · Talking cards</small>
+      <h2 id="council-title">Mastermind</h2>
+    </div>
+    <button
+      class="circle"
+      type="button"
+      aria-label="Close Mastermind"
+      [disabled]="busy === 'finish' || busy === 'start' || busy === 'edit'"
+      (click)="close()"
+    >
+      ×
+    </button>
+  </header>
+  <div class="content" #body>
+    @if (edit; as e) {
+      <h3>{{ job!.plan.people[e.index].name }}</h3>
+      <p>
+        The SOUL guides how this person speaks and thinks. Background facts become a private knowledge file.
+      </p>
+      <fieldset [disabled]="!!busy">
+        <label>Biography<textarea rows="3" maxlength="550" [(ngModel)]="e.character.bio"></textarea></label>
+        <label
+          >Individual SOUL<textarea rows="10" maxlength="3400" [(ngModel)]="e.character.soul"></textarea>
+        </label>
+        <label
+          >Greeting<textarea rows="2" maxlength="300" [(ngModel)]="e.character.opening"></textarea>
+        </label>
+        <label
+          >Live narration<textarea rows="4" maxlength="850" [(ngModel)]="e.character.narration"></textarea>
+        </label>
+        <div class="pair">
+          <label
+            >Specialties, separated by commas<input
+              [ngModel]="e.character.topics.join(', ')"
+              (change)="e.character.topics = split($any($event.target).value)"
+          /></label>
+          <label
+            >Other names for voice transfers<input
+              [ngModel]="e.character.aliases.join(', ')"
+              (change)="e.character.aliases = split($any($event.target).value)"
+          /></label>
+        </div>
+        <h4>Conversation starters</h4>
+        @for (question of e.character.starters; track $index; let i = $index) {
+          <input
+            [attr.aria-label]="'Starter ' + (i + 1)"
+            maxlength="150"
+            [(ngModel)]="e.character.starters[i]"
+          />
+        }
+        <h4>Background facts</h4>
+        @for (fact of e.character.facts; track $index; let i = $index) {
+          <textarea
+            [attr.aria-label]="'Fact ' + (i + 1)"
+            maxlength="350"
+            rows="2"
+            [(ngModel)]="e.character.facts[i]"
+          ></textarea>
+        }
+        @if (e.character.sources.length) {
+          <div class="actions">
+            @for (source of e.character.sources; track source) {
+              <a [href]="source" target="_blank" rel="noopener noreferrer">Source {{ $index + 1 }} ↗</a>
+            }
+          </div>
+        }
+        <div class="actions">
+          <label class="grow"
+            >Voice<select [(ngModel)]="e.voiceId">
+              @for (v of voices; track v.id) {
+                <option [value]="v.id">{{ v.name }} · {{ v.accent }} · {{ v.style }}</option>
+              }
+            </select></label
+          >
+          <button (click)="listen(e.voiceId)">
+            {{ loading() === e.voiceId ? 'Loading…' : playing() === e.voiceId ? 'Stop' : 'Listen' }}
+          </button>
+        </div>
+      </fieldset>
+    } @else if (job; as j) {
+      <small>{{
+        j.state === 'ready'
+          ? 'Ready to review'
+          : j.state === 'attention'
+            ? 'Needs attention'
+            : j.state === 'paused'
+              ? 'Paused'
+              : 'Building your group'
+      }}</small>
+      <h3>{{ j.plan.title }}</h3>
+      <div class="meter">
+        <progress [value]="ready" [max]="j.rows.length"></progress
+        ><strong aria-live="polite">{{ ready }} / {{ j.rows.length }} ready</strong>
+      </div>
+      @if (j.state === 'working') {
+        <p>You can close this window. Come back through New Board → Mastermind to check progress.</p>
+      } @else if (j.state === 'attention') {
+        <p>Only the steps marked below need another attempt. Completed work is saved.</p>
+      } @else if (j.state === 'ready') {
+        <p>
+          Check the portrayals and facts before sharing. The board will be private until you change visibility
+          in Board settings.
+        </p>
+      }
+      @for (row of j.rows; track $index; let i = $index) {
+        <article>
+          @if (row.image) {
+            <img [src]="row.image" [alt]="j.plan.people[i].name" loading="lazy" />
+          } @else {
+            <span class="empty" aria-hidden="true">{{ j.plan.people[i].name.slice(0, 1) }}</span>
+          }
+          <div class="grow">
+            <h4>
+              {{ j.plan.people[i].name }}
+              @if (j.plan.host === i) {
+                <small>Host</small>
+              }
+            </h4>
+            <p>
+              {{ voice(j.plan.people[i].voiceId)?.name }} ·
+              {{ row.written ? 'SOUL ready' : 'SOUL pending' }} ·
+              {{ row.image ? 'Portrait ready' : 'Portrait pending' }}
+            </p>
+            @if (row.error) {
+              <strong class="warning">Retry needed · {{ row.error }}</strong>
+            }
+            @if (j.state === 'ready' || j.state === 'attention') {
+              <div class="actions">
+                @if (row.written) {
+                  <button [disabled]="!!busy" (click)="run('read', { index: i })">Review &amp; edit</button>
+                }
+                <button [disabled]="!!busy" (click)="regenerate(i, 'portrait')">Redo portrait</button>
+                <button [disabled]="!!busy" (click)="regenerate(i, 'character')">Redo character</button>
+              </div>
+            }
+          </div>
+        </article>
+      }
+      <button class="quiet" [disabled]="!!busy || checking" (click)="cancel()">Delete draft</button>
+    } @else if (plan; as p) {
+      <small>Review your group · {{ p.people.length }} people</small>
+      <h3>Who’s at the table?</h3>
+      @if (rosterSummary) {
+        <p class="names">{{ rosterSummary }}</p>
+      }
+      <fieldset [disabled]="!!busy" (input)="remember()" (change)="remember()">
+        <label>Board title<input maxlength="110" [(ngModel)]="p.title" (ngModelChange)="remember()" /></label>
+        <label
+          >Purpose<textarea
+            rows="2"
+            maxlength="500"
+            [(ngModel)]="p.description"
+            (ngModelChange)="remember()"
+          ></textarea>
+        </label>
+        <div class="pair">
+          <label
+            >Conversation style<select [(ngModel)]="p.mode" (ngModelChange)="remember()">
+              <option value="historical">Historical perspective</option>
+              <option value="advisory">Practical advice</option>
+            </select></label
+          >
+          <label
+            >Portrait style<select [(ngModel)]="p.art" (ngModelChange)="remember()">
+              <option value="classical">Classical painting</option>
+              <option value="illustrated">Editorial illustration</option>
+              <option value="cinematic">Cinematic portrait</option>
+            </select></label
+          >
+        </div>
+        <label
+          >Private project reviews<select [(ngModel)]="p.host" (ngModelChange)="remember()">
+            <option [ngValue]="-1">Off · conversations only</option>
+            @for (person of p.people; track person; let i = $index) {
+              <option [ngValue]="i">Hosted by {{ person.name }}</option>
+            }
+          </select></label
+        >
+        <p>
+          Each person gets a matching catalog voice for conversation and Live. You can preview and change it
+          here.
+        </p>
+        @if (missingVoices > 0) {
+          <p>Some people will share a voice. You can choose another available voice below.</p>
+        }
+        @for (person of p.people; track person; let i = $index) {
+          <div class="member">
+            <div class="tools">
+              <small
+                >{{ i + 1 }}
+                @if (p.host === i) {
+                  · Host
+                }
+              </small>
+              <button
+                [disabled]="i === 0"
+                [attr.aria-label]="'Move ' + person.name + ' up'"
+                (click)="move(i, -1)"
+              >
+                ↑
+              </button>
+              <button
+                [disabled]="i === p.people.length - 1"
+                [attr.aria-label]="'Move ' + person.name + ' down'"
+                (click)="move(i, 1)"
+              >
+                ↓
+              </button>
+              <button [attr.aria-label]="'Remove ' + person.name" (click)="move(i)">Remove</button>
+            </div>
+            <div class="pair">
+              <label
+                >Name<input
+                  maxlength="90"
+                  [ngModel]="person.name"
+                  (ngModelChange)="rename(person, $event)"
+                  placeholder="Full name"
+              /></label>
+              <label
+                >Role or specialty<input
+                  maxlength="140"
+                  [(ngModel)]="person.role"
+                  (ngModelChange)="remember()"
+                  placeholder="What do they bring?"
+              /></label>
+            </div>
+            <div class="actions">
+              <select
+                class="grow"
+                [attr.aria-label]="'Voice for ' + person.name"
+                [(ngModel)]="person.voiceId"
+                (ngModelChange)="person.manual = true; remember()"
+              >
+                @for (v of voices; track v.id) {
+                  <option [value]="v.id">{{ v.name }} · {{ v.accent }} · {{ v.style }}</option>
+                }
+              </select>
+              <button (click)="listen(person.voiceId)">
+                {{
+                  loading() === person.voiceId ? 'Loading…' : playing() === person.voiceId ? 'Stop' : 'Listen'
+                }}
+              </button>
+            </div>
+          </div>
+        }
+        <button (click)="add()" [disabled]="p.people.length >= 60">+ Add a person</button>
+      </fieldset>
+    } @else {
+      <div class="welcome">
+        <small>From an idea to a conversation</small>
+        <h3>Who would you like<br />to talk to?</h3>
+        <p>Build a private board with a portrait, a voice and a personal SOUL for every member.</p>
+      </div>
+      @if (jobs?.length) {
+        <h4>Your unfinished boards</h4>
+        @for (draft of jobs; track draft.id) {
+          <button class="draft" [disabled]="!!busy" (click)="run('status', { id: draft.id })">
+            <strong>{{ draft.title }}</strong
+            ><span>{{ draft.ready }}/{{ draft.count }} · {{ draft.state }} →</span>
+          </button>
+        }
+      }
+      <fieldset [disabled]="!!busy">
+        <label
+          >Describe your group<textarea
+            rows="3"
+            maxlength="1500"
+            placeholder="Create a group of 10 American Founding Fathers…"
+            [(ngModel)]="prompt"
+            (ngModelChange)="choices = false"
+          ></textarea>
+        </label>
+        @if (choices) {
+          <h4>Which group of founders?</h4>
+          <p>There’s no single definitive list of Founding Fathers. Choose the group you mean.</p>
+          <div class="examples">
+            @for (group of groups; track group[0]) {
+              <button (click)="propose(group[0])">{{ group[1] }}</button>
+            }
+          </div>
+        } @else {
+          <div class="examples">
+            @for (example of examples; track example) {
+              <button (click)="prompt = example; mode = $last ? 'advisory' : 'historical'">
+                {{ example }}
+              </button>
+            }
+            <button (click)="propose('custom')">Enter names myself</button>
+          </div>
+          <div class="pair">
+            <label
+              >Conversation style<select [(ngModel)]="mode">
+                <option value="historical">Historical perspective</option>
+                <option value="advisory">Practical advice</option>
+              </select></label
+            >
+            <label
+              >Portrait style<select [(ngModel)]="art">
+                <option value="classical">Classical painting</option>
+                <option value="illustrated">Editorial illustration</option>
+                <option value="cinematic">Cinematic portrait</option>
+              </select></label
+            >
+          </div>
+        }
+      </fieldset>
+    }
+  </div>
+  <footer>
+    @if (message || (playbackError() && (edit || plan))) {
+      <p class="warning" role="alert">{{ message || playbackError() }}</p>
+    }
+    @if (busy) {
+      <strong role="status"
+        ><span class="pulse"></span
+        >{{
+          busy === 'plan'
+            ? 'Finding your group…'
+            : busy === 'finish'
+              ? 'Saving your private board…'
+              : 'One moment…'
+        }}</strong
+      >
+    } @else if (edit; as e) {
+      <div class="bar">
+        <button (click)="edit = undefined; stopPreview.emit()">Back</button
+        ><button
+          class="primary"
+          (click)="run('edit', { index: e.index, character: e.character, voiceId: e.voiceId })"
+        >
+          Save character
+        </button>
+      </div>
+    } @else if (job; as j) {
+      <div class="bar">
+        <button (click)="home()">All drafts</button>
+        @if (j.state === 'ready') {
+          <button class="primary" (click)="run('finish')">Save private board</button>
+        }
+        @if (j.state === 'working') {
+          <button [disabled]="checking" (click)="run('pause')">Pause</button
+          ><button class="primary" (click)="close()">Run in background</button>
+        }
+        @if (j.state === 'paused') {
+          <button class="primary" (click)="run('resume')">Resume</button>
+        }
+        @if (j.state === 'attention') {
+          <button class="primary" (click)="run('retry')">Retry failed steps</button>
+        }
+      </div>
+    } @else if (plan; as p) {
+      <p>
+        {{
+          validation ||
+            p.people.length + ' character files · ' + p.people.length + ' AI portraits · Private by default'
+        }}
+      </p>
+      <div class="bar">
+        <button (click)="reset()">Back</button
+        ><button class="primary" (click)="start()" [disabled]="!!validation">
+          Create {{ p.people.length }} talking {{ p.people.length === 1 ? 'card' : 'cards' }}
+        </button>
+      </div>
+    } @else if (!choices) {
+      <div class="bar">
+        <p>Preview up to 60 people. AI portrayals use catalog voices.</p>
+        <button class="primary" (click)="propose()" [disabled]="!prompt.trim()">Preview group →</button>
+      </div>
+    } @else {
+      <button (click)="choices = false">Back</button>
+    }
+  </footer>
+</dialog>

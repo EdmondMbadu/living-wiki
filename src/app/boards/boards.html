@@ -4894,6 +4894,15 @@
     </div>
   }
 
+  @defer (when mastermindBuilderOpen()) {
+    @if (mastermindBuilderOpen()) {
+      <app-mastermind-builder
+        [playing]="stackVoicePreviewingId()" [loading]="stackVoicePreviewLoadingId()" [playbackError]="stackVoiceError()"
+        (preview)="toggleStackVoicePreview($event)" (stopPreview)="stopStackVoicePreview()"
+        (dismiss)="closeMastermindBuilder($event)" />
+    }
+  }
+
   @if (wizardOpen()) {
     <div class="boards-modal-backdrop" appBackdropDismiss (backdropDismiss)="closeBoardWizard()">
       <section
@@ -5084,7 +5093,7 @@
                     [class.boards-doorway-tile--active]="mode.id === wizardActiveDoorway().id"
                     [class.boards-doorway-tile--icon-only]="mode.id === 'describe' || mode.id === 'manual' || mode.id === 'paste'"
                     [attr.aria-pressed]="mode.id === wizardActiveDoorway().id"
-                    (click)="selectWizardDoorway(mode.id)"
+                    (click)="mode.id === 'mastermind' ? activateWizardDoorway(mode.id) : selectWizardDoorway(mode.id)"
                   >
                     <span class="boards-doorway-tile__visual">
                       @if (mode.id === 'describe' || mode.id === 'manual' || mode.id === 'paste') {

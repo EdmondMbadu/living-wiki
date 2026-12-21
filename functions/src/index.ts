@@ -1,3 +1,5 @@
+export { mastermindBuilder, runMastermindBuild } from './mastermind-builder';
+import { withGeneratedAvatar } from './mastermind-vertex';
 export { refreshRecapArtwork } from './recap-art-library';
 import { libraryVisual } from './recap-art-library';
 import { selectVisual } from './recap-selection';
@@ -19731,7 +19733,7 @@ export const askAtlas = onCall(
 
     try {
       const memory = tryBoardMemory(request, atlasId || undefined);
-      const result = await runAtlasQuery({
+      const result = await withGeneratedAvatar(atlasId, () => runAtlasQuery({
         boardContext: request.data?.boardId && request.data?.cardId ? { boardId: String(request.data.boardId), cardId: String(request.data.cardId) } : undefined,
         visitorInstruction: Promise.all([withinMemoryBudget(memory, request.auth?.uid ? 800 : 120), verifiedTransferContext(request)]).then(([m,h]) => [memoryContext(m, request.data.visitorQuestion || question, request.data.transferContext ? undefined : request.data.memoryHandoff),h].filter(Boolean).join('\n')),
         userId: request.auth.uid,
@@ -19741,7 +19743,7 @@ export const askAtlas = onCall(
         topicIds,
         picamoTracking: request.data?.boardId || request.data?.cardId ? undefined : request.data?.picamoTracking,
         threadId,
-      });
+      }), 'answers', request.auth.uid);
       const prepared = await withinMemoryBudget(memory, 50);
       if (request.data?.analyticsSessionId) await withinMemoryBudget(recordMemoryExchange(prepared?.binding, `text:${request.data.cardId}:${request.data.analyticsSessionId}`, [{ role: 'user', text: request.data.visitorQuestion || question }, { role: 'assistant', text: result.answer }], false, request.data.analyticsRequestId || '').catch(error => logger.warn('Board memory write skipped', { error: String(error) })), 120);
       return { ...result, boardMemory: prepared?.view ?? null };
@@ -20901,14 +20903,14 @@ export const askAtlasStream = onRequest(
 
       writeSseEvent(response, 'start', { ok: true });
 
-      const result = await runAtlasInternetStream({
+      const result = await withGeneratedAvatar(atlasId, () => runAtlasInternetStream({
         userId: decodedToken.uid,
         atlasId,
         question,
         picamoTracking: request.body?.picamoTracking,
         threadId,
         onDelta: (delta) => writeSseEvent(response, 'delta', { delta }),
-      });
+      }), 'answers', decodedToken.uid);
 
       writeSseEvent(response, 'final', result);
       response.end();
@@ -22850,7 +22852,7 @@ export const askPublicAtlas = onCall(
       logger.error('Card analytics unavailable; continuing the visitor conversation', { error: String(error) });
     }
     try {
-      const result = await runPublicAtlasQuery({
+      const result = await withGeneratedAvatar(atlas.id, () => runPublicAtlasQuery({
         visitorInstruction: Promise.all([withinMemoryBudget(memory, request.auth?.uid ? 800 : 120), verifiedTransferContext(request)]).then(([m,h]) => [memoryContext(m, request.data.visitorQuestion || question, request.data.transferContext ? undefined : request.data.memoryHandoff),h].filter(Boolean).join('\n')),
         picamoTracking: request.data?.picamoTracking,
         atlasId: atlas.id,
@@ -22869,7 +22871,7 @@ export const askPublicAtlas = onCall(
           visitorDisplayName: visitor.visitorDisplayName,
           visitorEmail: visitor.visitorEmail,
         },
-      });
+      }));
       try { await finishCardText(analyticsContext, result); } catch (error) { logger.error('Card analytics write failed', { error: String(error) }); }
       const prepared = await withinMemoryBudget(memory, 50);
       if (request.data?.analyticsSessionId) await withinMemoryBudget(recordMemoryExchange(prepared?.binding, `text:${request.data.cardId}:${request.data.analyticsSessionId}`, [{ role: 'user', text: request.data.visitorQuestion || question }, { role: 'assistant', text: result.answer }], false, request.data.analyticsRequestId || '').catch(error => logger.warn('Board memory write skipped', { error: String(error) })), 120);

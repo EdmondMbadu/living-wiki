@@ -21,5 +21,5 @@ export function shouldCanonicalizeBoardsRootRoute(
     && context.ownerKey === null
     && !!context.userId
     && !context.wizardOpen
-    && !['gems', 'choose', 'real-estate', 'rental'].includes(context.createQuery ?? '');
+    && !['gems', 'choose', 'real-estate', 'rental', 'mastermind'].includes(context.createQuery ?? '');
 }
