@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../functions/package.json', import.meta.url));
 process.env.GCLOUD_PROJECT = 'demo-living-wiki';
 const { db } = require('./lib/firebase');
-const { resolveTransfer, verifiedTransferContext } = require('./lib/talking-card-transfer');
+const { resolveTransfer, verifiedTransferContext, talkingCardTransfer } = require('./lib/talking-card-transfer');
 const {
   explicitTransfer,
   isTransferRequest,
@@ -107,6 +107,8 @@ test('unlisted board routes Franklin to Roosevelt to Twain without a model and r
       'Could you connect me to Theodor Rosevelt?', 'Switch me over to Teddy Rose felt.',
       'I’d like to be transferred to The Adore Roosevelt, please.',
       'All right. Can you pass me to Teddy Roosevelt? I wanted to ask him about libraries.',
+      'I was hoping you could connect me with Teddy Roosevelt.',
+      'Very interesting, I would like you to do a transfer to, uh, Mr. Theodore Roosevelt.',
     ]) {
       const result = await route(q);
       assert.equal(result.kind, 'explicit', q);
@@ -125,6 +127,9 @@ test('unlisted board routes Franklin to Roosevelt to Twain without a model and r
       'Thanks, can I speak with Mark Twane?',
       'One moment. Can you, can you connect me with Mark Twane? I wanna talk to him as well.',
       'Hey, can I talk to Mr. Twain? I want to talk to him about Eleanor Roosevelt.',
+      'I was wondering if you could connect me to Mark Twain.',
+      'I’d like you to connect me to Mark Twain.',
+      'I enjoyed that. Could you get me in touch with Marc Twane?',
     ]) {
       const result = await route(question, 'theodore');
       assert.equal(result.kind, 'explicit', question);
@@ -193,6 +198,12 @@ test('semantic name resolution can connect only with an independently explicit v
     classify,
   );
   assert.equal(r.kind, 'explicit');
+  const mixed = await resolveTransfer(
+    req('route', { question: 'Please connect me to the constitutional author.' }),
+    async () => ({ ...await classify(), cardIds:['madison', 'OUTSIDE-BOARD'] }),
+  );
+  assert.equal(mixed.kind, 'suggestion');
+  assert.deepEqual(mixed.peers.map(p => p.cardId), ['madison']);
   const ordinary = await resolveTransfer(
     req('route', { question: 'What did the constitutional author believe?' }),
     classify,
@@ -204,6 +215,55 @@ test('semantic name resolution can connect only with an independently explicit v
   );
   assert.notEqual(no.kind, 'explicit');
 });
+test('refusals, quotes, generic choices and small talk skip paid matching', async () => {
+  for (const question of [
+    'Thanks so much!', 'Hello, how are you?', 'I would like you to do a transfer.', 'Do not transfer me to Madison.',
+    'I’d like you to connect me to another guide.', 'Connect me to Madison. Never mind.',
+    'She asked if you could connect me to Madison.', 'Can I speak to you about Madison?',
+  ]) {
+    const result = await resolveTransfer(req('route', { question }), async () => assert.fail(question));
+    assert.equal(result.kind, 'none', question);
+  }
+});
+
+test('Vertex routing uses a compact roster, bounded calls and a separate daily allowance', async t => {
+  const vertex = require('./lib/mastermind-vertex');
+  let calls = 0;
+  const generateContent = async input => {
+    calls++;
+    assert.equal(input.model, vertex.mastermindModel);
+    assert.ok(input.config.httpOptions.timeout <= 3000);
+    assert.equal(input.config.httpOptions.retryOptions.attempts, 1);
+    assert.doesNotMatch(input.contents, /transfer-owner|transfer-madison|secret-document|hidden-child/);
+    const { guides } = JSON.parse(input.contents);
+    assert.equal(guides.length, 3);
+    const match = guides.find(g => g.name === 'madison');
+    const indices = calls === 2 ? [999] : [match.index];
+    if (calls === 3) throw Object.assign(new Error('offline'), { status: 503 });
+    return { text: JSON.stringify({ indices, confidence: 0.99, reason: 'Constitution' }) };
+  };
+  t.mock.method(vertex, 'vertexClient', () => ({ models: { generateContent } }));
+  const route = question => talkingCardTransfer.run({
+    ...req('route', { question, document: 'secret-document' }), rawRequest: { ip: 'test' },
+  });
+  const indirect = await route('Could you introduce me to the constitutional author?');
+  assert.equal(indirect.kind, 'suggestion');
+  assert.equal(indirect.peers[0].cardId, 'madison');
+  assert.equal((await route('Which guide could help with the convention?')).kind, 'none');
+  assert.equal((await route('Who knows the most about the Constitution?')).kind, 'none');
+  const day = Math.floor(Date.now() / 86400000);
+  const total = db.doc(`talking_card_transfer_limits/match-${day}-total`);
+  assert.equal((await total.get()).get('count'), 3);
+  await total.update({ count: 1000 });
+  try {
+    assert.equal((await route('Who could help with the Constitution?')).kind, 'none');
+    assert.equal((await route('I would like you to transfer me to James Madison.')).kind, 'explicit');
+    assert.equal(calls, 3);
+  } finally {
+    await total.delete();
+  }
+});
+
 test('every preparation rechecks membership, hidden ancestors, opt-out and board privacy', async () => {
   for (const targetCardId of ['hidden', 'hidden-child', 'disabled', 'other', 'washington'])
     await assert.rejects(resolveTransfer(req('prepare', { targetCardId })));
@@ -225,6 +285,15 @@ test('a guide after the old memory roster limit remains selectable', async () =>
   try {
     const r = await resolveTransfer(req('route', { question: 'Talk to James Madison' }));
     assert.equal(r.peers[0].cardId, 'madison');
+    let calls = 0;
+    const semantic = await resolveTransfer(req('route', { question: 'Who wrote the Constitution?' }),
+      async (_, peers) => {
+        calls++;
+        assert.equal(peers.length, 46);
+        return { cardIds: ['madison'], confidence: 0.99 };
+      });
+    assert.equal(calls, 1);
+    assert.equal(semantic.kind, 'suggestion');
   } finally {
     await db.doc(`boards/${boardId}`).update({ cards });
   }

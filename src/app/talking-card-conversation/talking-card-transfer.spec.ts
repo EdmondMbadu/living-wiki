@@ -344,6 +344,72 @@ describe('Same-board transfer continuity', () => {
     }
   });
 
+  it('handles polite requests and speech fragments locally without using a topic as the name', () => {
+    const mark = {...peer, cardId:'mark', atlasId:'mark', name:'Mark Twain', aliases:[]};
+    const roster = [peer, mark];
+    for (const text of [
+      "I was wondering if you could connect me to Mark Twain.",
+      "I'd like you to connect me to Mark Twain.",
+      "Yes so what I would like you to do is to transfer me to Mark Twain",
+      "I'd love you to do a transfer to Mark Twain",
+      "Thanks for all of that, I would like you to do a transfer to Mark Twain",
+      "if you could connect me to uh Mr. Mark Twain",
+      "I was hoping you could connect me with Mark Twain",
+      "Ok so I want you to connect me with Mark Twain",
+      "Okay thanks I’d like you to connect me to Mark Twain",
+      "Can you pass me over to Mark Twain? I feel like I could talk to Roosevelt.",
+      "Can you connect me to the uh Mr. Mark Twain",
+      "I was wondering if you could connect me to, let's see, Mark Twain.",
+      "Do you think you could, um, put me through to Mark Twain?",
+      "I think I’d like you to connect me to Mark Twain",
+      "if you could connect me to the, um, the writer Mark Twain",
+      "Could you pass me, transfer me to Mark Twain by any chance?",
+      "I'd like to chat with Mark Twain",
+      "I liked talking with you, if you could pass me to Mr. Twain.",
+      "Could you switch me to, um, uh, Mark, uh Twain?",
+      "I really enjoyed that. Would you be able to get me in touch with Marc Twane?",
+      "Would it be possible for you to put me through to Mark Twain about Teddy Roosevelt?",
+      "I'm just wondering if I could speak to Mr. Twain.",
+      "I was wondering if you could connect me to... Mark Twain.",
+      "Could I get a transfer to Mark Twain?",
+      "I was hoping you could put me through to Mark Twain, if that's okay.",
+      "Would you be so kind as to put me through to Mark Twain?",
+      "Can you connect me with Mark Twain for a second?",
+    ]) {
+      const result = explicitTransfer(text, roster, 'Benjamin Franklin');
+      expect(result?.kind).withContext(text).toBe('explicit');
+      expect(result?.peers).withContext(text).toEqual([mark]);
+    }
+  });
+
+  it('rejects quoted, hypothetical, canceled, negated and delayed introductions', () => {
+    const mark = {...peer, cardId:'mark', atlasId:'mark', name:'Mark Twain', aliases:[]};
+    for (const text of [
+      "I wonder if you can transfer me to Mark Twain.",
+      "I don't think I want to speak with Mark Twain.",
+      "The guide said, I’d like you to connect me to Mark Twain.",
+      "Does the phrase ‘I was wondering if you could connect me to Mark Twain’ sound polite?",
+      "I was wondering if you could tell me about Mark Twain.",
+      "I was wondering if you could connect me to Mark Twain. No, wait.",
+      "If I wanted a transfer to Mark Twain, what would happen?",
+      "I’d like you to connect me to Mark Twain, but first answer my question.",
+      "I don't know if you could connect me to Mark Twain.",
+      "Do you know if you could connect me to Mark Twain?",
+      "I was hoping you could talk to me about Mark Twain.",
+      "Maybe I'd like you to connect me to Mark Twain later.",
+      "What happens if you could transfer me to Mark Twain?",
+      "I'd like you to connect me to Mark Twain tomorrow.",
+      "Can I talk to you about Mark Twain?",
+      "I am not sure I'd like you to do a transfer to Mark Twain.",
+      "I was asked if you could transfer me to Mark Twain.",
+      "I just wanted to ask whether I could talk to Mark Twain.",
+      "I was wondering if you could connect me to Mark Twain, actually no, stay here.",
+    ]) {
+      expect(isTransferRequest(text)).withContext(text).toBeFalse();
+      expect(explicitTransfer(text, [mark])).withContext(text).toBeNull();
+    }
+  });
+
   it('keeps the named destination across false starts, explanations and speech punctuation', () => {
     const names = ['Mark Twain', 'Theodore Roosevelt', 'Eleanor Roosevelt', 'Ada Lovelace'];
     const roster = names.map(name => ({...peer, name, cardId:name, atlasId:name, aliases:[]}));

@@ -82,7 +82,7 @@
         </app-talking-card-switcher>
       }
     @if(conversationStage() === 'conversation'){
-    @if(transferProgress() && !reviewSession()) {<app-card-progress [label]="transferProgressLabel()" detail="Your conversation will continue automatically. No button is needed." />}
+    @if(transferProgress() && !reviewSession()) {<app-card-progress [label]="transferProgressLabel()" [detail]="transferring() || transferArriving() ? 'Your conversation will continue automatically. No button is needed.' : 'You can stay on this call.'" />}
     @if(transferArrival(); as arrival){<p class="talking-chat__analytics-note" role="status">You’re now with {{avatarName()}} · continued from {{arrival.sourceName}}</p>}
 
     }

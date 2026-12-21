@@ -61,7 +61,7 @@ export function transferKey(s: string): string {
 }
 // Strip a spoken false start and direct address, never arbitrary prefatory text.
 function requestKey(text: string, current: string): string {
-  const key = transferKey(
+  let key = transferKey(
     text
       .trim()
       .replace(/\[[^\]]{1,30}\]/g, ' ')
@@ -71,24 +71,43 @@ function requestKey(text: string, current: string): string {
       ),
   )
     .replace(/^(?:(?:all right|alright|um|uh|oh|well|actually|so|yes|yeah|okay|ok|sure|hello|hi|hey|go ahead and|anyways?|thanks|thank you(?: so much)?|if you don t mind|if possible)\s+)+/, '')
+    .replace(/\b(?:uh+|um+|erm+)\s+/g, '');
+  if (current) {
+    const name = guideKey(current);
+    const prefix = [name, ...shortNames(name)].find(n => key.startsWith(n + ' '));
+    if (prefix) key = key.slice(prefix.length + 1);
+  }
+  // Normalize speech only in the request. Preserve the original transcript and
+  // keep the same destination parser for direct, polite and indirect requests.
+  return key
+    .replace(/^i think i (?:d like|would like) /, 'i would like ')
+    .replace(/^(?:what )?i (?:would like|d like|want) you to do is (?:to )?/, 'please ')
+    .replace(/^i (?:was|am|m) (?:just )?(?:wondering if|hoping(?: that)?) (you|i) (can|could|would) /, '$2 $1 ')
+    .replace(/^i hope (?:that )?you (?:can|could|would) /, 'could you ')
+    .replace(/^(?:is there (?:any|a) way|do you think) (?:that )?you (?:could|can) /, 'could you ')
+    .replace(/^(?:(?:would|could|can) you be able to|are you able to|would it be possible for you to|would you be so kind as to) /, 'could you ')
+    .replace(/^((?:can|could|would|will) you )(?:(?:please|kindly|go ahead and|just) )+/, '$1')
     .replace(/^(?:would it be possible (?:for me )?to|can you let me|could you let me) /, 'let me ')
+    .replace(/^i (?:(?:would|d) (?:really )?(?:like|love)|want|need) you to /, 'please ')
+    .replace(/\b(?:do|make|arrange|initiate) (?:a |the )?transfer(?: for me)?(?= (?:over )?(?:to|with|please)\b|$)/, 'transfer me')
+    .replace(/^(?:i (?:would like|d like|want)|(?:can|could|may) i (?:get|have)) a transfer\b/, 'transfer me')
+    .replace(/^i (?:would like|d like|want) to be put through to /, 'put me through to ')
+    .replace(/\bget (me|us) (?:connected|transferred) /, 'connect $1 ')
+    .replace(/\bget (me|us) (through to|in touch with) /, 'put $1 $2 ')
+    .replace(/\b(?:have a (?:chat|conversation)|chat) with /, 'talk with ')
+    .replace(/^(?:could you |can you |please )?(?:please )?let me /, 'let me ')
     .replace(/^(?:would|could) you mind (transferring|connecting|switching) /, (_, verb: string) =>
       (verb === 'transferring' ? 'transfer' : verb === 'connecting' ? 'connect' : 'switch') + ' ')
     .replace(/\bi wanna\b/, 'i want to')
     .replace(/\bi (?:want|would like|d like) to be (transferred|connected|switched) /, (_, verb: string) =>
       (verb === 'transferred' ? 'transfer' : verb === 'connected' ? 'connect' : 'switch') + ' me ');
-  if (current) {
-    const name = guideKey(current);
-    for (const prefix of [name, ...shortNames(name)]) {
-      if (key.startsWith(prefix + ' ')) return key.slice(prefix.length + 1);
-    }
-  }
-  return key;
 }
 // Keep sentence boundaries until we have identified the request. A later
 // explanation ("I want to talk to him about ...") must not replace a name.
 // Speech recognition sometimes omits punctuation or repeats a question start.
-const directQuestion = /\b(?:(?:can|could|may) i (?:please )?(?:talk|speak) (?:to|with)|(?:can|could|would|will) you (?:please )?(?:transfer|connect|switch|pass|put) (?:me|us))\b/i;
+// These openers only locate a possible request. startsWithRequest still has
+// to validate the rest, including the verb, destination and any cancellation.
+const directQuestion = /\b(?:(?:can|could|may) i (?:please )?(?:talk|speak|chat) (?:to|with)|(?:can|could|would|will) you (?:please )?(?:transfer|connect|switch|pass|put|get|make|do|arrange|initiate|mind)|i(?:['’]m| (?:am|was)) (?:just )?(?:wondering if|hoping)|i(?:['’]d (?:like|love)| (?:would (?:like|love)|want|need)) (?:you )?to|would it be possible|is there (?:any|a) way you|if you (?:can|could|would) (?:please )?(?:transfer|connect|switch|pass|put|get))\b/i;
 const cancellation = /^(?:(?:actually|please|oh|on second thought) )*(?:no|stop|wait|hold on|cancel|forget it|scratch that|stay|never mind|nevermind|not now|not yet|don t|dont|do not|i changed my mind)\b/;
 
 function requestInClause(clause: string, current: string): string {
@@ -99,14 +118,20 @@ function requestInClause(clause: string, current: string): string {
   const before = clause.slice(0, match.index).trimEnd();
   const prefix = transferKey(before);
   if (/["“‘']$/.test(before) ||
-      /\b(?:said|asked|says|asks|say|quote|phrase|example|repeat|suppose|imagine|what if|whether|or)\b/.test(prefix) ||
-      /\b(?:don t|dont|never|not|not ready|do not|if|when|how|why)$/.test(prefix)) return '';
+      /\b(?:said|asked|says|asks|say|quote|phrase|example|repeat|suppose|imagine|what if|whether|or|wonder|wondered|wondering|hypothetical|hypothetically|pretend|supposed to|told me to)\b/.test(prefix) ||
+      (/^if\b/i.test(match[0]) && /\b(?:what|tell|know|sure|see|check|ask|question|curious|whether|only|even|happen|mind|happens)\b/.test(prefix)) ||
+      /\b(?:don t|dont|never|not|not ready|do not|if|when|how|why|until|unless|before|pretend|unsure)$/.test(prefix) ||
+      // First-person wishes can occur inside speculation or reported speech.
+      (/^i\b/i.test(match[0]) && /\b(?:don t|dont|never|not|if|when|maybe|might|sure|think|thought|supposed|told|yesterday)\b/.test(prefix))) return '';
   const request = clause.slice(match.index);
   return startsWithRequest(request, current) ? request : '';
 }
 
 function requestClauses(text: string, current: string): string[] {
-  const spoken = text.trim();
+  const spoken = text.trim()
+    // A transcription pause between a transfer verb and its name isn't a
+    // sentence boundary. Do not join complete commands across real pauses.
+    .replace(/\b(to|with|through)\s*(?:\.{2,}|…|—)\s*/gi, '$1 ');
   if (!spoken) return [];
   // Exclude titles such as "Mr. Twain" from the sentence boundaries.
   const clauses = spoken.split(/(?<=[!?;])\s*|(?<!\b(?:mr|mrs|ms|dr|prof|st)\.)(?<=\.)\s+|\n+/i).slice(-8);
@@ -140,6 +165,7 @@ export function isTransferRequest(s: string, current = ''): boolean {
 function startsWithRequest(s: string, current: string): boolean {
   const v = requestKey(s, current);
   if (/^["“‘']/.test(s) ||
+      /\b(?:maybe later|some other time|tomorrow|later on|after we|before you|instead of|rather than|except for|but first|tell me how|what would happen)\b/.test(v) ||
       /\b(?:not|don t|dont|never|no quiero|ne veux pas|nao quero|nicht|never mind|nevermind|stay here|rather stay|cancel that|actually no|no thanks)\b/.test(v))
     return false;
   if (/\b(?:speak|talk) (?:to|with) (?:you|me|us)\b|\b(?:speak|talk) (?:to|with) someone (?:about|regarding)\b/.test(v))
@@ -172,6 +198,14 @@ function startsWithRequest(s: string, current: string): boolean {
     )
   );
 }
+/** A bare request can accept a pending offer. It never names a new destination. */
+export function requestsConnection(text: string, current = ''): boolean {
+  const request = transferRequestText(text, current);
+  return !!request && /^(?:(?:please|can you|could you|would you|will you|go ahead and) )*(?:transfer|connect|switch|pass) (?:me|us)(?: (?:to|with) (?:him|her|them|that advisor|that guide))?(?: now| please)?(?: why (?:can t|cant|won t) you)?$/.test(
+    requestKey(request, current),
+  );
+}
+
 export function transferReply(s: string): 'yes' | 'no' | null {
   const v = transferKey(s)
     .replace(/^(?:(?:oh|um|uh|well) )+/, '')
@@ -236,11 +270,44 @@ const givenNames = new Map([
   ['frederick', ['fred']],
 ]);
 
-// After deterministic matching failed, a known name must not be guessed
-// from the surname or by the optional topic model (e.g. an opted-out card).
+// A name-free request is a prompt for a spoken choice, not a license for
+// a model to pick a guide. Descriptions with useful detail can still be routed.
+function unnamedGuide(destination: string): boolean {
+  return /^(?:(?:somebody|someone|anyone)(?: else)?|(?:a|a different|another|any other|the next|one of the other) (?:guide|character|person|advisor|expert|avatar)s?|him|her|them|you|me|us|that person|that guide)$/.test(destination);
+}
+
+export function canResolveGuideDescription(text: string, current = ''): boolean {
+  const requests = requestClauses(text, current);
+  if (requests.length !== 1) return false;
+  const target = destinationKey(requestKey(requests[0], current));
+  return !!target && !unnamedGuide(target) &&
+    /^(?:the|a|an|someone who|somebody who|whoever) /.test(target) &&
+    !/\b(?:and|or|except|instead|rather|versus)\b/.test(target);
+}
+
+// Keep ordinary conversation, quoted examples and refusals out of optional
+// routing. A positive result here is never consent to change guides.
+export function maySuggestGuide(text: string, current = ''): boolean {
+  if (requestsConnection(text, current)) return false;
+  if (isTransferRequest(text, current)) return true;
+  const key = transferKey(text);
+  if (transferReply(text) || /^(?:(?:hi|hello|hey|thank you|thanks|goodbye|good morning|how are you|very much|so much|okay|great) ?)+$/.test(key)) return false;
+  if (/\b(?:transfer|switch|connect|pass me|put me|talk to|talk with|speak to|speak with|another guide)\b/.test(key)) {
+    if (/["“]/.test(text) || /\b(?:not|don t|dont|never|cancel|wait|later|stay|no thanks|actually no|never mind|nevermind|quote|example|said|asked|what if|hypothetically|maybe|how (?:can|do|could) i)\b/.test(key)) return false;
+    if (/\b(?:talk|speak) (?:to|with) (?:you|me|us)\b/.test(key)) return false;
+    return true;
+  }
+  return /[?？¿]/.test(text) ||
+    /\b(?:who|what|where|when|why|which|how|recommend|suggest|introduce|tell me|explain|help me|i need|i want|i d like|i would like|i was hoping|could i|could you|can i|can you|guide|expert|advisor|character|avatar)\b/.test(key) ||
+    /[^\u0000-\u007f]/.test(key);
+}
+
+// After deterministic matching failed, never infer a conflicting or opted-out
+// name from its surname or ask the topic model to guess it.
 export function needsNameClarification(question: string, current = '', peers: TalkingCardPeer[] = []): boolean {
   const destination = destinationKey(requestKey(transferRequestText(question, current) || question, current));
   if (!destination) return false;
+  if (unnamedGuide(destination)) return true;
   const first = destination
     .replace(/^(?:dr|doctor|president|mr|mrs|ms|professor) /, '')
     .split(' ')[0];
@@ -370,11 +437,11 @@ function destinationKey(key: string): string | undefined {
   if (!target) return undefined;
   return target
     .split(
-      /\b(?:about|regarding|to discuss|to ask|to create|for my|on this board|by any chance|because|so (?:that )?i|i (?:want|wanted|wanna|need|would like|d like) (?:to )?(?:talk|speak|ask|discuss|hear))\b/,
+      /\b(?:about|regarding|to discuss|to ask|to create|for my|on this board|by any chance|because|so (?:that )?i|(?:and )?i (?:feel like i could|have a question|have something|was curious)|i (?:want|wanted|wanna|need|would like|d like) (?:to )?(?:talk|speak|ask|discuss|hear))\b/,
     )[0]
     .trim()
-    .replace(/^(?:(?:uh|um|please) )+/, '')
-    .replace(/(?: please| right now| now| instead| thanks| thank you| if you can| that would be (?:great|lovely|nice|wonderful)| transfer me to (?:him|her|them))+$/, '');
+    .replace(/^(?:(?:uh|um|please|well|let s see|the one named|the one called|the person named) )+/, '')
+    .replace(/(?: please| right now| right away| now| instead| thanks| thank you| if you can| if possible| if that s (?:ok|okay)| for (?:a |one )?(?:moment|minute|second)| that would be (?:great|lovely|nice|wonderful)| transfer me to (?:him|her|them))+$/, '');
 }
 
 /** Recovery only: corroborate a spoken offer after an unresolved request.
@@ -420,6 +487,12 @@ function matchRequest(request: string, peers: TalkingCardPeer[], current: string
   const target = destinationKey(key);
   const select = (name: string) => transferSelection(name, peers, current);
   let found = target ? select(target) : [];
+  if (target && !found.length) {
+    // A spoken article or title can precede the name. Try the original first
+    // so that speech variants such as "The Door Roosevelt" remain intact.
+    const plain = target.replace(/^(?:(?:the|a|an) )+(?:(?:author|writer|inventor|poet|guide|character|historian) )?/, '');
+    if (plain !== target) found = select(plain);
+  }
   // A request with alternatives is not permission to choose for the visitor.
   if (target && !found.length && /\b(?:and|or)\b/.test(target)) {
     const options = target.split(/ (?:and|or) (?:then )?/);
@@ -434,8 +507,8 @@ function matchRequest(request: string, peers: TalkingCardPeer[], current: string
   }
   // Preserve full names and authored aliases in less structured requests
   // (including other languages). Exclude any topic after a destination.
-  if (!found.length) {
-    const words = ' ' + (target ?? key) + ' ';
+  if (!found.length && target === undefined && !/\b(?:transfer|connect|pass|switch|put|speak|talk|take me)\b/.test(key)) {
+    const words = ' ' + key.split(/\b(?:about|regarding)\b/)[0] + ' ';
     found = peers.filter((p) =>
       [p.name, ...p.aliases].some((n) => {
         const k = guideKey(n);
@@ -561,4 +634,4 @@ export function handoffInstruction(handoff: TalkingCardHandoff, targetName?: str
   ].join('\n');
 }
 export const TRANSFER_VOICE_INSTRUCTION =
-  "Same-board transfers: only when board_transfer_available is true, use request_board_transfer for a NEW request to speak to ANOTHER guide, a question about which guide to ask, or a topic clearly better covered by another guide. Use the visitor's actual question, even if a name sounds misheard. Never offer a transfer to yourself or reprocess the past transfer that brought the visitor to you. A direct request, acceptance of your offer, or name given in reply to a choice already gives permission. Call the tool immediately. Never ask again, require a button, say you are ready to connect, or ask if the visitor is still there. For an unsolicited topic suggestion ask once using the full name. A mere mention of a name is not permission to switch. Follow the tool status. Connecting means STOP speaking. The app displays progress. For choices, ask which name once and never pick for the visitor. Never repeat an offer or add holding messages. After none or a decline, continue the conversation. Without board_transfer_available, never call this tool.";
+  "Same-board transfers: only when board_transfer_available is true, use request_board_transfer for a NEW request to speak to ANOTHER guide, a question about which guide to ask, or a topic clearly better covered by another guide. Use the visitor's actual question, even if a name sounds misheard. Never offer a transfer to yourself or reprocess the past transfer that brought the visitor to you. Polite requests like 'I was wondering if you could connect me' and 'I would like you to do a transfer' count as requests. A direct request, acceptance of your offer, or name given in reply to a choice already gives permission. Call the tool immediately and silently. Never announce or promise a switch yourself. Never ask again, require a button, say you are ready to connect, or ask if the visitor is still there. For an unsolicited topic suggestion ask once using the full name. A mere mention of a name is not permission to switch. Follow the tool status. Connecting means STOP speaking. The app displays progress. For choices, ask which name once and never pick for the visitor. Never repeat an offer or add holding messages. After none, no switch has started. If the visitor clearly wanted another guide, ask which name once. Otherwise, or after a decline, continue the conversation. Without board_transfer_available, never call this tool.";

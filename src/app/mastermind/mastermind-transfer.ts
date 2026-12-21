@@ -1,5 +1,6 @@
 import {
   explicitTransfer,
+  requestsConnection,
   transferRequestText,
   needsNameClarification,
   preferredTransferPeers,
@@ -23,11 +24,7 @@ export function reviewRequest(text: string, current = ''): string {
   return transferRequestText(request, current);
 }
 
-export function requestsConnection(text: string): boolean {
-  return /^(?:(?:please|can you|could you|would you|will you|go ahead and) )*(?:transfer|connect|switch|pass) (?:me|us)(?: (?:to|with) (?:him|her|them|that advisor|that guide))?(?: now| please)?(?: why (?:can t|cant|won t) you)?$/.test(
-    transferKey(reviewRequest(text)),
-  );
-}
+export { requestsConnection };
 
 const surname = (name: string) => {
   const parts = transferKey(name).split(' ');

@@ -825,6 +825,61 @@ describe('TalkingCardConversationComponent', () => {
     f.destroy();
   });
 
+  it('recognizes an indirect request immediately and mutes the old guide before preparation', async () => {
+    const {f,api,user,tool,next,volume,end} = await franklinCall();
+    user('I really enjoyed that, I was wondering if you could connect me with Mr. Theodore Roosevelt.');
+    expect(volume).toHaveBeenCalledWith({volume:0});
+    expect(api.prepare).toHaveBeenCalledOnceWith('board','franklin','theodore');
+    expect((await tool()).status).toBe('connecting');
+    expect(api.route).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    expect(end).toHaveBeenCalledTimes(1);
+    f.destroy();
+  });
+
+  it('asks for a name on a generic request and accepts a spoken name without a button', async () => {
+    const {f,api,user,tool,next} = await franklinCall();
+    user('I would like you to do a transfer to another guide.');
+    expect((await tool()).proposal.kind).toBe('choices');
+    user('Yes.');
+    expect(api.prepare).not.toHaveBeenCalled();
+    user('Teddy, please.');
+    expect((await tool()).status).toBe('connecting');
+    expect(api.route).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    f.destroy();
+  });
+
+  it('never lets a slow description match undo a spoken cancellation', async () => {
+    const {f,c,api,user,tool,roster,next} = await franklinCall();
+    let resolve!: (value:unknown) => void;
+    api.route.and.callFake(() => new Promise(done => { resolve = done; }));
+    user('I was hoping you could connect me to the conservationist.');
+    const lookup = tool();
+    user('No, never mind.');
+    resolve({kind:'explicit',peers:[roster[0]],reason:'conservation'});
+    expect((await lookup).status).toBe('none');
+    expect(c.transferProgress()).toBeFalse();
+    expect(c.transferProposal()).toBeNull();
+    expect(api.prepare).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('asks once for consent on an uncertain name and never lets a classifier grant it', async () => {
+    const {f,api,user,tool,roster,next} = await franklinCall();
+    api.route.and.resolveTo({kind:'explicit',peers:[roster[0]],reason:'possible match'});
+    user('Could you connect me to Teo Ruse Felt?');
+    const result = await tool();
+    expect(result.status).toBe('proposal');
+    expect(result.proposal.kind).toBe('suggestion');
+    expect(api.prepare).not.toHaveBeenCalled();
+    user('Yes, please.');
+    expect((await tool()).status).toBe('connecting');
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    f.destroy();
+  });
+
   it('keeps an explicit spoken confirmation through silence and accepts a polite yes without picking from the board', async () => {
     const {f,c,api,user,agent,tool,next,end} = await franklinCall();
     user('Please transfer me.');

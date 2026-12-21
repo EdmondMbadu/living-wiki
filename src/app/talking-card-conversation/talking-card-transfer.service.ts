@@ -184,7 +184,7 @@ export class TalkingCardTransferService {
         getFirebaseFunctions(),
         'talkingCardTransfer',
         // Never leave a muted call waiting on the SDK's long default timeout.
-        { timeout: data['action'] === 'route' ? 8_000 : 12_000 },
+        { timeout: data['action'] === 'route' ? 4_500 : 10_000 },
       )(data)
     ).data;
   }
