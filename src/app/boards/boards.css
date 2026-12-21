@@ -230,6 +230,12 @@
   background: #fff0e7;
 }
 
+.board-translation-status__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
 .board-translation-status > .material-symbols-outlined {
   color: var(--accent);
   font-size: 1.45rem;
@@ -5835,6 +5841,7 @@
     grid-template-columns: auto minmax(0, 1fr);
   }
 
+  .board-translation-status__actions,
   .board-translation-status button {
     grid-column: 1 / -1;
     width: 100%;

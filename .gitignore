@@ -40,6 +40,7 @@ testem.log
 /typings
 __screenshots__/
 public/runtime-config.js
+.architect-live-calls/
 .env
 .env.*
 !.env.example

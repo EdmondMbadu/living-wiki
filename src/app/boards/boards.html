@@ -1534,17 +1534,17 @@
                     <small i18n>The original stays available while we prepare it.</small>
                   }
                 </span>
+                <button type="button" (click)="showOriginalBoard($event)" i18n>Show original</button>
               } @else if (boardTranslationError(); as translationError) {
                 <span class="material-symbols-outlined" aria-hidden="true">error</span>
                 <span>
                   <strong i18n>Translation unavailable</strong>
                   <small>{{ translationError }}</small>
                 </span>
-                <button
-                  type="button"
-                  (click)="selectBoardTranslation(boardTranslationTarget() || 'en', $event)"
-                  i18n
-                >Try again</button>
+                <div class="board-translation-status__actions">
+                  <button type="button" (click)="showOriginalBoard($event)" i18n>Show original</button>
+                  <button type="button" (click)="selectBoardTranslation(boardTranslationTarget() || 'en', $event)" i18n>Try again</button>
+                </div>
               } @else if (boardTranslationActive()) {
                 <span class="material-symbols-outlined" aria-hidden="true">translate</span>
                 <span>

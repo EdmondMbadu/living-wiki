@@ -6,11 +6,29 @@ import {
   boardTranslationLanguageForRoute,
   isBoardTranslationLanguage,
   normalizeBoardTranslationResult,
+  readBoardTranslationStream,
 } from './board-translation';
 import { SUPPORTED_LOCALES, supportedLocale } from '../i18n/locales';
 import { CONTENT_LANGUAGES, contentLanguageForLocale } from '../../../functions/src/content-language';
 
 describe('board translation overlay', () => {
+  it('handles streamed progress and a cached final result with no progress', async () => {
+    for (const chunks of [[], ['heading', 'card']]) {
+      const progress: unknown[] = [];
+      const stream = (async function* () { yield* chunks; })();
+      const data = Promise.resolve('complete');
+      expect(await readBoardTranslationStream({stream, data}, value => progress.push(value))).toBe('complete');
+      expect(progress).toEqual(chunks);
+    }
+  });
+
+  it('leaves the loading state when the stream closes without a result', async () => {
+    const stream = (async function* () { yield 'partial'; })();
+    const data = new Promise<never>(() => {});
+    await expectAsync(readBoardTranslationStream({stream, data}, () => {}))
+      .toBeRejectedWithError(/without a final result/);
+  });
+
   it('uses the same native language names as the site language switcher', () => {
     for (const language of BOARD_TRANSLATION_LANGUAGES.filter((item) => SUPPORTED_LOCALES.some((locale) => locale.language === item.id))) {
       expect(language.label).toBe(supportedLocale(language.id).label);

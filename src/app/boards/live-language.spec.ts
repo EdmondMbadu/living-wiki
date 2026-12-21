@@ -32,6 +32,7 @@ describe('Live visitor language', () => {
       liveCardTranslations: signal({}), liveCardTranslationCache: new Map(), liveTranslationPartial: signal(false), liveTranslationQueue: new LiveTranslationQueue(),
       liveDesiredCardIds: new Set(['one','two']), liveTranslationSession: 'board-123:v1:de',
       stackDirectView: signal(true), liveLanguageOpen: signal(false), liveLanguageFirstVisit: signal(false), liveLanguageInitial: signal('en'),
+      boardTranslationMenuOpen: signal(false),
       stackPlaying: signal(false), boardTranslationRun: 0, boardTranslationRequestKey: '',
       route: { snapshot: { queryParamMap: { get: () => null } } }, teamContextId: signal(''), localeId: 'en-US',
       boardTranslationLoading: signal(false), boardTranslationError: signal(null),
@@ -103,18 +104,27 @@ describe('Live visitor language', () => {
 
   it('keeps an English board original through Live entry and return without starting translation', async () => {
     const c = harness();
-    c.originalSelectedBoard.update((board: any) => ({...board, description: 'This is the story of our city and the people who lived here.'}));
+    c.originalSelectedBoard.update((board: any) => ({...board,
+      description: 'This is the story of our city and the people who lived here.',
+      cards: [{id:'verne', notes:'As a writer, he served as a guide, as a teacher and as a friend.'}]}));
     c.originalBoardIsEnglish = () => boardAlreadyInEnglish(c.originalSelectedBoard());
     spyOn(Storage.prototype, 'getItem').and.returnValue('en');
+    spyOn(Storage.prototype, 'setItem');
+    c.requestBoardTranslation = jasmine.createSpy('translate board');
     c.initializeLiveLanguage();
     expect(c.boardTranslationTarget()).toBeNull();
     expect(c.boardTranslationLoading()).toBeFalse();
+    c.selectLiveLanguage('en');
+    expect(c.router.navigate).toHaveBeenCalledWith([], jasmine.objectContaining({queryParams:{contentLang:'original'}}));
     c.stopSongPreview = jasmine.createSpy('stop song'); c.stackShareDialogOpen = signal(false);
     c.boardViewRoute = () => ['/boards', 'board-123'];
     c.closeStackView(c.originalSelectedBoard());
     expect(c.router.navigate).toHaveBeenCalledWith(['/boards', 'board-123'], {queryParams: {contentLang: 'original'}});
     c.requestedCardId = signal('');
     await c.syncRequestedBoardTranslation();
+    c.selectBoardTranslation('en');
+    expect(c.router.navigate.calls.mostRecent().args[1].queryParams).toEqual({contentLang:'original'});
+    expect(c.requestBoardTranslation).not.toHaveBeenCalled();
     expect(c.boardTranslationLoading()).toBeFalse();
     expect(c.boardTranslationRequestKey).toBe('');
     expect(c.boardTranslationResult()).toBeNull();
@@ -138,6 +148,51 @@ describe('Live visitor language', () => {
     c.originalBoardIsEnglish = () => true;
     c.syncBoardTranslationLanguage('fr');
     expect(c.boardTranslationTarget()).toBe('fr');
+  });
+
+  it('restores the full original after a failed stream and permits an explicit retry', async () => {
+    const c = harness(); c.stackDirectView.set(false); c.requestedCardId = signal('');
+    c.selectedBoardId = signal('board-123'); c.boardTranslationCache = new BoardTranslationCache(null);
+    const translated = result('one').data;
+    spyOn(console, 'error');
+    c.requestBoardTranslation = jasmine.createSpy('translate').and.callFake(async (_id:string, _lang:string, progress:(v: unknown)=>void) => {
+      progress({...translated, totalSegmentCount:2});
+      expect(c.boardTranslationResult()?.changed).toBeTrue();
+      throw new Error('Interrupted translation');
+    });
+    await c.syncRequestedBoardTranslation();
+    expect(c.boardTranslationError()).toBeTruthy();
+    expect(c.boardTranslationLoading()).toBeFalse();
+    expect(c.boardTranslationProgress()).toEqual({completed:0,total:0});
+    expect(c.boardTranslationResult()).toBeNull();
+    expect(c.boardTranslationTarget()).toBe('de');
+    c.requestBoardTranslation.and.resolveTo(translated);
+    await c.syncRequestedBoardTranslation();
+    expect(c.boardTranslationComplete()).toBeTrue();
+    expect(c.boardTranslationError()).toBeNull();
+    expect(c.boardTranslationResult().changed).toBeTrue();
+  });
+
+  it('discards pending board and Live work when the reader chooses Original', async () => {
+    const c = harness(); c.stackDirectView.set(false); c.requestedCardId = signal('');
+    c.selectedBoardId = signal('board-123'); c.boardTranslationCache = new BoardTranslationCache(null);
+    c.liveCardTranslations.set({one:result('one').data});
+    let reject!: (error:Error)=>void;
+    c.requestBoardTranslation = (_id:string, _lang:string, progress:(v:unknown)=>void) => {
+      progress({...result('one').data, totalSegmentCount:2});
+      return new Promise((_done,fail)=>{ reject=fail; });
+    };
+    const pending = c.syncRequestedBoardTranslation();
+    c.showOriginalBoard();
+    reject(new Error('Cancelled'));
+    await pending;
+    expect(c.boardTranslationTarget()).toBeNull();
+    expect(c.boardTranslationError()).toBeNull();
+    expect(c.boardTranslationLoading()).toBeFalse();
+    expect(c.boardTranslationProgress()).toEqual({completed:0,total:0});
+    expect(c.boardTranslationResult()).toBeNull();
+    expect(c.liveCardTranslations()).toEqual({});
+    expect(c.liveTranslationSession).toBe('');
   });
 
   it('shows a section before the final response, then restores it without another request', async () => {

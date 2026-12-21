@@ -106,9 +106,12 @@ export function detectBoardSourceLanguage(text: string): ContentLanguage {
   const frenchSignals = normalized.match(
     /(?:[àâçéèêëîïôùûüÿœæ]|\b(?:le|la|les|des|une|avec|pour|dans|sur|est|sont|et|du|au|aux|ce|cette|ces|vous|nous)\b)/gu,
   )?.length ?? 0;
-  const portugueseSignals = normalized.match(
-    /(?:[ãõ]|\b(?:não|uma|você|vocês|com|para|pelo|pela|pelos|pelas|também|está|estão|sobre|seu|sua|seus|suas|os|as|dos|das)\b)/gu,
-  )?.length ?? 0;
+  // English prose often repeats "as". Count it as a Portuguese article only
+  // with independent evidence, and don't count the .com in a URL as "com".
+  const portugueseMatches = normalized.match(
+    /(?:[ãõ]|(?<![.\p{L}])(?:não|uma|você|vocês|com|para|pelo|pela|pelos|pelas|também|está|estão|sobre|seu|sua|seus|suas|os|as|dos|das)(?!\p{L}))/gu,
+  ) ?? [];
+  const portugueseSignals = portugueseMatches.some((word) => word !== 'as') ? portugueseMatches.length : 0;
   // Words and marks that are Spanish but not Portuguese or French, so the
   // three Romance languages do not steal each other's boards.
   const spanishSignals = normalized.match(

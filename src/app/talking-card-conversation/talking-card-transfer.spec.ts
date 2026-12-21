@@ -344,6 +344,50 @@ describe('Same-board transfer continuity', () => {
     }
   });
 
+  it('keeps the named destination across false starts, explanations and speech punctuation', () => {
+    const names = ['Mark Twain', 'Theodore Roosevelt', 'Eleanor Roosevelt', 'Ada Lovelace'];
+    const roster = names.map(name => ({...peer, name, cardId:name, atlasId:name, aliases:[]}));
+    for (const [q, expected] of [
+      ['One second. Can you, can you transfer me to Mark Twain, please? I wanna talk to this about books too.', 'Mark Twain'],
+      ['Well, can you pass me to Teddy Roosevelt? I wanted to talk to him about libraries.', 'Theodore Roosevelt'],
+      ['Wait. Could you put me through to Mr. Twain? I want to talk to him as well.', 'Mark Twain'],
+      ['Can I speak with Marc Twane please I wanted to ask him something', 'Mark Twain'],
+      ['I did not think of that. Can you transfer me to Ada Love Lace? I want to talk to her about Mark Twain.', 'Ada Lovelace'],
+      ['I want to talk to you first. Actually, can I speak to Teddy now?', 'Theodore Roosevelt'],
+      ['Could you please transfer me to Elenor Rosevelt, because I was reading about the president?', 'Eleanor Roosevelt'],
+    ]) {
+      const proposal = explicitTransfer(q, roster, 'Benjamin Franklin');
+      expect(proposal?.kind).withContext(q).toBe('explicit');
+      expect(proposal?.peers.map(p => p.name)).withContext(q).toEqual([expected]);
+    }
+    for (const q of [
+      'I want to talk to you for a little while. What are your thoughts on libraries?',
+      'Yeah, I want to talk to you just for a bit.',
+      'Can I speak to you about Mark Twain?',
+      'The example was “Can you transfer me to Mark Twain?”',
+      'Connect me to Mark Twain. Actually no, stay here.',
+      'Transfer me to Mark Twain? No, wait.',
+      'Could you pass me to Teddy? Never mind.',
+      'Can you connect me with Ada? Not yet.',
+    ]) expect(isTransferRequest(q, 'Benjamin Franklin')).withContext(q).toBeFalse();
+    for (const q of [
+      'Can I talk to Roosevelt? I want to ask about conservation.',
+      'Can you pass me to Teddy or Eleanor? I want to talk to them.',
+      'Can I speak to Mark Twain? Or can I talk to Ada Lovelace?',
+      'Can I talk to Teddy? Could you connect me with Mark Twain?',
+      'Connect me to Mr. Twain and then Eleanor Roosevelt.',
+    ]) expect(explicitTransfer(q, roster)?.kind).withContext(q).toBe('choices');
+  });
+
+  it('recognizes natural approval in either word order and respects a pause or a refusal', () => {
+    for (const q of ['Please, yes.', 'Oh, yes please.', 'Um, yes. Yes, please.', 'Please, go ahead.', 'Yep, please do.'])
+      expect(transferReply(q)).withContext(q).toBe('yes');
+    for (const q of ['Please, no.', 'No. Thanks.', 'No, not yet.', 'Please, stay here.'])
+      expect(transferReply(q)).withContext(q).toBe('no');
+    for (const q of ['Yes, but wait.', 'Please, tell me about him.', 'Yes, I am still here.', '...'])
+      expect(transferReply(q)).withContext(q).not.toBe('yes');
+  });
+
   it('matches only the requested destination and separates nicknames from shared surnames', () => {
     const teddy = {...peer, cardId:'theodore', atlasId:'t', name:'Theodore Roosevelt', aliases:[]};
     const eleanor = {...peer, cardId:'eleanor', atlasId:'e', name:'Eleanor Roosevelt', aliases:[]};
@@ -442,6 +486,16 @@ describe('Same-board transfer continuity', () => {
     });
     f.detectChanges();
     expect(f.nativeElement.textContent).toContain('Say “yes” to connect');
+    const roster = ['Mark Twain','Ada Lovelace','Eleanor Roosevelt','Benjamin Franklin']
+      .map(name => ({...peer,name,cardId:name}));
+    f.componentRef.setInput('peers', roster);
+    f.componentRef.setInput('proposal', {kind:'choices', peers:roster, reason:'Which guide?'});
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('Say the guide’s name');
+    expect(f.nativeElement.querySelectorAll('.transfer-accept').length).toBe(0);
+    f.nativeElement.querySelector('.switch-toggle').click();
+    f.detectChanges();
+    expect(f.nativeElement.querySelectorAll('.guide-list button').length).toBe(4);
     f.componentRef.setInput('busy', true);
     f.detectChanges();
     expect(f.nativeElement.querySelector('.switcher').hidden).toBeTrue();

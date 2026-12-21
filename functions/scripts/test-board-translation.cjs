@@ -98,6 +98,17 @@ assert.equal(
   'fr',
 );
 assert.equal(detectBoardSourceLanguage('A walk through the city with local stories.'), 'en');
+const verneNotes = 'As an author, Verne took us to the sea. His work served as a guide, as a blueprint and as an inspiration.';
+assert.equal(detectBoardSourceLanguage(verneNotes), 'en');
+assert.equal(isOriginalEnglish(extractBoardTranslationSource({
+  title: 'Mastermind', cards: [{id: 'verne', notes: verneNotes}],
+}).segments), true);
+assert.equal(detectBoardSourceLanguage('As soon as the doors open, visit example.com as well.'), 'en');
+assert.equal(detectBoardSourceLanguage('As pessoas visitam as praias e as ruas com seus amigos.'), 'pt');
+assert.equal(isOriginalEnglish(extractBoardTranslationSource({
+  description: verneNotes,
+  cards: [{id:'portuguese', notes:'Você pode conhecer os bairros da cidade e também descobrir sua história.'}],
+}).segments), false);
 assert.equal(
   detectBoardSourceLanguage('Você pode conhecer os bairros da cidade e também descobrir sua história.'),
   'pt',

@@ -26,6 +26,29 @@ export const BOARD_TRANSLATION_SCHEMA_VERSION = 3;
 
 export const isBoardTranslationLanguage = isContentLanguage;
 
+export async function readBoardTranslationStream(
+  response: {stream: AsyncIterable<unknown>; data: Promise<unknown>},
+  onProgress: (value: unknown) => void,
+): Promise<unknown> {
+  // Cancellation can reject data before the iterator observes the error.
+  void response.data.catch(() => undefined);
+  for await (const chunk of response.stream) onProgress(chunk);
+
+  // The callable normally resolves data before closing the stream. A truncated
+  // stream or a plain HTTP error can close it without ever settling data.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      response.data,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Translation ended without a final result.')), 1_000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Localized board links translate their content unless the reader requests the original. */
 export function boardTranslationLanguageForRoute(
   contentLanguage: string | null,

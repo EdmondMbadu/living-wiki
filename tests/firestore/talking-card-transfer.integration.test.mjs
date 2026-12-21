@@ -106,6 +106,7 @@ test('unlisted board routes Franklin to Roosevelt to Twain without a model and r
       'Transfer me to Teddy Roosevelt.', 'May I speak with Teddy?', 'Franklin, let me talk to Theodore Roosevelt.',
       'Could you connect me to Theodor Rosevelt?', 'Switch me over to Teddy Rose felt.',
       'I’d like to be transferred to The Adore Roosevelt, please.',
+      'All right. Can you pass me to Teddy Roosevelt? I wanted to ask him about libraries.',
     ]) {
       const result = await route(q);
       assert.equal(result.kind, 'explicit', q);
@@ -122,6 +123,8 @@ test('unlisted board routes Franklin to Roosevelt to Twain without a model and r
       'That is not the whole story. Anyways, thank you so much. Can I talk to Mark Twain, please?',
       'All right, if you can transfer me to Mark Twain.',
       'Thanks, can I speak with Mark Twane?',
+      'One moment. Can you, can you connect me with Mark Twane? I wanna talk to him as well.',
+      'Hey, can I talk to Mr. Twain? I want to talk to him about Eleanor Roosevelt.',
     ]) {
       const result = await route(question, 'theodore');
       assert.equal(result.kind, 'explicit', question);

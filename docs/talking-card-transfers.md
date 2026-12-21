@@ -10,6 +10,8 @@ The browser and transfer function share a name matcher. Explicit requests can us
 
 A visitor can finish a thought and ask for another guide in the same turn. For example, “I don’t think the library should close early. Can I talk to Mark Twain, please?” routes directly to Twain. The library comment stays in the conversation excerpt without becoming a new question. “All right, if you can transfer me to Mark Twane” also works. A cancellation such as “Actually, no, stay here” in the same turn prevents the switch. The browser regression test follows Franklin → Roosevelt → Twain and requests a return to Franklin with the optional topic matcher offline.
 
+The request can also come first. The app checks individual clauses for a named destination before normalizing punctuation. In “One moment. Can you, can you connect me to Teddy? I want to talk to him about Twain,” the destination stays Teddy. A later pronoun or explanation cannot displace the named request. Two distinct requests in one turn prompt a choice. Asking to speak with the current guide does not open the picker.
+
 The optional topic matcher can fail independently of the directory and preparation steps. If logs show `Optional board guide matching unavailable`, check the provider status separately. Reproduce with the same eligible names and a classifier that fails the test if invoked. When a request remains unresolved, the visitor can name or select a guide without leaving the current call.
 
 `talkingCardTransfer` handles directory, route and prepare operations. Every operation rechecks board visibility/team access, visible card placement and avatar availability. Hidden ancestors, author-only cards and cards with incoming transfers disabled are excluded. Preparation validates the target again immediately before switching. The directory is independent of board visitor memory and is fetched only inside an opened experience, never while initially loading a board.
@@ -42,6 +44,17 @@ Publish the compatible web client before enabling the provider tool. Browser reg
 
 
 ## Smooth voice handoffs
+
+The conversation component starts a named switch from the voice transcript. A second provider tool call for the same turn shares that operation. A confirmed single offer accepts “please, yes” as well as “yes, please.” An actual ambiguity still requires a spoken name. The full directory remains behind the optional picker when there are many choices. A pause does not discard a pending offer. If destination preparation fails while the source is still connected, saying “try again” retries the same target.
+
+### Diagnosing a missed transfer
+
+1. Check the **whole** visitor turn, including false starts and the words after the name. Reproduce with a synthetic equivalent in the shared matcher and the component tests. Check that only the requested destination is passed to `prepare` even when optional routing fails.
+2. Compare the latest spoken question with the current offer. A single named suggestion accepts consent. A list of choices waits for a name. A `none` result after consent means there was no matching pending action. Check whether the guide asked for confirmation while the app expected a name.
+3. Verify a new voice session for the target card and the incoming handoff. An HTTP 200, a visible button, a normal disconnect or a provider label of “success” alone does not establish that the visitor reached the next guide. The old connection can close before its tool result arrives.
+4. Inspect `Optional board guide matching unavailable` separately. Its numeric status comes from the optional topic provider. A named guide, a spoken approval of an existing offer, and a spoken retry should all work without this provider. Keep test transcripts synthetic and never include visitor content in logs.
+
+### Names and consent
 
 The app checks names against eligible guides before calling the optional topic matcher. A small spelling difference or word split can still match a direct request or a reply to a guide choice. For example, “Theodor Rosevelt” and “Teddy Rose felt” both select Theodore. “Rosevelt” by itself still asks which Roosevelt, and an agent guessing a first name cannot make that decision. The visitor can answer “I meant Eleanor, please.”
 

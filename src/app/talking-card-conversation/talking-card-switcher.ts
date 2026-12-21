@@ -58,13 +58,14 @@ import {
             <p>{{ p.reason || 'Another guide on this board may be able to help.' }}</p>
             @if (voice() && p.kind === 'suggestion' && p.peers.length === 1) {
               <small class="voice-hint"
-                >Say “yes” to connect, or “no” to stay here. You can also choose below.</small
+                >Say “yes” to connect, or “no” to stay here.</small
               >
             } @else if (voice()) {
-              <small class="voice-hint">Say a name or choose below. Say “no” to stay here.</small>
+              <small class="voice-hint">Say the guide’s name to connect. Say “no” to stay here.</small>
             }
             <div class="transfer-options">
-              @for (peer of p.peers; track peer.cardId) {
+              <!-- Keep the full directory in the picker above when a voice request needs a name. -->
+              @for (peer of voice() && p.peers.length > 3 ? [] : p.peers; track peer.cardId) {
                 <button
                   class="transfer-accept"
                   type="button"

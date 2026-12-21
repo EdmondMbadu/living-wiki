@@ -130,6 +130,7 @@ import {
   boardTranslationLanguageName,
   isBoardTranslationLanguage,
   normalizeBoardTranslationResult,
+  readBoardTranslationStream,
   type BoardTranslationLanguage,
   type BoardTranslationResult,
   type BoardTranslationSegment,
@@ -15316,7 +15317,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     this.liveLanguageOpen.set(false);
     this.liveLanguageWasPlaying = false;
     this.liveResumePlayback = resume;
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { contentLang: language }, queryParamsHandling: 'merge', replaceUrl: true });
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { contentLang: this.boardTranslationTarget() ?? 'original' }, queryParamsHandling: 'merge', replaceUrl: true });
     void this.syncLiveFrameTranslation();
     requestAnimationFrame(() => document.getElementById('live-language-trigger')?.focus());
   }
@@ -15362,7 +15363,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
         changed: Object.values(this.liveCardTranslations()).some((item) => item.changed) });
       this.boardTranslationVersion.set(board.updatedAt);
       console.debug('Live card text ready', { cardId, language, cached: result.cached, durationMs: Math.round(performance.now() - started) });
-    }, () => this.liveTranslationSession === session && this.liveDesiredCardIds.has(cardId), foreground);
+    }, () => this.stackDirectView() && this.liveTranslationSession === session && this.liveDesiredCardIds.has(cardId), foreground);
   }
 
   private requestLiveCardTranslation(boardId: string, cardId: string, targetLanguage: BoardTranslationLanguage): Promise<{ data: unknown }> {
@@ -15487,19 +15488,21 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
 
     const targetLocale = SUPPORTED_LOCALES.find((locale) => locale.language === language) ?? supportedLocale(this.localeId);
     try { window.localStorage.setItem(LOCALE_STORAGE_KEY, targetLocale.id); } catch { /* The selection still works without storage. */ }
+    this.syncBoardTranslationLanguage(language);
+    // Carry the resolved choice across locale reloads and Live transitions.
+    const contentLang = this.boardTranslationTarget() ?? 'original';
     const currentLocale = supportedLocale(this.localeId);
     if (targetLocale.id !== currentLocale.id) {
       const query = new URLSearchParams(window.location.search);
-      query.set('contentLang', language);
+      query.set('contentLang', contentLang);
       const targetPath = localizedPath(window.location.pathname, targetLocale);
       window.location.assign(`${targetPath}?${query.toString()}${window.location.hash}`);
       return;
     }
 
-    this.syncBoardTranslationLanguage(language);
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { contentLang: language },
+      queryParams: { contentLang },
       queryParamsHandling: 'merge',
     });
     void this.syncRequestedBoardTranslation();
@@ -15509,17 +15512,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     event?.preventDefault();
     event?.stopPropagation();
     this.closeBoardTranslationMenu();
-    this.stopStackPlayback();
-    this.boardTranslationRun += 1;
-    this.boardTranslationRequestKey = '';
-    this.boardTranslationAbort?.abort();
-    this.boardTranslationStreaming.set(false);
-    this.boardTranslationComplete.set(false);
-    this.boardTranslationTarget.set(null);
-    this.boardTranslationResult.set(null);
-    this.boardTranslationVersion.set('');
-    this.boardTranslationError.set(null);
-    this.boardTranslationLoading.set(false);
+    this.syncBoardTranslationLanguage('original');
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { contentLang: 'original' },
@@ -15533,7 +15526,8 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       contentLanguage, this.teamContextId() ? 'en-US' : this.localeId,
     );
     const target = requested === 'en' && this.originalBoardIsEnglish() ? null : requested;
-    if (target === this.boardTranslationTarget()) return;
+    if (target === this.boardTranslationTarget()
+      && (target || (!this.boardTranslationError() && !this.boardTranslationLoading() && !this.boardTranslationResult()))) return;
     this.boardTranslationAbort?.abort();
     this.boardTranslationStreaming.set(false);
     this.boardTranslationComplete.set(false);
@@ -15634,6 +15628,11 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
         boardId: board.id,
         targetLanguage,
       });
+      // A failed stream can leave a mixture of translated and original fields.
+      // Keep the selection available for retry, but show the intact original.
+      this.boardTranslationResult.set(null);
+      this.boardTranslationVersion.set('');
+      this.boardTranslationProgress.set({completed: 0, total: 0});
       const code = error instanceof FirebaseError ? error.code : '';
       this.boardTranslationError.set(
         code.includes('resource-exhausted')
@@ -15654,14 +15653,13 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   private async requestBoardTranslation(boardId: string, targetLanguage: BoardTranslationLanguage, onProgress: (value: unknown) => void): Promise<unknown> {
     const controller = new AbortController();
     this.boardTranslationAbort = controller;
-    const callable = httpsCallable<{boardId: string; targetLanguage: BoardTranslationLanguage}, unknown, unknown>(this.functions!, 'translateBoard', {timeout: 300_000});
-    const response = await callable.stream({boardId, targetLanguage}, {signal: controller.signal});
-    // The final promise can reject before the async iterator finishes on cancellation.
-    void response.data.catch(() => undefined);
+    const timeout = setTimeout(() => controller.abort(), 300_000);
     try {
-      for await (const chunk of response.stream) onProgress(chunk);
-      return await response.data;
+      const callable = httpsCallable<{boardId: string; targetLanguage: BoardTranslationLanguage}, unknown, unknown>(this.functions!, 'translateBoard');
+      const response = await callable.stream({boardId, targetLanguage}, {signal: controller.signal});
+      return await readBoardTranslationStream(response, onProgress);
     } finally {
+      clearTimeout(timeout);
       controller.abort();
       if (this.boardTranslationAbort === controller) this.boardTranslationAbort = null;
     }
@@ -16666,6 +16664,9 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   closeStackView(board: Board): void {
     this.stopSongPreview();
     this.stopStackPlayback();
+    this.liveLanguageOpen.set(false);
+    this.liveLanguageWasPlaying = false;
+    this.liveTranslationSession = '';
     this.stackDirectView.set(false);
     this.stackShareDialogOpen.set(false);
     void this.router.navigate(this.boardViewRoute(board), {

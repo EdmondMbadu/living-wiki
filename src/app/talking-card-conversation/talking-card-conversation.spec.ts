@@ -788,7 +788,7 @@ describe('TalkingCardConversationComponent', () => {
     ben.f.destroy();
     const teddy = await open('theodore');
     teddy.agent('I can connect you with Benjamin Franklin. Would you like to speak with Benjamin Franklin?');
-    teddy.user('I don’t think libraries should close early. Anyways, thank you so much. Can I talk to Mark Twain, please?');
+    teddy.user('I don’t think libraries should close early. One moment. Can you, can you transfer me to Mark Twain, please? I wanna talk to him about this too.');
     expect(prepare.calls.allArgs()).toEqual([['board','benjamin','theodore'],['board','theodore','mark']]);
     expect((await teddy.tool()).status).toBe('connecting');
     expect(teddy.next).toHaveBeenCalledOnceWith('mark');
@@ -804,13 +804,84 @@ describe('TalkingCardConversationComponent', () => {
     expect(arrival.handoff?.previous?.[0].name).toBe('Benjamin Franklin');
     expect(arrival.handoff?.question).toBe('');
     expect(arrival.handoff?.turns.at(-1)?.text).toContain('libraries should close early');
-    expect(JSON.stringify(arrival.handoff?.turns)).not.toContain('talk to Mark Twain');
+    expect(JSON.stringify(arrival.handoff?.turns)).not.toContain('transfer me to Mark Twain');
     mark.user('All right, if you can transfer me to Benjamin Franklin.');
     expect((await mark.tool()).status).toBe('connecting');
     expect(mark.next).toHaveBeenCalledOnceWith('benjamin');
     expect(prepare).toHaveBeenCalledTimes(3);
     expect(route).not.toHaveBeenCalled();
     mark.f.destroy();
+  });
+
+  it('starts a voice transfer on the named clause alone without a provider tool call, board click or classifier', async () => {
+    const {f,api,user,next,end} = await franklinCall();
+    user('I want.');
+    user('Wait a moment. Could you, could you pass me to Teddy Roosevelt? I wanted to talk to him as well.');
+    expect(api.prepare).toHaveBeenCalledOnceWith('board','franklin','theodore');
+    await f.whenStable();
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(api.route).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('keeps an explicit spoken confirmation through silence and accepts a polite yes without picking from the board', async () => {
+    const {f,c,api,user,agent,tool,next,end} = await franklinCall();
+    user('Please transfer me.');
+    expect((await tool()).proposal.kind).toBe('choices');
+    agent('I would be happy to connect you with Mr. Roosevelt. Please confirm you would like to speak with Theodore Roosevelt, and I shall arrange the call.');
+    expect(c.transferProposal()?.kind).toBe('suggestion');
+    expect(c.transferProposal()?.peers.map(p => p.cardId)).toEqual(['theodore']);
+    user('...');
+    user('Please, yes.');
+    expect((await tool()).status).toBe('connecting');
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    expect(api.prepare).toHaveBeenCalledTimes(1);
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(api.route).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('does not ask the visitor to choose a guide when they ask to stay with the speaker', async () => {
+    const {f,c,api,user,tool} = await franklinCall();
+    user('I want to talk to you for a bit. Can you explain your library project?');
+    expect((await tool()).status).toBe('none');
+    expect(c.transferProposal()).toBeNull();
+    expect(api.prepare).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('can confirm a corroborated name after a failed lookup without accepting a different guide', async () => {
+    const {f,c,api,user,agent,tool,next} = await franklinCall();
+    user('Connect me to the guide Teddy Rose Felt from New York.');
+    expect((await tool()).proposal.kind).toBe('choices');
+    agent('Please confirm you would like to speak with Eleanor Roosevelt.');
+    expect(c.transferProposal()?.kind).toBe('choices');
+    agent('Please confirm that you would like to speak with Theodore Roosevelt and I will put you through.');
+    expect(c.transferProposal()?.kind).toBe('suggestion');
+    expect(c.transferProposal()?.peers.map(p => p.cardId)).toEqual(['theodore']);
+    expect(next).not.toHaveBeenCalled();
+    user('Please, yes.');
+    expect((await tool()).status).toBe('connecting');
+    expect(api.prepare).toHaveBeenCalledOnceWith('board','franklin','theodore');
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    f.destroy();
+  });
+
+  it('can retry a failed voice connection by speaking without pressing Try again', async () => {
+    const {f,api,roster,user,tool,next,end} = await franklinCall();
+    api.prepare.and.rejectWith(Error('Unavailable'));
+    user('Let me speak to Teddy.');
+    await tool();
+    expect(next).not.toHaveBeenCalled();
+    api.prepare.and.resolveTo({peer:roster[0],source:{name:'Benjamin Franklin'},privateSource:false});
+    user('Could you try again, please?');
+    expect((await tool()).status).toBe('connecting');
+    expect(api.prepare.calls.allArgs()).toEqual([['board','franklin','theodore'],['board','franklin','theodore']]);
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(api.route).not.toHaveBeenCalled();
+    f.destroy();
   });
 
   it('waits for the real roster, then hands off Franklin to Teddy once for transcript and tool together', async () => {

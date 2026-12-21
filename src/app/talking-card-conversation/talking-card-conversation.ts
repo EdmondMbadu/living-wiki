@@ -6,7 +6,7 @@ import { isTransferResponse, namedAdvisor, requestsConnection, retryAdvisor, rev
 import type { ReviewCredential, ReviewExpert, ReviewTurn } from '../../../functions/src/mastermind-model';
 import { TalkingCardTransferService, type TransferArrival } from './talking-card-transfer.service';
 import { TalkingCardSwitcher } from './talking-card-switcher';
-import { explicitTransfer, needsNameClarification, transferChoice, transferRequestText, isTransferControlText, transferKey, cleanHandoff, conversationTurns, handoffInstruction, transferReply, TRANSFER_VOICE_INSTRUCTION, type TransferTurn, type TalkingCardPeer, type TalkingCardTransferProposal } from '../../../functions/src/talking-card-transfer-model';
+import { corroboratesTransferOffer, explicitTransfer, needsNameClarification, transferChoice, transferRequestText, isTransferControlText, isTransferRetry, isVoicePause, transferKey, cleanHandoff, conversationTurns, handoffInstruction, transferReply, TRANSFER_VOICE_INSTRUCTION, type TransferTurn, type TalkingCardPeer, type TalkingCardTransferProposal } from '../../../functions/src/talking-card-transfer-model';
 import { CardProgress } from '../card-progress/card-progress';
 import type { CommunitySummary, CommunityStatus } from '../../../functions/src/community-summary-model';
 import { InterviewService } from '../interview/interview.service';
@@ -593,14 +593,20 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.transferOfferAnnounced = false;
     if (spoken) {
       const options = peers.length <= 3 ? ' Choices: ' + JSON.stringify(peers.map(p => p.name)) : '';
-      try { this.voiceConversation?.sendContextualUpdate('Ask only which ' + role + ' the visitor wants.' + options + ' The app connects them when they name one.'); } catch {}
+      try { this.voiceConversation?.sendContextualUpdate('Ask only which ' + role + ' the visitor wants.' + options + ' Wait for a spoken name. Do not guess, ask for a yes, or require a click.'); } catch {}
     }
   }
 
   async considerTransfer(question:string, spoken=false):Promise<boolean> {
     if (this.interviewSession() || this.communitySummary()) return false;
     if (this.outgoingTransfer || this.transferring() || this.destroyed || this.conversationStage()!=='conversation') return false;
+    if (spoken && isVoicePause(question)) return false;
     if (this.failedTransferCard) {
+      if (isTransferRetry(question) || requestsConnection(question)) {
+        this.discardPrivateTransferTurn(question);
+        await this.continueWithPeer(this.failedTransferCard);
+        return true;
+      }
       this.failedTransferCard = '';
       this.transferError.set('');
       this.transferHandoffTurns = null;
@@ -668,7 +674,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     }
     // Document questions belong only to the private review. Named and next
     // advisor switches above still work without asking the board to route them.
-    if ((review && !command) || reply === 'no') return false;
+    if ((review && !command) || reply) return false;
     // Don't route the substantive question that brought the visitor here back to the old guide.
     if(!command && question===this.lastTransferQuestion)return false;
     this.lastTransferQuestion=question;
@@ -821,7 +827,10 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.voiceAwaitingReply.set(false);
       if(!this.destroyed) {
         this.failedTransferCard = cardId;
-        this.transferError.set('The connection could not be prepared. Stay here, try again, or choose another guide.');
+        this.transferError.set(this.voiceStatus() === 'connected'
+          ? 'The connection failed. Say “try again” or name another guide.'
+          : 'The connection could not be prepared. Stay here, try again, or choose another guide.');
+        try { this.voiceConversation?.sendContextualUpdate('The connection failed. You are still here. The visitor can say “try again” or name another guide. No click is needed.'); } catch {}
       }
       try { this.voiceConversation?.setVolume({volume:1}); } catch {}
       this.transferService.cancel();
@@ -1471,9 +1480,15 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
             if (this.messages().at(-1)?.role === 'user') await this.evaluateVoiceTransfer(question, true);
             const connecting=this.outgoingTransfer||this.transferring();
             const proposal=this.transferProposal();
+            if (!connecting && this.failedTransferCard) {
+              return JSON.stringify({status:'retry',instruction:'The connection failed. Stay with the visitor. They can say “try again” or give another name without clicking.'});
+            }
             if (!connecting && proposal?.kind === 'choices') {
               const role = this.reviewSession() ? 'advisor' : 'guide';
-              return JSON.stringify({status:'proposal',proposal,instruction:'Ask which ' + role + ' the visitor means. Do not pick for them. A name is enough to connect.'});
+              // The full picker is for browsing. Sending every card as a set of
+              // plausible matches led the voice agent to invent a yes/no offer.
+              const choices = proposal.peers.length <= 3 ? proposal.peers.map(({name, kind}) => ({name, kind})) : [];
+              return JSON.stringify({status:'proposal',proposal:{...proposal,peers:choices},instruction:'Ask which ' + role + ' the visitor means. Wait for a spoken name. Do not pick one, ask for confirmation, or tell them to click.'});
             }
             return JSON.stringify({status:connecting?'connecting':proposal?'proposal':'none',proposal:connecting?null:proposal,instruction:connecting?'Stop speaking now. The approved transfer is automatic and the app displays its progress. Do not ask for confirmation, a button click, or say please wait.':proposal?this.transferOfferAnnounced?'This offer was already spoken. Do not repeat it or add holding messages. The visitor can answer yes or name their chosen guide.':'Offer the suggested guide once. A spoken yes or guide name connects automatically. Do not require a button.':'Continue as your current character. No new transfer is pending; never offer to transfer the visitor to yourself.'});
           },
@@ -1565,10 +1580,11 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
           if (attempt !== this.voiceAttempt) return;
           if (this.transferring() || this.outgoingTransfer) return;
           const text=String(message ?? '').trim();
+          if (role === 'user' && (this.transferProposal() || this.failedTransferCard) && isVoicePause(text)) return;
           this.handleVoiceMessage(role === 'agent' ? 'agent' : 'user', text);
           if(!this.communitySummary() && !this.interviewSession() && role!=='agent' && text){
             clearTimeout(this.transferTimer);
-            if (this.transferCommand(text) || this.transferProposal() || transferReply(text) && this.transferEvaluation) {
+            if (this.transferCommand(text) || this.transferProposal() || this.failedTransferCard || transferReply(text) && this.transferEvaluation) {
               void this.evaluateVoiceTransfer(text).catch(() => undefined);
             } else this.transferTimer=setTimeout(()=>{void this.evaluateVoiceTransfer(text).catch(() => undefined);},250);
           }
@@ -1801,9 +1817,11 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     const offer = reviewOffer(turn.text, this.transferPeers(), this.currentGuideName());
     if (offer && !offer.peers.some(p => this.declinedTransferPeers.has(p.cardId))) {
       const topic = messages.slice(0,index).reverse().find(t => t.role === 'user')?.text;
-      // A bare "transfer me" can be followed by a named offer. The agent
-      // cannot choose for someone who actually supplied an ambiguous name.
-      if (this.transferProposal()?.kind === 'choices' && !requestsConnection(topic || '')) return;
+      // A named confirmation must agree with the visitor's requested guide.
+      // The agent cannot settle an ambiguity by repeating its own guess.
+      if (this.transferProposal()?.kind === 'choices' && !requestsConnection(topic || '') &&
+          !(topic && offer.kind === 'suggestion' &&
+            corroboratesTransferOffer(topic, offer.peers[0], this.transferPeers(), this.currentGuideName()))) return;
       clearTimeout(this.transferTimer);
       ++this.transferRequest;
       this.transferChecking.set(false);
