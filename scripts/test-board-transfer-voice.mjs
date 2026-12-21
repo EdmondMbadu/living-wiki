@@ -12,7 +12,8 @@ const {
   TRANSFER_VOICE_INSTRUCTION,
 } = require('../functions/lib/talking-card-transfer-model');
 const { handoffGreeting } = require('../functions/lib/talking-card-continuity');
-const continuation = process.argv.includes('--continuation');
+const chain = process.argv.includes('--chain');
+const continuation = chain || process.argv.includes('--continuation');
 const arrival = continuation || process.argv.includes('--arrival');
 let opening = '';
 let identity = arrival ? 'Benjamin Franklin' : 'George Washington';
@@ -36,10 +37,10 @@ if (continuation) {
   // Use the public roster and prepare checks. No real visitor data or account.
   const boardId = 'aed99255-fdf4-4ccd-a5f5-98dd5847ea01';
   const cardId = '78259cd0-9f08-4e2c-b792-d8135d7adc18';
-  const call = async (action, targetCardId) => {
+  const call = async (action, targetCardId, from = cardId) => {
     const res = await fetch('https://us-central1-living-atlas-7622a.cloudfunctions.net/talkingCardTransfer', {
       method:'POST', headers:{'Content-Type':'application/json'}, signal:AbortSignal.timeout(30000),
-      body:JSON.stringify({data:{boardId,cardId,action,targetCardId}}),
+      body:JSON.stringify({data:{boardId,cardId:from,action,targetCardId}}),
     });
     if (!res.ok) throw Error('Transfer check failed: ' + res.status);
     return (await res.json()).result;
@@ -51,13 +52,31 @@ if (continuation) {
   const {source, peer} = await call('prepare',target.peers[0].cardId);
   if (peer.name !== 'Theodore Roosevelt' || source.name !== 'Benjamin Franklin') throw Error('Unexpected roster');
   identity = peer.name;
-  const transfer = cleanHandoff({sourceCardId:cardId,targetCardId:peer.cardId,sourceName:source.name,question:'',turns:[
+  let transfer = cleanHandoff({sourceCardId:cardId,targetCardId:peer.cardId,sourceName:source.name,question:'',turns:[
     {role:'user',text:'Tell me about starting a neighborhood lending library.'},
     {role:'agent',text:'I suggest leaving twelve donated books at the bakery.'},
     {role:'user',text:command},
     {role:'agent',text:'[softly] Are you still there, Taylor? I am ready to connect you to Theodore Roosevelt whenever you are prepared.'},
     {role:'user',text:"Yes, I'm ready. Go ahead."},
   ]});
+  if (chain) {
+    const directory = await call('directory', undefined, peer.cardId);
+    const request = 'That is not the only option. Anyways, thank you so much. Can I talk to Mark Twane, please?';
+    const next = explicitTransfer(request, directory.peers, peer.name);
+    if (next?.kind !== 'explicit' || next.peers[0].name !== 'Mark Twain') throw Error('Second request failed');
+    const second = await call('prepare', next.peers[0].cardId, peer.cardId);
+    if (second.source.cardId !== peer.cardId || second.peer.name !== 'Mark Twain') throw Error('Wrong second destination');
+    identity = second.peer.name;
+    transfer = cleanHandoff({
+      sourceCardId:peer.cardId, targetCardId:second.peer.cardId, sourceName:peer.name, question:'',
+      previous:[{cardId, name:source.name, turns:transfer.turns}],
+      turns:[
+        {role:'user',text:'Tell me about volunteers for the lending library.'},
+        {role:'agent',text:'I suggest recruiting five volunteers at the park.'},
+        {role:'user',text:request},
+      ],
+    });
+  }
   opening = handoffGreeting(transfer,'en','Taylor');
   if (!opening.includes('lending library') || transfer.turns.length !== 2) throw Error('Incorrect conversation excerpt');
   context = `You are ${identity}. Speak in the first person. ${TRANSFER_VOICE_INSTRUCTION}\n${handoffInstruction(transfer,identity)}`;
@@ -203,10 +222,13 @@ await new Promise((resolve, reject) => {
       }
       if (continuation) {
         if (!heardOpening) {
-          if (!/Franklin/i.test(answer) || !/lending library/i.test(answer)) return finish(Error('Generic welcome'));
+          if (!(chain ? /Roosevelt/i : /Franklin/i).test(answer) || !/lending library/i.test(answer)) return finish(Error('Generic welcome'));
           heardOpening = true;
-          ws.send(JSON.stringify({type:'user_message',text:'Yes, and what exactly did Franklin suggest?'}));
-        } else if (/bakery/i.test(answer) && /twelve|12/i.test(answer)) {
+          ws.send(JSON.stringify({type:'user_message',text:chain
+            ? 'What exactly did Franklin and Roosevelt each suggest? Include the numbers and places.'
+            : 'Yes, and what exactly did Franklin suggest?'}));
+        } else if (/bakery/i.test(answer) && /twelve|12/i.test(answer) &&
+            (!chain || /park/i.test(answer) && /five|5/i.test(answer))) {
           console.log(JSON.stringify({identity, opening, recalledLocation:true, recalledNumber:true, repeatedTransfer:false}));
           finish();
         } else if (/cannot|no access|do not have|don't have/i.test(answer)) {

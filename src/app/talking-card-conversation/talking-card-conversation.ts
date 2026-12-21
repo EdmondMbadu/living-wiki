@@ -6,7 +6,7 @@ import { isTransferResponse, namedAdvisor, requestsConnection, retryAdvisor, rev
 import type { ReviewCredential, ReviewExpert, ReviewTurn } from '../../../functions/src/mastermind-model';
 import { TalkingCardTransferService, type TransferArrival } from './talking-card-transfer.service';
 import { TalkingCardSwitcher } from './talking-card-switcher';
-import { explicitTransfer, needsNameClarification, transferChoice, isTransferRequest, isTransferControlText, transferKey, cleanHandoff, conversationTurns, handoffInstruction, transferReply, TRANSFER_VOICE_INSTRUCTION, type TransferTurn, type TalkingCardPeer, type TalkingCardTransferProposal } from '../../../functions/src/talking-card-transfer-model';
+import { explicitTransfer, needsNameClarification, transferChoice, transferRequestText, isTransferControlText, transferKey, cleanHandoff, conversationTurns, handoffInstruction, transferReply, TRANSFER_VOICE_INSTRUCTION, type TransferTurn, type TalkingCardPeer, type TalkingCardTransferProposal } from '../../../functions/src/talking-card-transfer-model';
 import { CardProgress } from '../card-progress/card-progress';
 import type { CommunitySummary, CommunityStatus } from '../../../functions/src/community-summary-model';
 import { InterviewService } from '../interview/interview.service';
@@ -583,7 +583,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
 
   private transferCommand(text: string): string {
     const current = this.currentGuideName();
-    return this.reviewSession() ? reviewRequest(text, current) : isTransferRequest(text, current) ? text : '';
+    return this.reviewSession() ? reviewRequest(text, current) : transferRequestText(text, current);
   }
 
   private clarifyTransfer(peers: TalkingCardPeer[], spoken: boolean): void {
@@ -617,8 +617,10 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     }
     const pending=this.transferProposal();
     const review = !!this.reviewSession();
+    const command = this.transferCommand(question);
     const connect = requestsConnection(question);
-    const reply = connect ? 'yes' : transferReply(question);
+    // A negative remark before a new request isn't a decline of the old offer.
+    const reply = connect ? 'yes' : command ? null : transferReply(question);
     if(pending?.peers.length && reply==='no'){this.discardPrivateTransferTurn(question);this.dismissTransfer();return true;}
     if(pending?.kind==='suggestion' && pending.peers.length===1 && reply==='yes'){
       this.discardPrivateTransferTurn(question);
@@ -647,9 +649,8 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       const roster=this.reviewExperts(),index=roster.findIndex(x=>x.cardId===this.cardId()),next=roster[(index+1)%roster.length];
       if(next && next.cardId!==this.cardId()){await this.continueWithPeer(next.cardId);return true;}
     }
-    const command = this.transferCommand(question);
     const current = this.currentGuideName();
-    const direct = !review ? explicitTransfer(question, this.transferPeers(), current) :
+    const direct = !review ? explicitTransfer(command, this.transferPeers(), current) :
       connect ? retryAdvisor(this.messages(), this.transferPeers(), current) :
       namedAdvisor(command, this.transferPeers(), current);
     if(direct?.kind==='explicit'){
@@ -715,14 +716,15 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.evaluatedVoiceTurnId = turn.id;
     }
     const previous = this.transferEvaluation;
-    const approval = transferReply(question);
+    const command = this.transferCommand(question);
+    const approval = command ? null : transferReply(question);
     const lastGuideTurn = [...this.messages()].reverse().find(t => t.role === 'agent');
     const offered = !!this.transferProposal() || !!lastGuideTurn && isTransferControlText(lastGuideTurn.text);
     // A yes to the guide's ordinary question is not approval of a future topic
     // suggestion. Only queue it when an offer was actually shown or spoken.
-    if (approval && previous && !offered && !this.transferCommand(question)) return Promise.resolve(false);
+    if (approval && previous && !offered && !command) return Promise.resolve(false);
     this.transferEvaluationQuestion = question;
-    if (this.transferCommand(question) || approval && (previous || this.transferProposal())) this.transferChecking.set(true);
+    if (command || approval && (previous || this.transferProposal())) this.transferChecking.set(true);
     const evaluation = (async () => {
       // A spoken approval may arrive while its topic match is still being validated.
       // A spoken, roster-validated offer supersedes a slower optional lookup.
@@ -744,6 +746,18 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     const last=this.transferHandoffTurns.at(-1);
     // A new guide should not replay a question that the previous guide already answered.
     this.transferHandoffQuestion=request?(last?.role==='user'?last.text:''):question;
+    if (request && !this.reviewSession()) {
+      // Keep a substantive comment spoken in the same breath as the switch as
+      // context only. It must never be played back as a fresh user request.
+      const command = this.transferCommand(question);
+      const comment = command && question.slice(0, question.lastIndexOf(command)).trim()
+        .replace(/(?:\b(?:anyways?|thanks|thank you(?: so much)?|all right|okay|yeah|yes|please)\b[.,!?\s]*)+$/i, '').trim();
+      if (comment && transferKey(comment).split(' ').length >= 4) {
+        this.transferHandoffTurns = conversationTurns(
+          [...this.transferHandoffTurns, {role:'user', text:comment}], this.currentGuideName(),
+        );
+      }
+    }
   }
 
   private discardPrivateTransferTurn(question:string):void {

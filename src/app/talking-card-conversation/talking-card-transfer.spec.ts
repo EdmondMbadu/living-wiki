@@ -306,6 +306,44 @@ describe('Same-board transfer continuity', () => {
     expect(isTransferRequest('He asked could you transfer me to Madison.')).toBeFalse();
   });
 
+  it('extracts the final spoken request independently of earlier topics and negations', () => {
+    const mark = {...peer, cardId:'mark', atlasId:'mark', name:'Mark Twain', aliases:[]};
+    const roster = [peer, mark];
+    for (const q of [
+      'I would not describe the convention that way. Anyways, thank you so much. Can I talk to Mark Twain, please?',
+      'All right, if you can transfer me to Mark Twain.',
+      'If you could please connect me with Mark Twane.',
+      'I did not talk to Madison about that anyway can I speak with Mark Twain please',
+      'I don’t think so. Thank you. Please transfer me to Mark Twain.',
+      'Thank you for that, could I talk to Mark Twin?',
+      'Would you mind connecting me with Marc Twane?',
+      'If you could transfer me to Mark Twane, that would be great.',
+      'Would it be possible for me to speak with Mark Twain?',
+      'If you don’t mind, please transfer me to Mark Twain.',
+      'I enjoyed hearing about Madison. Let me talk to Twain.',
+    ]) {
+      const result = explicitTransfer(q, roster, 'Theodore Roosevelt');
+      expect(result?.kind).withContext(q).toBe('explicit');
+      expect(result?.peers).withContext(q).toEqual([mark]);
+    }
+    for (const q of [
+      'He asked, “Can I talk to Mark Twain?”', 'She asked can I speak with Mark Twain.',
+      'I wonder if you can transfer me to Mark Twain.',
+      'I don’t think I want to talk to Mark Twain.',
+      'I’m not sure I would like to speak with Mark Twain.',
+      'If you can transfer me to Mark Twain, tell me how.',
+      'If you can’t transfer me to Mark Twain, that’s fine.',
+      'Thanks. Do not transfer me to Mark Twain.',
+      'Can I talk to Mark Twain? Actually, no, stay here.',
+      'Can I talk to Mark Twain? Not now.',
+      'Thanks. Can I talk to you about Mark Twain?',
+      'Tell me about Mark Twain.', 'How can I talk to Mark Twain?',
+    ]) {
+      expect(isTransferRequest(q)).withContext(q).toBeFalse();
+      expect(explicitTransfer(q, roster)).withContext(q).toBeNull();
+    }
+  });
+
   it('matches only the requested destination and separates nicknames from shared surnames', () => {
     const teddy = {...peer, cardId:'theodore', atlasId:'t', name:'Theodore Roosevelt', aliases:[]};
     const eleanor = {...peer, cardId:'eleanor', atlasId:'e', name:'Eleanor Roosevelt', aliases:[]};

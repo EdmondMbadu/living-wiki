@@ -1,6 +1,6 @@
 import {
   explicitTransfer,
-  isTransferRequest,
+  transferRequestText,
   needsNameClarification,
   preferredTransferPeers,
   spokenTransferOffer,
@@ -20,7 +20,7 @@ export function reviewRequest(text: string, current = ''): string {
       /^(?:(?:all right|alright|okay|ok|yes|yeah|well|um|uh|so)\b[,.!\s]+|[a-z]{1,2}[-–—]\s*)+/i,
       '',
     );
-  return isTransferRequest(request, current) ? request : '';
+  return transferRequestText(request, current);
 }
 
 export function requestsConnection(text: string): boolean {

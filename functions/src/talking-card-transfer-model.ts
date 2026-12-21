@@ -70,7 +70,10 @@ function requestKey(text: string, current: string): string {
         ' ',
       ),
   )
-    .replace(/^(?:(?:all right|alright|um|uh|oh|well|actually|so|yes|yeah|okay|ok|sure|hello|hi|hey|go ahead and)\s+)+/, '')
+    .replace(/^(?:(?:all right|alright|um|uh|oh|well|actually|so|yes|yeah|okay|ok|sure|hello|hi|hey|go ahead and|anyways?|thanks|thank you(?: so much)?|if you don t mind|if possible)\s+)+/, '')
+    .replace(/^(?:would it be possible (?:for me )?to|can you let me|could you let me) /, 'let me ')
+    .replace(/^(?:would|could) you mind (transferring|connecting|switching) /, (_, verb: string) =>
+      (verb === 'transferring' ? 'transfer' : verb === 'connecting' ? 'connect' : 'switch') + ' ')
     .replace(/\bi wanna\b/, 'i want to')
     .replace(/\bi (?:want|would like|d like) to be (transferred|connected|switched) /, (_, verb: string) =>
       (verb === 'transferred' ? 'transfer' : verb === 'connected' ? 'connect' : 'switch') + ' me ');
@@ -82,20 +85,51 @@ function requestKey(text: string, current: string): string {
   }
   return key;
 }
+// A speech turn can contain both a complete answer and a new request. Find the
+// request before removing punctuation, so names and negations in the answer
+// cannot override the destination. Never pull an imperative out of a quote.
+export function transferRequestText(text: string, current = ''): string {
+  const spoken = text.trim();
+  // A second sentence can refer back to the named destination ("Transfer me
+  // to him"). Preserve a complete request that already starts the turn.
+  if (startsWithRequest(spoken, current)) return spoken;
+  // Try recent sentence boundaries, keeping any trailing cancellation intact.
+  // Bound the work even when the input is a long pasted document.
+  const boundaries = [...spoken.matchAll(/[.!?;]\s+|\n+/g)];
+  for (const match of boundaries.slice(-3).reverse()) {
+    const rest = spoken.slice(match.index + match[0].length);
+    if (startsWithRequest(rest, current)) return rest;
+  }
+  // Speech recognition may omit punctuation. Only extract a direct question
+  // mid-sentence, never "I want to..." inside "I don't think I want to...".
+  const opening = /\b(?:(?:can|could|may) i (?:please )?(?:talk|speak) (?:to|with)|(?:can|could|would|will) you (?:please )?(?:transfer|connect|switch|pass|put) (?:me|us))\b/gi;
+  const match = [...spoken.matchAll(opening)].at(-1);
+  if (!match || !match.index) return '';
+  const before = spoken.slice(0, match.index).trimEnd();
+  const clause = transferKey(before.split(/[.!?;\n]/).at(-1) || '');
+  if (/["“‘']$/.test(before) ||
+      /\b(?:said|asked|says|asks|say|quote|phrase|example|repeat|suppose|imagine|what if|whether|or)\b/.test(clause) ||
+      /\b(?:don t|dont|never|not|not ready|do not|if|when|how|why)$/.test(clause)) return '';
+  const request = spoken.slice(match.index);
+  return startsWithRequest(request, current) ? request : '';
+}
+
 export function isTransferRequest(s: string, current = ''): boolean {
+  return !!transferRequestText(s, current);
+}
+
+function startsWithRequest(s: string, current: string): boolean {
   const v = requestKey(s, current);
-  if (/\b(?:not|don t|dont|never|no quiero|ne veux pas|nao quero|nicht)\b/.test(v))
+  if (/^["“‘']/.test(s) ||
+      /\b(?:not|don t|dont|never|no quiero|ne veux pas|nao quero|nicht|never mind|nevermind|stay here|rather stay|cancel that|actually no|no thanks)\b/.test(v))
     return false;
   if (/\b(?:speak|talk) (?:to|with) (?:you|me|us|someone) (?:about|regarding)\b/.test(v))
     return false;
-  // Speech often includes a topic or a false start before the actual request.
-  // Keep reported/quoted requests distinct from the visitor asking to connect.
-  const embedded =
-    /\b(?:can|could|would|will) you (?:please )?(?:transfer|connect|switch|pass) (?:me|us)\b/.exec(
-      v,
+  const polite = /^if you (?:can|could|would) (?:please )?(?:transfer|connect|switch|pass|put) (?:me|us)\b(.*)$/.exec(v);
+  if (polite)
+    return !/\b(?:then|would|what|why|how|tell me|let me know|explain|before|later|tomorrow|is that|can i)\b/.test(
+      polite[1].replace(/ that would be (?:great|lovely|nice|wonderful)$/, ''),
     );
-  if (embedded && !/\b(?:said|asked|quote|phrase|example)\b/.test(v.slice(0, embedded.index)))
-    return true;
   return (
     /^(?:(?:let s|lets|i would love to|i d love to) (?:speak (?:to|with)|talk (?:to|with)|switch to)|(?:please )?take me to)\b/.test(
       v,
@@ -168,7 +202,7 @@ const givenNames = new Map([
 // After deterministic matching failed, a known name must not be guessed
 // from the surname or by the optional topic model (e.g. an opted-out card).
 export function needsNameClarification(question: string, current = '', peers: TalkingCardPeer[] = []): boolean {
-  const destination = destinationKey(requestKey(question, current));
+  const destination = destinationKey(requestKey(transferRequestText(question, current) || question, current));
   if (!destination) return false;
   const first = destination
     .replace(/^(?:dr|doctor|president|mr|mrs|ms|professor) /, '')
@@ -254,6 +288,7 @@ function guideNames(name: string): string[] {
 // roster name so they cannot select a different person with the same surname.
 const spokenNames = new Map([
   ['theodore roosevelt', ['the door roosevelt', 'theo door roosevelt']],
+  ['mark twain', ['marc twain']],
   ['sun tzu', ['sun zoo', 'sun sue', 'sun tsu', 'sun zu']],
   ['rabindranath tagore', ['farbinder tagore']],
 ]);
@@ -300,7 +335,7 @@ function destinationKey(key: string): string | undefined {
     )[0]
     .trim()
     .replace(/^(?:(?:uh|um|please) )+/, '')
-    .replace(/(?: please| right now| now| instead| thanks| thank you| if you can| transfer me to (?:him|her|them))+$/, '');
+    .replace(/(?: please| right now| now| instead| thanks| thank you| if you can| that would be (?:great|lovely|nice|wonderful)| transfer me to (?:him|her|them))+$/, '');
 }
 
 export function explicitTransfer(
@@ -308,8 +343,9 @@ export function explicitTransfer(
   peers: TalkingCardPeer[],
   current = '',
 ): TalkingCardTransferProposal | null {
-  if (!isTransferRequest(question, current)) return null;
-  const key = requestKey(question, current);
+  const request = transferRequestText(question, current);
+  if (!request) return null;
+  const key = requestKey(request, current);
   const target = destinationKey(key);
   let found = target ? transferSelection(target, peers, current) : [];
   if (target && !found.length) {
@@ -339,7 +375,7 @@ export function explicitTransfer(
       }),
     );
   }
-  const matches = preferredTransferPeers(question, found);
+  const matches = preferredTransferPeers(request, found);
   if (!matches.length) return null;
   return {
     kind: matches.length === 1 ? 'explicit' : 'choices',

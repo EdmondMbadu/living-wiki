@@ -736,6 +736,83 @@ describe('TalkingCardConversationComponent', () => {
     return {f, c, api, roster, next, user, agent, tool, end, volume};
   }
 
+  it('continues voice through Franklin, Roosevelt and Twain without waiting for a topic lookup or replaying commands', async () => {
+    TestBed.overrideProvider(TalkingCardTransferService, {useFactory: () => new TalkingCardTransferService()});
+    const api = TestBed.inject(TalkingCardTransferService);
+    const roster = ['Benjamin Franklin', 'Theodore Roosevelt', 'Mark Twain'].map(name => ({
+      cardId:name.split(' ')[0].toLowerCase(), atlasId:name, name,
+      kind:'talking' as const, role:'', topics:[], aliases:[], recommendFor:'',
+    }));
+    const guide = (cardId:string) => roster.find(p => p.cardId === cardId)!;
+    spyOn(api, 'directory').and.callFake(async (_, id) => roster.filter(p => p.cardId !== id));
+    const route = spyOn(api, 'route').and.rejectWith(Error('No optional classifier'));
+    const prepare = spyOn(api, 'prepare').and.callFake(async (_, from, to) => ({
+      source:guide(from), peer:guide(to), privateSource:false,
+    }));
+    atlasService.getTalkingCardAvatar.and.callFake(async (name:string) => ({
+      ...atlas, id:name, name, chat_guide:{...atlas.chat_guide!, name},
+    }));
+    const client = await import('@elevenlabs/client');
+    const end = jasmine.createSpy('end').and.resolveTo();
+    const replay = jasmine.createSpy('sendUserMessage');
+    const start = spyOn(client.Conversation, 'startSession').and.resolveTo({
+      endSession:end, setVolume:()=>{}, sendContextualUpdate:()=>{}, sendUserMessage:replay,
+      getInputVolume:()=>0, getOutputVolume:()=>0,
+    } as never);
+    chatService.createElevenLabsVoiceSession.and.resolveTo({signedUrl:'wss://example.test', userId:'card_visitor', dynamicVariables:{}});
+    async function open(id:string) {
+      const f = TestBed.createComponent(TalkingCardConversationComponent);
+      f.componentRef.setInput('atlasId', guide(id).atlasId);
+      f.componentRef.setInput('boardId', 'board');
+      f.componentRef.setInput('cardId', id);
+      const next = spyOn(f.componentInstance.peerRequested, 'emit');
+      const autoStart = spyOn(f.componentInstance, 'startVoice').and.callThrough();
+      f.detectChanges();
+      await f.whenStable();
+      expect(autoStart).toHaveBeenCalledTimes(1);
+      await autoStart.calls.mostRecent().returnValue;
+      const options = start.calls.mostRecent().args[0];
+      options.onConnect?.({conversationId:id});
+      const user = (message:string) => options.onMessage?.({role:'user', source:'user', message});
+      const agent = (message:string) => options.onMessage?.({role:'agent', source:'ai', message});
+      const tool = async () => JSON.parse(await options.clientTools!['request_board_transfer']({}) as string);
+      return {f, user, agent, next, tool};
+    }
+    const ben = await open('benjamin');
+    ben.user('How do lending libraries work?');
+    ben.agent('Members share books.');
+    ben.user('Yeah, can you transfer me to Theodore Roosevelt?');
+    expect(prepare).toHaveBeenCalledOnceWith('board','benjamin','theodore');
+    expect((await ben.tool()).status).toBe('connecting');
+    expect(ben.next).toHaveBeenCalledOnceWith('theodore');
+    ben.f.destroy();
+    const teddy = await open('theodore');
+    teddy.agent('I can connect you with Benjamin Franklin. Would you like to speak with Benjamin Franklin?');
+    teddy.user('I don’t think libraries should close early. Anyways, thank you so much. Can I talk to Mark Twain, please?');
+    expect(prepare.calls.allArgs()).toEqual([['board','benjamin','theodore'],['board','theodore','mark']]);
+    expect((await teddy.tool()).status).toBe('connecting');
+    expect(teddy.next).toHaveBeenCalledOnceWith('mark');
+    teddy.f.destroy();
+    const mark = await open('mark');
+    expect(start).toHaveBeenCalledTimes(3);
+    expect(end).toHaveBeenCalledTimes(2);
+    expect(route).not.toHaveBeenCalled();
+    expect(replay).not.toHaveBeenCalled();
+    const arrival = mark.f.componentInstance.transferArrival()!;
+    expect(arrival.mode).toBe('voice');
+    expect(arrival.handoff?.sourceName).toBe('Theodore Roosevelt');
+    expect(arrival.handoff?.previous?.[0].name).toBe('Benjamin Franklin');
+    expect(arrival.handoff?.question).toBe('');
+    expect(arrival.handoff?.turns.at(-1)?.text).toContain('libraries should close early');
+    expect(JSON.stringify(arrival.handoff?.turns)).not.toContain('talk to Mark Twain');
+    mark.user('All right, if you can transfer me to Benjamin Franklin.');
+    expect((await mark.tool()).status).toBe('connecting');
+    expect(mark.next).toHaveBeenCalledOnceWith('benjamin');
+    expect(prepare).toHaveBeenCalledTimes(3);
+    expect(route).not.toHaveBeenCalled();
+    mark.f.destroy();
+  });
+
   it('waits for the real roster, then hands off Franklin to Teddy once for transcript and tool together', async () => {
     const {f,c,api,roster,next,user,tool,end,volume} = await franklinCall();
     c.transferPeers.set([]);

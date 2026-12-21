@@ -82,15 +82,15 @@ test('same-board directory works for guests without loading or enabling saved me
   assert.match(peers.find((p) => p.cardId === 'ego').recommendFor, /fictional alter ego/);
   assert.match(peers.find((p) => p.cardId === 'event').recommendFor, /itinerary planning/);
 });
-test('unlisted board routes Teddy without a model and revalidates the destination on prepare', async () => {
+test('unlisted board routes Franklin to Roosevelt to Twain without a model and revalidates each destination', async () => {
   const id = 'transfer-franklin';
-  const roster = ['Benjamin Franklin', 'Theodore Roosevelt', 'Eleanor Roosevelt'].map(name => ({
+  const roster = ['Benjamin Franklin', 'Theodore Roosevelt', 'Eleanor Roosevelt', 'Mark Twain'].map(name => ({
     ...card(name.split(' ')[0].toLowerCase(), { transfer: { enabled: true, aliases: [] } }),
     title: name,
   }));
   const ref = db.doc(`boards/${id}`);
-  const route = (question) => resolveTransfer(
-    req('route', { boardId: id, cardId: 'benjamin', question }),
+  const route = (question, cardId = 'benjamin') => resolveTransfer(
+    req('route', { boardId: id, cardId, question }),
     async () => assert.fail('Name matching must not call the optional classifier'),
   );
   const prepare = () => resolveTransfer(req('prepare', {
@@ -118,6 +118,20 @@ test('unlisted board routes Teddy without a model and revalidates the destinatio
     assert.deepEqual((await route('Talk to Elenor Rusevelt.')).peers.map(p => p.cardId), ['eleanor']);
     assert.equal((await route('Connect me with Franklin Roosevelt.')).kind, 'none');
     assert.equal((await prepare()).peer.name, 'Theodore Roosevelt');
+    for (const question of [
+      'That is not the whole story. Anyways, thank you so much. Can I talk to Mark Twain, please?',
+      'All right, if you can transfer me to Mark Twain.',
+      'Thanks, can I speak with Mark Twane?',
+    ]) {
+      const result = await route(question, 'theodore');
+      assert.equal(result.kind, 'explicit', question);
+      assert.deepEqual(result.peers.map(p => p.cardId), ['mark']);
+    }
+    const second = await resolveTransfer(req('prepare', {
+      boardId: id, cardId: 'theodore', targetCardId: 'mark',
+    }));
+    assert.equal(second.source.name, 'Theodore Roosevelt');
+    assert.equal(second.peer.name, 'Mark Twain');
     roster[1].conversation.transfer.enabled = false;
     await ref.update({ cards: roster });
     await assert.rejects(prepare(), e => e.code === 'not-found');
