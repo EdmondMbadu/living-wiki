@@ -73,7 +73,7 @@
       }
       @if(conversationStage() === 'conversation' && !communitySummary()) {
         <app-talking-card-switcher [peers]="transferPeers()" [proposal]="transferProposal()" [voice]="conversationMode() === 'voice'" [busy]="transferProgress() || submitting() || voiceStatus() === 'connecting'" [error]="transferError()"
-          (selected)="continueWithPeer($event)" (dismissed)="dismissTransfer()" (retry)="loadTransferPeers()">
+          (selected)="continueWithPeer($event)" (dismissed)="dismissTransfer()" (retry)="retryTransfer()">
           @if(!guidedSession() && transferService.earlier(boardId()).length){
             <details class="talking-chat__transfer-history"><summary>Earlier in this board conversation</summary>
               @for(segment of transferService.earlier(boardId());track $index){<strong>{{segment.name}}</strong>@for(turn of segment.turns;track $index){<p><b>{{turn.role==='user'?'You':segment.name}}:</b> {{turn.text}}</p>}}

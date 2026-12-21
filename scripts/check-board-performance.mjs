@@ -4,6 +4,18 @@ import { join } from 'node:path';
 
 const outputDirectory = join(process.cwd(), 'dist', 'living-atlast', 'browser');
 const names = await readdir(outputDirectory);
+// Angular can build successfully without PostCSS, leaving the utility
+// classes used by sign-in, the account menu and responsive navigation empty.
+const shell = await readFile(join(outputDirectory, 'index.csr.html'), 'utf8');
+const stylesheet = shell.match(/\bstyles-[\w-]+\.css\b/)?.[0];
+if (!stylesheet) throw new Error('The app shell is missing its global stylesheet.');
+const css = await readFile(join(outputDirectory, stylesheet), 'utf8');
+const required = ['h-5', 'w-5', 'h-9', 'w-9', 'h-full', 'w-full', 'rounded-full', 'hidden', 'md\\:flex'];
+const missing = required.filter(name => !css.includes('.' + name + '{'));
+if (missing.length) {
+  throw new Error('Missing Tailwind rules in ' + stylesheet + ': ' + missing.join(', ') +
+    '. Check .postcssrc.json and the source templates before releasing.');
+}
 const javascriptNames = names.filter((name) => name.endsWith('.js'));
 const entries = await Promise.all(
   javascriptNames.map(async (name) => {

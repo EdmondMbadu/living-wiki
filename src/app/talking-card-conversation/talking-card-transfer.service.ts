@@ -9,6 +9,7 @@ import type {
 } from '../../../functions/src/event-guide-model';
 import {
   cleanHandoff,
+  type PreviousGuide,
   type TalkingCardPeer,
   type TalkingCardHandoff,
   type TalkingCardTransferProposal,
@@ -40,6 +41,7 @@ export class TalkingCardTransferService {
   private board = '';
   private at = 0;
   private pending: { target: string; arrival: TransferArrival } | null = null;
+  private priorGuides: PreviousGuide[] = [];
   private readonly states = new Map<string, TransferState>();
   private segments: Array<{ cardId: string; name: string; turns: TransferTurn[] }> = [];
   private readonly declined = new Set<string>();
@@ -70,6 +72,8 @@ export class TalkingCardTransferService {
   }
   clear() {
     this.pending = null;
+    this.owner = this.board = '';
+    this.priorGuides = [];
     this.states.clear();
     this.segments = [];
     this.declined.clear();
@@ -115,6 +119,10 @@ export class TalkingCardTransferService {
     question: string,
     privateSource = false,
   ) {
+    if (this.owner && (this.owner !== this.identity() || this.board !== board)) {
+      this.clear();
+      return;
+    }
     if (!this.valid(board)) {
       this.clear();
       this.owner = this.identity();
@@ -129,6 +137,14 @@ export class TalkingCardTransferService {
       if (last) this.checkpoints.set(from, last);
       this.segments = this.segments.slice(-20);
     }
+    const handoff = privateSource || to.kind === 'alter-ego' ? null : cleanHandoff({
+      sourceCardId: from, targetCardId: to.cardId, sourceName, question,
+      turns: state.handoffTurns ?? state.messages,
+      previous: this.priorGuides,
+    });
+    // Retain only short, attributed public segments across successive switches.
+    this.priorGuides = handoff ? [...(handoff.previous ?? []), ...(handoff.turns.some(t => t.role === 'user')
+      ? [{cardId: from, name: sourceName, turns: handoff.turns}] : [])].slice(-2) : [];
     this.pending = {
       target: to.cardId,
       arrival: {
@@ -137,18 +153,7 @@ export class TalkingCardTransferService {
         mode,
         language,
         restore: to.kind === 'alter-ego' ? undefined : this.states.get(to.cardId),
-        handoff:
-          privateSource || to.kind === 'alter-ego'
-            ? null
-            : cleanHandoff({
-                sourceCardId: from,
-                targetCardId: to.cardId,
-                sourceName,
-                question: question.slice(0, 1000),
-                turns: (state.handoffTurns || state.messages)
-                  .slice(-8)
-                  .map(({ role, text }) => ({ role, text: text.slice(0, 600) })),
-              }),
+        handoff,
       },
     };
   }
@@ -178,6 +183,8 @@ export class TalkingCardTransferService {
       await httpsCallable<Record<string, unknown>, T>(
         getFirebaseFunctions(),
         'talkingCardTransfer',
+        // Never leave a muted call waiting on the SDK's long default timeout.
+        { timeout: data['action'] === 'route' ? 8_000 : 12_000 },
       )(data)
     ).data;
   }

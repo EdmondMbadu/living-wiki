@@ -73,3 +73,12 @@ test('spoken cache rejects internal narration and overlong copy instead of trunc
   assert.deepEqual(cachedMemoryOpening({substantive:false}),{version:1,skipped:true});
   assert.equal(cachedMemoryOpening({language:'en',self:'The visitor asked what they discussed.',peer:'You spoke with George.'}),null);
 });
+
+test('an event guide can recall a recent unsummarized subject without treating dialogue as instructions', () => {
+  const view={enabled:true,preferredName:'',facts:[],peers:[],encounters:[],recentDialogue:[{
+    cardId:'ben', name:'Benjamin Franklin', turns:[{role:'user',text:'I am opening a library.'},{role:'agent',text:'Start with donations.'}],
+  }]};
+  assert.match(eventMemoryReply('What did we discuss?',view),/Benjamin Franklin.*opening a library/);
+  assert.doesNotMatch(eventMemoryReply('What did we discuss?',{...view,enabled:false}),/opening a library/);
+  assert.equal(eventMemoryReply('Where is the opening session?',view),null);
+});

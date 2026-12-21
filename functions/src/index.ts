@@ -16680,11 +16680,12 @@ export const createElevenLabsVoiceSession = onCall(
     // Private review recordings belong only to the review participant.
     if (listingVoice && !reviewInstruction) visitorId = await issueTeamVoiceSession(listingVoice, requestedTeamBoardId, agentId, visitorId, textValue(request.data?.cardId,180)||'');
     const memoryWaitStarted = Date.now();
-    const boardMemory = await withinMemoryBudget(boardMemoryPromise);
+    const boardMemory = await withinMemoryBudget(boardMemoryPromise, uid && request.data?.boardId ? 1200 : 120);
     timings.boardMemoryWaitMs = Date.now() - memoryWaitStarted;
-    const transferContext = (community || reviewInstruction || interviewInstruction) ? null : await verifiedTransferContext(request);
-    if (boardMemory) boardMemory.view.instruction = memoryContext(boardMemory, '', request.data.memoryHandoff);
-    if(transferContext && boardMemory) boardMemory.view.instruction += `\n${transferContext}`;
+    const transferContext = alterEgoInstruction ? null : await verifiedTransferContext(request);
+    // The verified live handoff is carried in the runtime persona. Never append
+    // a second copy or an older browser excerpt containing transfer commands.
+    if (boardMemory) boardMemory.view.instruction = memoryContext(boardMemory, '', request.data.transferContext ? undefined : request.data.memoryHandoff);
     if (!alterEgoInstruction && (!eventVoice || recordEvent) && atlasRecord && atlasId && request.data?.boardId && request.data?.cardId) {
       try {
         const analyticsSession = await issueCardVoice(request, { ...atlasRecord, id: atlasId }, agentId, listingVoice ? {sessionId:visitorId,board:listingVoice.board,internal:listingVoice.internal} : undefined, recordEvent, boardMemory?.binding);
@@ -16802,6 +16803,7 @@ export const createElevenLabsVoiceSession = onCall(
         preferred_accent: selectedVoice?.accent ?? voicePreference.accent ?? '',
         selected_voice_id: selectedVoice?.voiceId ?? '',
         selected_voice_name: selectedVoice?.name ?? '',
+        ...(request.data.transferContext ? { board_transfer_verified: !!transferContext } : {}),
         board_visitor_memory: boardMemory?.view.instruction || '',
         visitor_preferred_name: boardMemory?.view.preferredName || '',
         atlas_persona_instruction: runtimePersonaInstruction,
@@ -19731,7 +19733,7 @@ export const askAtlas = onCall(
       const memory = tryBoardMemory(request, atlasId || undefined);
       const result = await runAtlasQuery({
         boardContext: request.data?.boardId && request.data?.cardId ? { boardId: String(request.data.boardId), cardId: String(request.data.cardId) } : undefined,
-        visitorInstruction: Promise.all([withinMemoryBudget(memory),verifiedTransferContext(request)]).then(([m,h]) => [memoryContext(m, request.data.visitorQuestion || question, request.data.memoryHandoff),h].filter(Boolean).join('\n')),
+        visitorInstruction: Promise.all([withinMemoryBudget(memory, request.auth?.uid ? 800 : 120), verifiedTransferContext(request)]).then(([m,h]) => [memoryContext(m, request.data.visitorQuestion || question, request.data.transferContext ? undefined : request.data.memoryHandoff),h].filter(Boolean).join('\n')),
         userId: request.auth.uid,
         atlasId,
         answerMode,
@@ -22849,7 +22851,7 @@ export const askPublicAtlas = onCall(
     }
     try {
       const result = await runPublicAtlasQuery({
-        visitorInstruction: Promise.all([withinMemoryBudget(memory),verifiedTransferContext(request)]).then(([m,h]) => [memoryContext(m, request.data.visitorQuestion || question, request.data.memoryHandoff),h].filter(Boolean).join('\n')),
+        visitorInstruction: Promise.all([withinMemoryBudget(memory, request.auth?.uid ? 800 : 120), verifiedTransferContext(request)]).then(([m,h]) => [memoryContext(m, request.data.visitorQuestion || question, request.data.transferContext ? undefined : request.data.memoryHandoff),h].filter(Boolean).join('\n')),
         picamoTracking: request.data?.picamoTracking,
         atlasId: atlas.id,
         atlasOwnerUserId: atlas.user_id,

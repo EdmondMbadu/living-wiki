@@ -102,7 +102,11 @@ test('unlisted board routes Teddy without a model and revalidates the destinatio
       user_id: 'transfer-owner', is_public: false, name: c.title, chat_guide: { name: c.title },
     })));
     await ref.set({ owner_user_id: 'transfer-owner', visibility: 'unlisted', cards: roster });
-    for (const q of ['Transfer me to Teddy Roosevelt.', 'May I speak with Teddy?', 'Franklin, let me talk to Theodore Roosevelt.']) {
+    for (const q of [
+      'Transfer me to Teddy Roosevelt.', 'May I speak with Teddy?', 'Franklin, let me talk to Theodore Roosevelt.',
+      'Could you connect me to Theodor Rosevelt?', 'Switch me over to Teddy Rose felt.',
+      'I’d like to be transferred to The Adore Roosevelt, please.',
+    ]) {
       const result = await route(q);
       assert.equal(result.kind, 'explicit', q);
       assert.deepEqual(result.peers.map(p => p.cardId), ['theodore']);
@@ -110,12 +114,16 @@ test('unlisted board routes Teddy without a model and revalidates the destinatio
     const ambiguous = await route('Connect me with Roosevelt');
     assert.equal(ambiguous.kind, 'choices');
     assert.deepEqual(ambiguous.peers.map(p => p.cardId), ['theodore', 'eleanor']);
+    assert.equal((await route('Connect me with Roosvelt')).kind, 'choices');
+    assert.deepEqual((await route('Talk to Elenor Rusevelt.')).peers.map(p => p.cardId), ['eleanor']);
+    assert.equal((await route('Connect me with Franklin Roosevelt.')).kind, 'none');
     assert.equal((await prepare()).peer.name, 'Theodore Roosevelt');
     roster[1].conversation.transfer.enabled = false;
     await ref.update({ cards: roster });
     await assert.rejects(prepare(), e => e.code === 'not-found');
     const unavailable = await route('Transfer me to Teddy Roosevelt.');
     assert.equal(unavailable.kind, 'none');
+    assert.equal((await route('Transfer me to Theodor Rosevelt.')).kind, 'none');
   } finally {
     await Promise.all([ref.delete(), ...avatars.map(a => a.delete())]);
   }
@@ -274,4 +282,17 @@ test('a duplicated avatar defaults to its regular conversation and preserves exp
  assert.equal(conversation.kind,'explicit');assert.equal(conversation.peers[0].cardId,'franklin');
  const souvenir=explicitTransfer('Can you connect me to Benjamin Franklin to create my character card?',[normal,portrait]);
  assert.equal(souvenir.kind,'explicit');assert.equal(souvenir.peers[0].cardId,'franklin-portrait');
+});
+
+test('a chain uses only current public guide identities even for a signed-in non-owner', async () => {
+  const previous = ['event', 'ego'].map(cardId => ({cardId, name:'Spoofed', turns:[{role:'user',text:'Notes from ' + cardId}]}));
+  const transferContext = {sourceCardId:'washington', targetCardId:'madison', sourceName:'Untrusted name', previous,
+    turns:[{role:'user',text:'Tell me about the Constitution.'},{role:'agent',text:'We debated representation.'}]};
+  const text = await verifiedTransferContext(req('route',{cardId:'madison',transferContext},'ordinary-visitor'));
+  assert.match(text, /Notes from event/);
+  assert.match(text, /debated representation/);
+  assert.doesNotMatch(text, /Notes from ego|Spoofed|Untrusted name/);
+  for (const sourceCardId of ['hidden-child','madison','ego']) {
+    assert.equal(await verifiedTransferContext(req('route',{cardId:'madison',transferContext:{...transferContext, sourceCardId}})), '');
+  }
 });

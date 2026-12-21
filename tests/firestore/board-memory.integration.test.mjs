@@ -294,3 +294,62 @@ test('legacy social-only memories receive a skip marker; rejected spoken copy is
   assert.equal((await ref.get()).data().encounters[0].opening.skipped,true);
   await refreshMemoryOpenings(prepared.binding.memoryId,async()=>{throw new Error('Should not regenerate skipped entries');});
 });
+
+test('a signed-in non-owner can recover their own unfinished summary without leaking across identities, cards or boards', async () => {
+  const uid = 'continuity-visitor';
+  const current = request('teddy', uid);
+  const next = request('clara', uid);
+  const { binding } = await prepareBoardMemory(current);
+  const session = 'continuity-voice';
+  await recordVerifiedMemoryConversation(binding, session, [
+    {role:'user', text:'Tell me about the neighborhood library.'},
+    {role:'assistant', text:'We could put twelve books in a bakery.'},
+    {role:'user', text:'Please transfer me to Clara.'},
+    {role:'assistant', text:'Would you like me to connect you to Clara?'},
+    {role:'user', text:'Yes.'},
+  ]);
+  const sessionId = hash(session + ':0');
+  await assert.rejects(summarizeMemorySession(binding.memoryId, sessionId, async () => { throw Error('402'); }), /402/);
+  const {view} = await prepareBoardMemory(next);
+  assert.match(view.instruction, /twelve books in a bakery/);
+  assert.doesNotMatch(view.instruction, /transfer me|connect you|Yes\./);
+  assert.equal(view.recentDialogue[0].name, 'Teddy');
+  assert.deepEqual(view.encounters, []);
+  assert.deepEqual(view.facts, []);
+  for (const req of [request('clara','memory-owner'), request('clara','different-visitor'),
+      request('clara',null), request('clara',uid,{boardId:'memory-other-board'}),
+      request('clara',uid,{transferContext:{sourceCardId:'teddy'}})]) {
+    assert.doesNotMatch((await prepareBoardMemory(req)).view.instruction, /twelve books in a bakery/);
+  }
+  const board = db.doc('boards/' + boardId);
+  try {
+    for (const changed of [
+      [{...cards[0], visibility:'author-only'}, cards[1]],
+      [{...cards[0], conversation:cards[1].conversation}, cards[1]],
+      [{...cards[0], conversation:{...cards[0].conversation, interview:{}}}, cards[1]],
+      [cards[0], {...cards[1], conversation:{...cards[1].conversation, alterEgo:{}}}],
+    ]) {
+      await board.update({cards:changed});
+      assert.equal((await prepareBoardMemory(next)).view.recentDialogue, undefined);
+    }
+  } finally { await board.update({cards}); }
+  await summarizeMemorySession(binding.memoryId, sessionId, async () => ({summary:'Library plan.', facts:[]}));
+  const summarized = (await prepareBoardMemory(next)).view;
+  assert.match(summarized.instruction, /Library plan/);
+  assert.doesNotMatch(summarized.instruction, /twelve books in a bakery/);
+});
+
+test('forgetting, disabling and expiration revoke the transcript fallback', async () => {
+  for (const action of ['forget','enabled','expiry']) {
+    const req = request('teddy', 'revoke-' + action);
+    const {binding} = await prepareBoardMemory(req);
+    await recordMemoryExchange(binding, 'dialogue', [{role:'user',text:'I collect vintage postcards.'}], true);
+    assert.match((await prepareBoardMemory(req)).view.instruction,/vintage postcards/);
+    if (action === 'expiry') {
+      await db.doc(`board_visitor_memories/${binding.memoryId}/board_memory_sessions/${hash('dialogue')}`).update({expires_at: Timestamp.fromMillis(1)});
+    } else {
+      await manageBoardConversationMemory.run({...req, data:{...req.data, action, enabled:false}});
+    }
+    assert.doesNotMatch((await prepareBoardMemory(req)).view.instruction,/vintage postcards/);
+  }
+});

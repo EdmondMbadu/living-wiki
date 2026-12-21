@@ -1,3 +1,4 @@
+import { handoffGreeting } from '../../../functions/src/talking-card-continuity';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '../auth.service';
@@ -71,6 +72,29 @@ describe('Same-board transfer continuity', () => {
     const returning = service.receive('board', 'george')!;
     expect(returning.restore?.messages[0].text).toBe('How did the convention work?');
     expect(returning.restore?.voiceSessions).toEqual(['voice-one']);
+  });
+  it('preserves a prior subject through a second transfer without crossing signed-in accounts', () => {
+    const service = TestBed.inject(TalkingCardTransferService);
+    service.receive('board', 'george');
+    service.stage('board','george',peer,'George','voice','en',state('Tell me about term limits.'),'');
+    service.receive('board','madison');
+    const teddy = {...peer,cardId:'teddy',name:'Teddy'};
+    service.stage('board','madison',teddy,'Madison','voice','en',state('Yes, please.'),'');
+    const h = service.receive('board','teddy')!.handoff!;
+    expect(h.previous?.[0].name).toBe('George');
+    expect(handoffGreeting(h,'en')).toContain('George about term limits');
+    expect(handoffGreeting(h,'fr')).toContain('Vous discutiez avec George');
+    user.set({uid:'another-visitor',isAnonymous:false});
+    service.stage('board','teddy',peer,'Teddy','voice','en',state('Private conversation.'),'');
+    expect(service.receive('board','madison')).toBeNull();
+    expect(service.earlier('board')).toEqual([]);
+  });
+  it('does not read arbitrary dialogue, contact details or routing back to the listener', () => {
+    const h = {sourceName:'Franklin',sourceCardId:'ben',targetCardId:'teddy',question:'',turns:state('Tell me about my password.').transcript};
+    expect(handoffGreeting(h,'en')).toContain('Franklin');
+    expect(handoffGreeting(h,'en')).not.toContain('password');
+    expect(handoffGreeting({...h,question:'What is a library?'},'en')).toBe('');
+    expect(handoffGreeting({...h,turns:[]},'en')).toBeUndefined();
   });
   it('attributes recap speakers and does not duplicate earlier turns when a visitor returns to a guide', () => {
     const service = TestBed.inject(TalkingCardTransferService);
@@ -269,6 +293,7 @@ describe('Same-board transfer continuity', () => {
     for (const q of [
       'How did the peaceful transfer of power work?',
       'Did Franklin talk to Madison?',
+      'I don’t have space for a library.',
     ])
       expect(isTransferControlText(q)).withContext(q).toBeFalse();
   });
@@ -320,6 +345,52 @@ describe('Same-board transfer continuity', () => {
     expect(explicitTransfer('Talk to Madison for my Alter Ego portrait card',[peer,ego])?.peers.map(p=>p.cardId)).toEqual(['madison-portrait']);
     const other={...peer,cardId:'other-madison',atlasId:'another-person'};
     expect(explicitTransfer('Talk to Madison',[other,peer])?.kind).toBe('choices');
+  });
+
+  it('matches speech errors only in a requested destination, including split names on Franklin’s board', () => {
+    const names = ['Theodore Roosevelt', 'Eleanor Roosevelt', 'Andrew Carnegie', 'John Burroughs',
+      'Frederick Douglass', 'Leonardo da Vinci', 'Alexander Graham Bell', 'Ada Lovelace', 'Mark Twain',
+      'Sun Tzu', 'Rabindranath Tagore'];
+    const roster = names.map(name => ({...peer, name, aliases:[], cardId:name, atlasId:name}));
+    for (const [request, expected] of [
+      ['Please transfer me to Theodor Rosevelt.', 'Theodore Roosevelt'],
+      ['Could you switch me over to Teddy Rose felt?', 'Theodore Roosevelt'],
+      ['Let me talk to The Adore Roosevelt.', 'Theodore Roosevelt'],
+      ['Please put me in touch with The Door Roosevelt.', 'Theodore Roosevelt'],
+      ['Can you put me through to Teddy Rusevelt please?', 'Theodore Roosevelt'],
+      ['Let’s speak with Elenor Roosvelt.', 'Eleanor Roosevelt'],
+      ['Please connect me to Andrew Carnagie.', 'Andrew Carnegie'],
+      ['Talk to John Burrows.', 'John Burroughs'],
+      ['Transfer me to Frederick Douglas.', 'Frederick Douglass'],
+      ['Switch back to Leonardo DaVinci.', 'Leonardo da Vinci'],
+      ['I want to speak to Alexander Grahm Bell.', 'Alexander Graham Bell'],
+      ['I wanna talk to Ada Love Lace.', 'Ada Lovelace'],
+      ['Can I talk to Mark Twane please?', 'Mark Twain'],
+      ['Let me speak to Sun Zoo.', 'Sun Tzu'],
+      ['Pass me to Farbinder Tagore.', 'Rabindranath Tagore'],
+    ]) {
+      const match = explicitTransfer(request, roster, 'Benjamin Franklin');
+      expect(match?.peers.map(p=>p.name)).withContext(request).toEqual([expected]);
+    }
+    expect(explicitTransfer('Transfer me to Rosevelt.', roster)?.kind).toBe('choices');
+    expect(explicitTransfer('Talk to Rosevelt.', roster.slice(1), names[0])).toBeNull();
+    for (const text of ['Tell me about Theodor Rosevelt.', 'Don’t switch to Teddy Rosevelt.',
+      'Talk to Franklin Roosevelt.', 'I am not ready to switch to Theodore Roosevelt.',
+      'He asked if you could connect me with Teddy Rosevelt.', 'Could you not transfer me to Elenor?',
+      'Can I talk to someone about Andrew Carnagie?']) {
+      expect(explicitTransfer(text, roster, 'Benjamin Franklin')).withContext(text).toBeNull();
+    }
+    expect(explicitTransfer('Talk to Teddy Rusevelt.', roster.slice(1))).toBeNull();
+  });
+
+  it('keeps readiness exchanges out of the next question and distinguishes hesitation', () => {
+    for (const reply of ["I'm ready.", "Yes, I'm ready. Go ahead.", 'Please do it.', 'Go ahead and connect me.', 'Yes I am.']) {
+      expect(transferReply(reply)).withContext(reply).toBe('yes');
+    }
+    for (const text of ["I'm not ready.", "Yes, but wait.", 'I am ready for my next question.', 'Yes, I am still here.']) {
+      expect(transferReply(text)).withContext(text).not.toBe('yes');
+    }
+    expect(isTransferControlText('[softly] Are you still there, Edmond? I am ready to connect you to Theodore Roosevelt whenever you are prepared.')).toBeTrue();
   });
 
   it('keeps optional controls hidden during connection and supports spoken approval', () => {

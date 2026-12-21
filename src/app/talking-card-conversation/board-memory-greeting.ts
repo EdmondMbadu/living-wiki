@@ -12,7 +12,8 @@ export function boardMemoryGreeting(original: string, memory: BoardMemoryView | 
   const ready = memory?.enabled ? memory.encounters.filter(row => usableMemoryOpening(row.opening, language))
     .sort((a,b) => (a.opening?.sourceAt ?? a.at) - (b.opening?.sourceAt ?? b.at)) : [];
   const last = peer ? [...ready].reverse().find(row => row.cardId === peer.cardId && row.atlasId === peer.atlasId) : ready.at(-1);
-  const returning = memory?.enabled && (memory.encounters.length > 0 || !!peer);
+  const recent = memory?.enabled ? memory.recentDialogue?.[0] : undefined;
+  const returning = memory?.enabled && (memory.encounters.length > 0 || !!peer || !!recent);
   if (!name && !returning) return original;
   const copies: Record<string, [string, string, string]> = {
     en: ['Hello', 'Welcome back', 'Want to continue there?'],
@@ -30,6 +31,12 @@ export function boardMemoryGreeting(original: string, memory: BoardMemoryView | 
   };
   const c = copies[language] || copies['en'];
   const hello = `${returning ? c[1] : c[0]}${name ? `, ${name}` : ''}.`;
+  // Never speak raw stored dialogue. Offer to resume before using older cached copy.
+  if (recent && (!peer || recent.cardId === peer.cardId)) {
+    if (language !== 'en') return hello;
+    const subject = recent.cardId === cardId ? 'our conversation' : 'your conversation with ' + recent.name;
+    return hello + ' Would you like to continue ' + subject + '?';
+  }
   if (last?.opening) return [hello, last.cardId === cardId ? last.opening.self : last.opening.peer, c[2]].join(' ');
   return !includeOriginal ? hello : `${hello} ${original.replace(/^(?:hi|hello|hey)[!,.]?\s*/i, '')}`.trim();
 }

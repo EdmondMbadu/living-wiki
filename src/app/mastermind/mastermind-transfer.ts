@@ -2,6 +2,8 @@ import {
   explicitTransfer,
   isTransferRequest,
   needsNameClarification,
+  preferredTransferPeers,
+  spokenTransferOffer,
   transferKey,
   transferSelection,
   type TalkingCardPeer,
@@ -67,31 +69,25 @@ export function namedAdvisor(
 export function reviewOffer(
   text: string,
   peers: TalkingCardPeer[],
+  current = '',
 ): TalkingCardTransferProposal | null {
-  const turn = transferKey(text.replace(/\[[^\]]{1,30}\]/g, ''));
-  if (/\b(?:unable|cannot|can t|couldn t|not able|won t|declined)\b/.test(turn)) return null;
-  const offer =
-    /\b(?:(?:would you like me to|shall i|should i|may i|can i) (?:connect|transfer|switch|introduce|put) you (?:to|with|over to|in touch with|through to)|would you like to (?:speak|talk) (?:to|with)) (.+)$/.exec(
-      turn,
-    );
+  const offer = spokenTransferOffer(text);
   if (!offer) return null;
   // "I suggest speaking with X ... Would you like me to connect you with him?"
   // Only resolve pronouns inside this one offer, never against the whole chat.
-  const names = /^(?:him|her|them)\b/.test(offer[1]) ? turn.slice(0, offer.index) : offer[1];
-  const selection = transferSelection(names, peers);
-  const matches = selection.length
+  const pronoun = /^(?:him|her|them)\b/.test(offer.destination);
+  const names = pronoun ? offer.prefix : offer.destination;
+  const options = names.split(/ (?:or|and) /);
+  const selection = pronoun ? [] : [...new Set(options.flatMap(name => transferSelection(name, peers, current)))];
+  const matches = preferredTransferPeers(text, selection.length
     ? selection
     : peers.filter((p) => {
         const full = transferKey(p.name);
-        const last = surname(p.name);
-        return (
-          !!full &&
-          (` ${names} `.includes(` ${full} `) || (!!last && ` ${names} `.startsWith(` ${last} `)))
-        );
-      });
+        return !!full && (` ${names} `).includes(` ${full} `);
+      }));
   if (!matches.length) return null;
   return {
-    kind: matches.length === 1 ? 'suggestion' : 'choices',
+    kind: matches.length === 1 && (pronoun || options.length === 1) ? 'suggestion' : 'choices',
     peers: matches,
     reason:
       matches.length === 1

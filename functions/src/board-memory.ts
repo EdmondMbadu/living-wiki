@@ -6,6 +6,7 @@ import { GoogleGenAI } from '@google/genai';
 import * as logger from 'firebase-functions/logger';
 import { defineSecret } from 'firebase-functions/params';
 import { db } from './firebase';
+import { conversationTurns, type PreviousGuide } from './talking-card-transfer-model';
 import { isLinkReadableVisibility } from './board-visibility';
 import { isActiveTeamMember } from './teams';
 import { cachedMemoryOpening, hasSubstantiveMemoryTurn, MEMORY_OPENING_INSTRUCTION } from './board-memory-opening';
@@ -94,6 +95,14 @@ export async function prepareBoardMemory(request: Request, expectedAtlasId?: str
     });
     record = (await ref.get()).data();
   }
+  // A summary may be pending or the provider may have exhausted its retries.
+  // Only read from the authenticated visitor's own generation on this board.
+  // Overlap this optional read with the existing avatar lookup. A live transfer
+  // already has more current dialogue and does not need the archive.
+  const recent = signedIn && existing?.exists && record?.enabled !== false && !request.data.transferContext
+    ? withinMemoryBudget(ref.collection('board_memory_sessions').orderBy('conversation_at', 'desc').limit(4).get()
+        .catch(() => { logger.warn('Recent board conversation lookup unavailable'); return null; }), 350)
+    : null;
   const names = new Map<string, { name: string; role: string }>();
   const requestedText = memoryText(request.data.visitorQuestion || request.data.question, 1000).toLocaleLowerCase();
   const referenced = target.peers.filter(p => { const name = p.name.replace(/^(?:talk to|ask)\s+/i, ''); return name.length > 2 && requestedText.includes(name.toLocaleLowerCase()); });
@@ -120,6 +129,28 @@ export async function prepareBoardMemory(request: Request, expectedAtlasId?: str
     encounters: enabled && active(record) ? (record?.encounters || []).filter((e: any) => visible(e)).slice(-12) : [],
     peers, instruction: '', ...(actor.guestToken ? { guestToken: actor.guestToken } : {}),
   };
+  if (recent) {
+    const ordinary = boardMemoryPeers(target.board.cards, names, 0, true).filter(p => names.has(p.atlasId));
+    const excerpts: PreviousGuide[] = [];
+    const latest = Math.max(0, ...view.encounters.map(row => row.at));
+    if (ordinary.some(p => p.cardId === cardId)) {
+      for (const doc of (await recent)?.docs ?? []) {
+        const row = doc.data();
+        if (!row.complete || row.processed_revision === row.revision || row.conversation_at <= latest ||
+            !active(row) || row.generation !== view.generation || row.memoryId !== ref.id ||
+            row.boardId !== boardId || !Array.isArray(row.turns)) continue;
+        const peer = ordinary.find(p => p.cardId === row.cardId && p.atlasId === row.atlasId);
+        if (!peer) continue;
+        const turns = conversationTurns(row.turns.map((turn: Turn) => ({
+          role: turn.role === 'assistant' ? 'agent' : turn.role, text: turn.text,
+        })), peer.name, 4, 240);
+        if (!hasSubstantiveMemoryTurn(turns)) continue;
+        excerpts.push({cardId: peer.cardId, name: peer.name, turns});
+        if (excerpts.length === 2) break;
+      }
+    }
+    if (excerpts.length) view.recentDialogue = excerpts;
+  }
   const question = memoryText(request.data.visitorQuestion || request.data.question, 1000);
   const recalledPeer = enabled && /remember|previous|last|before|did (?:we|I)|talked|spoke|conversation|rappelle|souviens|recuerdas|conversa/i.test(question)
     ? allPeers.find(p => p.name.length > 1 && question.toLocaleLowerCase().includes(p.name.toLocaleLowerCase())) : undefined;

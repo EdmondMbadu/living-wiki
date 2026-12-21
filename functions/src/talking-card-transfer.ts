@@ -24,7 +24,7 @@ type Request = { auth?: { uid: string } | null; data: Record<string, any> };
 const empty: TalkingCardTransferProposal = { kind: 'none', peers: [], reason: '' };
 function find(cards: any[], id: string): any {
   for (const c of cards || []) {
-    if (c.authorOnly || c.tags?.includes('author-only')) continue;
+    if (c.authorOnly || c.visibility === 'author-only' || c.tags?.includes('author-only')) continue;
     if (c.id === id) return c;
     const n = find(c.relatedCards, id);
     if (n) return n;
@@ -117,7 +117,7 @@ export async function resolveTransfer(
   const current = all.find(p => p.cardId === request.data.cardId);
   const direct = explicitTransfer(question, peers, current?.name);
   if (direct) return direct;
-  if (!classify || question.length < 10 || needsNameClarification(question, current?.name))
+  if (!classify || question.length < 10 || needsNameClarification(question, current?.name, peers))
     return empty;
   // Compact metadata only: no document, private prompt, photo or stored visitor memory.
   const ranked = [...peers].sort((a, b) => score(question, b) - score(question, a));
@@ -218,9 +218,9 @@ export const talkingCardTransfer = onCall(
     });
   },
 );
-export async function verifiedTransferContext(request: Request): Promise<string> {
+export async function verifiedBoardHandoff(request: Request) {
   const h = cleanHandoff(request.data.transferContext);
-  if (!h || h.targetCardId !== request.data.cardId) return '';
+  if (!h || h.targetCardId !== request.data.cardId) return null;
   const { target, peers } = await transferDirectory({
     ...request,
     data: { ...request.data, action: 'directory' },
@@ -228,12 +228,24 @@ export async function verifiedTransferContext(request: Request): Promise<string>
   const source = target.peers.find((p) => p.cardId === h.sourceCardId);
   const sourceCard = find(target.board.cards, h.sourceCardId);
   const dest = peers.find((p) => p.cardId === h.targetCardId);
-  if (!source || !dest || sourceCard?.conversation?.alterEgo || dest.kind === 'alter-ego')
-    return '';
+  const settings = sourceCard?.conversation;
+  if (!source || !dest || source.cardId === dest.cardId || !settings || settings.alterEgo ||
+      settings.interview || settings.communitySummary || dest.kind === 'alter-ego' ||
+      !transferSettings(find(target.board.cards, dest.cardId)?.conversation?.transfer).enabled) return null;
   await loadTalkingCardAtlas(source.atlasId, request.auth?.uid || null, {
     boardId: request.data.boardId,
     cardId: source.cardId,
   });
-  h.sourceName = transferText(sourceCard?.title || source.name, 100);
-  return handoffInstruction(h, dest.name);
+  h.sourceName = peers.find(p => p.cardId === source.cardId)?.name || transferText(sourceCard.title || source.name, 100);
+  // Use only currently visible guides from the re-authorized board directory.
+  h.previous = h.previous?.flatMap(row => {
+    const guide = peers.find(p => p.cardId === row.cardId && p.kind !== 'alter-ego');
+    return guide ? [{ ...row, name: guide.name }] : [];
+  });
+  return { handoff: h, destination: dest.name };
+}
+
+export async function verifiedTransferContext(request: Request): Promise<string> {
+  const verified = await verifiedBoardHandoff(request);
+  return verified ? handoffInstruction(verified.handoff, verified.destination) : '';
 }

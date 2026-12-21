@@ -41,8 +41,22 @@ Publish the compatible web client before enabling the provider tool. Browser reg
 
 ## Smooth voice handoffs
 
+The app checks names against eligible guides before calling the optional topic matcher. A small spelling difference or word split can still match a direct request or a reply to a guide choice. For example, “Theodor Rosevelt” and “Teddy Rose felt” both select Theodore. “Rosevelt” by itself still asks which Roosevelt, and an agent guessing a first name cannot make that decision. The visitor can answer “I meant Eleanor, please.”
+
+A named “I am ready to connect you to…” counts as an offer. It does not start a transfer on its own. The visitor can say “I'm ready” or “go ahead” once. A clear named request already starts the transfer, even if the agent never calls the tool. A validated offer takes precedence over a slower topic lookup. If preparation fails, the original guide's sound returns and Try again retries the selected guide. The receiving session enforces the voice allowance independently of the credit display refresh.
+
 An approved voice handoff starts the receiving voice automatically, including on public boards where a fresh session normally shows the sponsored allowance first. Credit limits are still enforced by the existing voice factory; exhausted credit, browser permission or a new recording/privacy consent can still require action. A fresh event recording or Alter Ego photo/consent gate is not skipped.
 
 Natural approvals (for example, “yes, please go ahead”) and a named guide choice from the current offer are accepted without an extra button. The transcript detector and ElevenLabs client tool share one in-flight transfer evaluation; an approval of an actual shown/spoken offer arriving during topic matching waits for that match instead of being dropped. A yes to an ordinary question never approves a future background suggestion. Explicit spoken requests are handled immediately, including requests after a spoken false start. Unsolicited topic suggestions still ask once; mere name mentions do not switch guides.
 
 Once an approved transfer starts, the old guide's audio is silenced so it cannot talk over the connection. Failed preparation restores that audio and keeps the original session available. One progress panel replaces the checking/connecting/reply indicators and extra start controls until the receiving session connects. The live agent instructions explicitly prohibit repeated permission requests and holding phrases while the application displays connection progress.
+
+### Continuing a discussion
+
+For an answered question, the next guide acknowledges the previous guide and asks whether to continue. When a short English subject can be identified, the opening mentions it. The voice override, requested greeting and text screen use the same opening logic. The client sends a pending question only when it has not been answered. The greeting does not consume the transfer before the visitor can switch modes.
+
+A live handoff takes precedence over the browser memory excerpt. It carries up to eight recent dialogue turns and up to two earlier guide segments of four shorter turns each. The server checks the board placements and guide identities. Commands and approvals are filtered out before applying length limits. The original transcript is unchanged.
+
+If summarization is unavailable, enabled memory for a signed-in visitor can use up to two recent unsummarized excerpts from the visitor’s own board sessions. The fallback checks the generation, expiration, board, card and avatar. It does not save new copies, alter retention or speak raw stored dialogue as an opening. A completed summary supersedes the temporary excerpt. Forgetting or disabling memory revokes its generation.
+
+Run `npm run test:mastermind`, `npm run test:board-memory` and `npm run test:board-memory:backend` for regression checks. The optional `node scripts/test-board-transfer-voice.mjs --continuation` uses the live Franklin board roster and a short synthetic provider call. It checks the greeting and two specific details that appear only in Franklin’s reply. It requires project credentials and consumes voice usage.

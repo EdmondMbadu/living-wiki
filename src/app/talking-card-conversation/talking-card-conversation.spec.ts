@@ -276,6 +276,19 @@ describe('TalkingCardConversationComponent', () => {
 
   const tagoreOffer = '[thoughtful] I would suggest speaking with Rabindranath Tagore, who explored the human soul through poetry. Would you like me to connect you with him, or would you prefer to continue our conversation?';
   const spokenRequest = 'All right. C- please connect me with Farbinder Tagore. Transfer me to him.';
+  const readyForTheodore = '[softly] Are you still there, Edmond? I am ready to connect you to Theodore Roosevelt whenever you are prepared.';
+
+  it('resolves a readiness prompt in a private review once and leaves transfer chatter behind', async () => {
+    const {f,c,user,agent,tool,next,route} = await advisorCall();
+    const handoff = c.recapTranscript();
+    agent(readyForTheodore);
+    expect(next).not.toHaveBeenCalled();
+    user("Yes, I'm ready. Go ahead.");
+    expect((await tool()).status).toBe('connecting');
+    expect(next).toHaveBeenCalledOnceWith(jasmine.objectContaining({cardId:'theodore',handoff}));
+    expect(route).not.toHaveBeenCalled();
+    f.destroy();
+  });
 
   it('connects once on “Please connect me” after a spoken recommendation without a router proposal', async () => {
     const {f,c,user,agent,tool,next,changing,route,volume,end,sync} = await advisorCall();
@@ -787,6 +800,115 @@ describe('TalkingCardConversationComponent', () => {
     f.destroy();
   });
 
+  it('starts a misheard named request immediately without any tool or approval turn', async () => {
+    const {f,api,user,agent,next,volume,end} = await franklinCall();
+    user('Can you transfer me to Theodor Rosevelt, please?');
+    expect(volume).toHaveBeenCalledOnceWith({volume:0});
+    agent(readyForTheodore);
+    await f.whenStable();
+    expect(api.prepare).toHaveBeenCalledOnceWith('board','franklin','theodore');
+    expect(api.route).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    expect(end).toHaveBeenCalledTimes(1);
+    f.destroy();
+  });
+
+  it('accepts a named offer after a bare request and retries that same guide on failure', async () => {
+    const {f,c,api,roster,user,agent,tool,next} = await franklinCall();
+    api.prepare.and.rejectWith(Error('Temporary error'));
+    user('Transfer me.');
+    await tool();
+    agent(readyForTheodore);
+    expect((await tool()).proposal.peers.map((p:any) => p.cardId)).toEqual(['theodore']);
+    user('Yes.');
+    await tool();
+    expect(next).not.toHaveBeenCalled();
+    expect(c.transferProgress()).toBeFalse();
+    api.prepare.and.resolveTo({peer:roster[0],source:{name:'Benjamin Franklin'},privateSource:false});
+    f.detectChanges();
+    const retry = f.nativeElement.querySelector('app-talking-card-switcher [role="alert"] + button') as HTMLButtonElement;
+    retry.click();
+    await f.whenStable();
+    expect(api.prepare).toHaveBeenCalledTimes(2);
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    f.destroy();
+  });
+
+  it('accepts one readiness reply immediately even when a superseded topic lookup is stalled', async () => {
+    const {f,c,api,user,agent,tool,next,volume,end} = await franklinCall();
+    let resolve!: (value:unknown) => void;
+    api.route.and.callFake(() => new Promise(done => { resolve = done; }));
+    const topic = 'Who could help me with conservation?';
+    user(topic);
+    const lookup = tool();
+    agent(readyForTheodore);
+    expect(c.transferProposal()?.peers.map(p=>p.cardId)).toEqual(['theodore']);
+    expect(api.prepare).not.toHaveBeenCalled();
+    user("I'm ready.");
+    expect(api.prepare).toHaveBeenCalledOnceWith('board','franklin','theodore');
+    expect(volume).toHaveBeenCalledWith({volume:0});
+    resolve({kind:'suggestion',peers:[c.transferPeers()[1]],reason:'stale'});
+    await lookup;
+    expect((await tool()).status).toBe('connecting');
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(api.stage.calls.mostRecent().args[7]).toBe(topic);
+    f.destroy();
+  });
+
+  it('recovers the named offer if it arrived while the board directory was loading', async () => {
+    const {f,c,api,user,agent,tool,next,roster} = await franklinCall();
+    c.transferPeers.set([]);
+    let ready!: () => void;
+    (c as any).transferDirectoryReady = new Promise<void>(resolve => { ready = resolve; });
+    agent(readyForTheodore);
+    user('Yes, please.');
+    const result = tool();
+    c.transferPeers.set(roster);
+    ready();
+    expect((await result).status).toBe('connecting');
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    expect(api.route).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('does not turn a declined offer, a presence check or a change of subject into approval', async () => {
+    const {f,api,user,agent,tool} = await franklinCall();
+    agent('Are you still there, Edmond?');
+    user('Yes.');
+    await tool();
+    agent(readyForTheodore);
+    user('Tell me more about the library first.');
+    await tool();
+    agent('Should I explain the rules?');
+    user('Yes.');
+    await tool();
+    agent(readyForTheodore);
+    user('No, thanks.');
+    await tool();
+    agent(readyForTheodore);
+    user("I'm ready.");
+    await tool();
+    expect(api.prepare).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('keeps a shared surname unresolved despite the agent guessing, then accepts a misheard correction', async () => {
+    const {f,c,api,user,agent,tool,next} = await franklinCall();
+    user('Please connect me to Rosevelt.');
+    await tool();
+    expect(c.transferProposal()?.peers.map(p => p.cardId)).toEqual(['theodore','eleanor']);
+    agent('Would you like me to connect you to Eleanor Roosevelt?');
+    user('Yes.');
+    await tool();
+    expect(api.prepare).not.toHaveBeenCalled();
+    user('I meant Theodor Rosevelt, please.');
+    expect((await tool()).status).toBe('connecting');
+    expect(next).toHaveBeenCalledOnceWith('theodore');
+    expect(api.route).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
   it('asks which Roosevelt, ignores yes, and accepts a nickname in ordinary board voice', async () => {
     const {f,c,api,user,tool,next} = await franklinCall();
     user('Please connect me with Roosevelt.');
@@ -905,6 +1027,53 @@ describe('TalkingCardConversationComponent', () => {
     expect(args[7]).toBe('');
     expect(args[6].handoffTurns.length).toBe(2);f.destroy();
   });
+  const answeredHandoff = {
+    sourceCardId:'franklin', targetCardId:'george', sourceName:'Benjamin Franklin', question:'',
+    turns:[{role:'user' as const,text:'Tell me about starting a lending library.'},
+      {role:'agent' as const,text:'Start with twelve books at the bakery.'}],
+  };
+  it('opens an answered transfer on topic, with no phantom user turn or duplicate instructions', async () => {
+    const {f,c}=await transferFixture();
+    const client=await import('@elevenlabs/client');
+    c.transferArrival.set({sourceCardId:'franklin',sourceName:'Benjamin Franklin',mode:'voice',language:'en',handoff:answeredHandoff});
+    spyOn(memoryService, 'handoff').and.returnValue({cardId:'franklin',turns:[{role:'user',text:'Transfer me.'}]} as never);
+    expect((c as any).memoryRequestContext().memoryHandoff).toBeUndefined();
+    const sendUserMessage = jasmine.createSpy('user');
+    const sendContextualUpdate = jasmine.createSpy('update');
+    const conversation={endSession:jasmine.createSpy('end').and.resolveTo(),sendContextualUpdate,sendUserMessage,getInputVolume:()=>0,getOutputVolume:()=>0};
+    const connect=spyOn(client.Conversation,'startSession').and.resolveTo(conversation as never);
+    chatService.createElevenLabsVoiceSession.and.resolveTo({signedUrl:'wss://example.test',userId:'card_fixture',
+      firstMessageOverrideEnabled:true,dynamicVariables:{atlas_persona_instruction:'TRANSFER ALREADY COMPLETED. Start with twelve books at the bakery.'},
+      boardMemory:{enabled:true,generation:'g',instruction:'',preferredName:'Jim Walker',preferredNameSource:'account',facts:[],peers:[],encounters:[]}});
+    (c.startVoice as jasmine.Spy).and.callThrough();c.conversationMode.set('voice');await c.startVoice();
+    const options=connect.calls.mostRecent().args[0];
+    const greeting=options.overrides?.agent?.firstMessage;
+    expect(greeting).toContain('Jim, you were talking with Benjamin Franklin about starting a lending library.');
+    expect(options.dynamicVariables?.['requested_intro_greeting']).toBe(greeting);
+    expect(sendUserMessage).not.toHaveBeenCalled();
+    const context=sendContextualUpdate.calls.first().args[0];
+    expect(context.match(/TRANSFER ALREADY COMPLETED/g)?.length).toBe(1);
+    expect(context).toContain('twelve books');
+    (c as any).handleVoiceMessage('agent',greeting);
+    expect((c as any).memoryRequestContext().transferContext).toEqual(answeredHandoff);
+    (c as any).handleVoiceMessage('user','Yes, tell me more.');
+    (c as any).handleVoiceMode('speaking');
+    (c as any).handleVoiceMessage('agent','Let’s find a suitable shelf.');
+    expect(c.transferArrival()?.handoff).toBeNull();
+    f.destroy();
+  });
+  it('keeps the same topic in text when a late memory result arrives, and clears it on account switch', async () => {
+    const api=TestBed.inject(TalkingCardTransferService) as any;
+    api.receive=()=>({sourceCardId:'franklin',sourceName:'Franklin',mode:'text',language:'en',handoff:answeredHandoff});
+    memoryService.load.and.resolveTo({enabled:true,generation:'g',preferredName:'Visitor',instruction:'',facts:[],peers:[],encounters:[]});
+    const {f,c}=await transferFixture();
+    expect(c.messages().at(-1)?.text).toContain('Benjamin Franklin about starting a lending library');
+    expect(chatService.askPublic).not.toHaveBeenCalled();
+    authUser.set({uid:'different-visitor',isAnonymous:false});f.detectChanges();await f.whenStable();
+    expect(c.transferArrival()).toBeNull();
+    expect(c.messages()).toEqual([]);
+    f.destroy();
+  });
   it('installs the receiving identity before sending a substantive handoff question',async()=>{
     const {f,c}=await transferFixture();const client=await import('@elevenlabs/client');
     c.transferArrival.set({sourceCardId:'franklin',sourceName:'Benjamin Franklin',mode:'voice',language:'en',handoff:{sourceCardId:'franklin',targetCardId:'george',sourceName:'Benjamin Franklin',question:'What was debated?',turns:[]}});
@@ -935,6 +1104,9 @@ describe('TalkingCardConversationComponent', () => {
 
   it('automatically resumes an approved public voice transfer even when credits are enabled',async()=>{
     voiceCredits.status.set({enabled:true,admin:false});
+    // The receiving session enforces the actual allowance. A slow UI badge
+    // must not hold up the voice connection.
+    voiceCredits.refresh.and.returnValue(new Promise(() => {}));
     const api=TestBed.inject(TalkingCardTransferService) as any;
     api.receive=()=>({sourceCardId:'franklin',sourceName:'Franklin',mode:'voice',language:'en',handoff:null});
     const f=TestBed.createComponent(TalkingCardConversationComponent),c=f.componentInstance;
@@ -2421,6 +2593,15 @@ describe('TalkingCardConversationComponent', () => {
     fixture.destroy();
   });
 
+  it('offers to resume a failed summary without speaking raw visitor dialogue on return', () => {
+    const recentDialogue=[{cardId:'ben',name:'Benjamin Franklin',turns:[{role:'user' as const,text:'An unpublished idea.'}]}];
+    const view={enabled:true,generation:'g',instruction:'',preferredName:'Jim',facts:[],peers:[],encounters:[],recentDialogue};
+    const greeting=boardMemoryGreeting('Hello',view,'teddy','en');
+    expect(greeting).toContain('your conversation with Benjamin Franklin');
+    expect(greeting).not.toContain('unpublished');
+    expect(boardMemoryGreeting('Hello',view,'ben','en')).toContain('our conversation');
+    expect(boardMemoryGreeting('Hello',{...view,enabled:false},'teddy','en')).not.toContain('Franklin');
+  });
   it('uses the handoff guide’s own topic and never borrows another guide’s discussion', () => {
     const teddy={cardId:'teddy',atlasId:'teddy-avatar',name:'Teddy',role:'Guide'};
     const view={enabled:true,generation:'g',instruction:'',preferredName:'Ed',facts:[],peers:[teddy],handoffPeer:teddy,encounters:[
