@@ -4,15 +4,16 @@ import {
   Component,
   ElementRef,
   inject,
-  InjectionToken,
   input,
   OnDestroy,
   output,
   ViewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { httpsCallable } from 'firebase/functions';
-import { getFirebaseFunctions } from '../firebase.client';
+import { BUILDER_API } from './mastermind-api';
+import { draftStatus, MastermindProgress } from './mastermind-progress';
+import type { DraftNotice } from './mastermind-drafts';
+import { buildSummary } from '../../../functions/src/mastermind-builder-types';
 import { AuthService } from '../auth.service';
 import {
   STACK_STUDIO_NARRATOR_VOICES,
@@ -21,27 +22,25 @@ import {
 } from '../boards/stack-voice';
 import type {
   BuilderResult,
+  BuildStage,
   BuildView,
   Character,
   CouncilPlan,
   MemberPlan,
 } from '../../../functions/src/mastermind-builder-types';
 
-export const BUILDER_API = new InjectionToken('Mastermind creator', {
-  providedIn: 'root',
-  factory: () =>
-    httpsCallable<Record<string, unknown>, BuilderResult>(getFirebaseFunctions(), 'mastermindBuilder', {
-      timeout: 155000,
-    }),
-});
+export { BUILDER_API };
 
 @Component({
   selector: 'app-mastermind-builder',
-  imports: [FormsModule],
+  imports: [FormsModule, MastermindProgress],
   templateUrl: './mastermind-builder.html',
   styleUrl: './mastermind-builder.css',
 })
 export class MastermindBuilder implements AfterViewInit, OnDestroy {
+  readonly draftId = input<string | null>(null);
+  readonly background = output<DraftNotice>();
+  readonly draftStatus = draftStatus;
   readonly playing = input<string | null>();
   readonly loading = input<string | null>();
   readonly playbackError = input<string | null>();
@@ -52,7 +51,8 @@ export class MastermindBuilder implements AfterViewInit, OnDestroy {
   @ViewChild('body') body!: ElementRef<HTMLElement>;
   private readonly auth = inject(AuthService);
   private readonly cd = inject(ChangeDetectorRef);
-  private readonly key = 'lw.mastermind.plan.v1.' + this.auth.uid();
+  private readonly owner = this.auth.uid();
+  private readonly key = 'lw.mastermind.plan.v1.' + this.owner;
   private readonly api = inject(BUILDER_API);
   private timer?: ReturnType<typeof setTimeout>;
   private destroyed = false;
@@ -69,8 +69,20 @@ export class MastermindBuilder implements AfterViewInit, OnDestroy {
   busy = '';
   message = '';
   checking = false;
+  listing = false;
+  listError = false;
+  private listVersion = 0;
+  private failures = 0;
+  readonly loadingLabels: Record<string, string> = {
+    plan: 'Finding your group…', start: 'Starting your private draft…',
+    status: 'Opening your Mastermind…', finish: 'Saving your private board…',
+    pause: 'Pausing generation…', resume: 'Resuming generation…',
+    retry: 'Restarting failed steps…', regenerate: 'Starting a new version…',
+    read: 'Loading character details…', edit: 'Saving this character…', cancel: 'Deleting this draft…',
+  };
   readonly examples = [
     '10 Founding Fathers',
+    'Five scientists who shaped modern physics',
     'All the signers of the Declaration of Independence',
     'Six advisors for a first-time founder',
   ];
@@ -98,17 +110,23 @@ export class MastermindBuilder implements AfterViewInit, OnDestroy {
     } catch {
       /* The browser may disallow draft storage. */
     }
+    if (this.draftId()) void this.run('status', { id: this.draftId() });
+    else void this.refreshList();
     this.cd.detectChanges();
-    void this.refreshList();
   }
   ngOnDestroy() {
     this.destroyed = true;
     clearTimeout(this.timer);
   }
+  get canClose() {
+    return !this.busy || this.busy === 'status' || this.busy === 'read';
+  }
   close() {
-    if (['finish', 'start', 'edit'].includes(this.busy)) return;
+    if (!this.canClose) return;
     if (this.edit && !confirm('Discard the changes to this character?')) return;
     this.remember();
+    if (this.job && this.owner === this.auth.uid())
+      this.background.emit({ owner: this.owner, draft: buildSummary(this.job) });
     this.dismiss.emit(undefined);
   }
   private setVoices(ids: string[]) {
@@ -145,24 +163,35 @@ export class MastermindBuilder implements AfterViewInit, OnDestroy {
     this.stopPreview.emit();
     this.body.nativeElement.scrollTop = 0;
   }
-  private async refreshList() {
+  async refreshList() {
+    const version = ++this.listVersion;
+    this.listing = true;
+    this.listError = false;
     try {
-      this.jobs = (await this.api({ action: 'list' })).data.jobs || [];
+      const result = await this.api({ action: 'list' });
+      if (this.destroyed || version !== this.listVersion || this.auth.uid() !== this.owner) return;
+      this.jobs = result.data.jobs || [];
     } catch {
-      if (!this.job) this.message = 'Could not load drafts. Reopen the creator to try again.';
+      if (version === this.listVersion) this.listError = true;
+    } finally {
+      if (!this.destroyed && version === this.listVersion) {
+        this.listing = false;
+        this.cd.markForCheck();
+      }
     }
-    if (!this.destroyed) this.cd.markForCheck();
   }
   async run(action: string, extra: Record<string, unknown> = {}, poll = false) {
     if (this.busy || this.checking || this.destroyed) return;
     clearTimeout(this.timer);
     if (poll) this.checking = true;
     else this.busy = action;
-    this.message = '';
+    if (!poll) this.message = '';
     const prior = this.job;
     try {
       const { data } = await this.api({ action, id: prior?.id, revision: prior?.revision, ...extra });
-      if (this.destroyed || this.job !== prior) return;
+      if (this.destroyed || this.job !== prior || this.auth.uid() !== this.owner) return;
+      this.failures = 0;
+      this.message = '';
       if (data.voices) this.setVoices(data.voices);
       this.choices = !!data.choices;
       if (data.plan) {
@@ -196,9 +225,19 @@ export class MastermindBuilder implements AfterViewInit, OnDestroy {
       }
     } catch (e) {
       if (this.destroyed || this.job !== prior) return;
-      const reason = (e as Error).message;
+      if (action === 'status' && prior &&
+          ['functions/not-found', 'functions/permission-denied'].includes((e as { code?: string })?.code || '')) {
+        this.home();
+        this.message = 'This draft is no longer available to this account. Check your other drafts.';
+        return;
+      }
+      if (action === 'status' && !prior) void this.refreshList();
+      const reason = (e as Error)?.message;
+      if (poll) this.failures++;
       this.message = poll
-        ? 'Reconnecting to your draft…'
+        ? this.failures > 1
+          ? 'Progress is unavailable. Your draft is saved. We’ll check again automatically.'
+          : 'Reconnecting to your draft…'
         : !reason || reason === 'internal' || reason === 'INTERNAL'
           ? 'Unable to complete this step. Please try again.'
           : reason;
@@ -217,6 +256,7 @@ export class MastermindBuilder implements AfterViewInit, OnDestroy {
   }
   home() {
     clearTimeout(this.timer);
+    this.failures = 0;
     this.job = undefined;
     this.edit = undefined;
     this.message = '';
@@ -263,8 +303,18 @@ export class MastermindBuilder implements AfterViewInit, OnDestroy {
     this.stopPreview.emit();
     void this.run('start', { plan: this.plan, nonce: this.nonce });
   }
-  get ready() {
-    return this.job?.rows.filter((r) => r.image && r.written && !r.error).length || 0;
+  get summary() {
+    return this.job ? buildSummary(this.job) : null;
+  }
+  stepLabel(job: BuildView, index: number, stage: BuildStage) {
+    const row = job.rows[index];
+    const portrait = stage === 'portrait';
+    const label = portrait ? 'Portrait' : 'Character file';
+    if (row.error?.includes(label)) return label + ' failed';
+    const exists = portrait ? row.image : row.written;
+    if (exists && job.pending?.some(unit => unit.index === index && unit.stage === stage))
+      return label + ' updating';
+    return label + (exists ? ' ready' : ' pending');
   }
   get rosterSummary() {
     const names = this.plan?.people.map((p) => p.name.trim()).filter(Boolean) || [];

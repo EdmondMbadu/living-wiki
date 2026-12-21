@@ -1,3 +1,4 @@
+import { MastermindDrafts, type DraftNotice } from '../mastermind-builder/mastermind-drafts';
 import { MastermindBuilder } from '../mastermind-builder/mastermind-builder';
 import { MastermindSessions } from '../mastermind/mastermind-sessions';
 import { MastermindWorkspace } from '../mastermind/mastermind-workspace';
@@ -196,7 +197,7 @@ import {
 } from './board-photo-story';
 import { compareBoardsByCreatedDate } from './board-gallery-order';
 import { beginBoardRouteLoad, completeBoardRouteLoad, findResolvedBoardRoute } from './board-route-load-state';
-import { shouldCanonicalizeBoardsRootRoute } from './board-root-route';
+import { isBoardCreatorLink, privateMastermindId, shouldCanonicalizeBoardsRootRoute } from './board-root-route';
 import { resetBoardRouteViewport } from './board-route-scroll';
 import {
   BOARD_NARRATION_STYLES,
@@ -1324,7 +1325,10 @@ const BOARD_WIZARD_DOORWAY_VISUALS: Record<
   BoardWizardDoorwayId,
   Pick<BoardWizardDoorwayOption, 'imageUrl' | 'imagePosition' | 'collageUrls'>
 > = {
-  mastermind: { imageUrl: '/assets/mastermind/valley.webp', imagePosition: 'center' },
+  mastermind: {
+    imageUrl: '/assets/mastermind/einstein.jpg', imagePosition: 'center 24%',
+    collageUrls: ['/assets/mastermind/einstein.jpg', '/assets/mastermind/curie.jpg', '/assets/mastermind/franklin.jpg'],
+  },
   describe: { imageUrl: '/assets/hero_neural.png', imagePosition: 'center' },
   manual: { imageUrl: '/assets/atlas-landing/wiki-bg.png', imagePosition: 'center' },
   paste: { imageUrl: '/assets/knowledge_graph.png', imagePosition: 'center' },
@@ -1762,7 +1766,7 @@ type BoardLoadContext = {
 
 @Component({
   selector: 'app-boards',
-  imports: [MastermindBuilder, MastermindEntry, MastermindWorkspace, AlterEgoBoardCollection, StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, InterviewGuest, CommunitySetup, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
+  imports: [MastermindBuilder, MastermindDrafts, MastermindEntry, MastermindWorkspace, AlterEgoBoardCollection, StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, InterviewGuest, CommunitySetup, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
   templateUrl: './boards.html',
   styleUrls: ['../teams/team-board-context.css', './boards.css', './boards-mobile-create.css', './tour-experience.css', './board-wizard-drafts.css', './board-wizard-media-mode.css', './board-narration-style.css', './board-wizard-redesign.css', './real-estate-wizard-modal.css', './card-image-tools.css', './card-editor.css', './wizard-card-editor.css', './youtube-video.css', './board-live-entry.css', './board-learning.css', './tour-order.css', './tour-stop-editor.css', './stack-audio.css', './stack-voice.css', './stack-script.css', './stack-listing-groups.css', './listing-contact-card.css', './listing-talking-card.css', './card-type-chooser.css', './stack-cover-final.css', './stack-doc-export.css', './stack-studio-redesign.css', './board-city-tag.css', './board-custom-link.css', './nearby-gems-gallery.css', './talking-card.css', './board-settings.css', './live-language.css', './talk-drop/board-talk-drop.css', '../library-page.css', './board-profile.css'],
 })
@@ -3748,9 +3752,31 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     return board ? this.boardBuildModes(board) : this.wizardModes;
   });
   readonly mastermindBuilderOpen = signal(false);
+  readonly mastermindDraftId = signal<string | null>(null);
+  readonly recentMastermind = signal<DraftNotice | null>(null);
+  private readonly mastermindCount = signal({ owner: '', count: 0 });
+  readonly showMastermindDrafts = computed(() => this.isBrowser && this.canCreateBoard() &&
+    !this.teamContextId() && !this.friendsPage() && !this.tripsPage() && !this.songsPage());
+  readonly draftCount = computed(() => {
+    const { owner, count } = this.mastermindCount();
+    return this.wizardDrafts().length + (this.showMastermindDrafts() && owner === this.authService.uid() ? count : 0);
+  });
+  updateMastermindCount(count: number) {
+    this.mastermindCount.set({ owner: this.authService.uid(), count });
+    this.recentMastermind.set(null);
+  }
+  openMastermindDraft(id: string | null = null) {
+    if (!this.canCreateBoard() || this.teamContextId()) return;
+    this.wizardOpen.set(false);
+    this.stackVoiceError.set(null);
+    this.recentMastermind.set(null);
+    this.mastermindDraftId.set(id);
+    this.mastermindBuilderOpen.set(true);
+  }
   closeMastermindBuilder(boardId?: string) {
     this.stopStackVoicePreview();
     this.mastermindBuilderOpen.set(false);
+    this.mastermindDraftId.set(null);
     if (boardId) void this.router.navigate(['/boards', boardId]);
     else if (this.route.snapshot.queryParamMap.has('create')) void this.closeBoardWizard();
   }
@@ -4793,7 +4819,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   }
 
   async openWizardDrafts(): Promise<void> {
-    if (!this.isBrowser || !this.authService.isAuthenticated() || !this.wizardDrafts().length) {
+    if (!this.isBrowser || !this.authService.isAuthenticated() || !this.draftCount()) {
       return;
     }
     this.activeGalleryTab.set('boards');
@@ -4803,7 +4829,8 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       await this.router.navigate(['/boards']);
     }
     window.setTimeout(() => {
-      const drafts = window.document.getElementById('board-drafts');
+      const drafts = window.document.querySelector<HTMLElement>('#mastermind-drafts:has(app-mastermind-progress)')
+        || window.document.getElementById('board-drafts');
       drafts?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       drafts?.focus({ preventScroll: true });
     }, 80);
@@ -5175,7 +5202,8 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     this.openBoardWizard();
     if (!this.wizardOpen()) return;
     if (requestedCreate === 'mastermind') {
-      this.activateWizardDoorway('mastermind');
+      const id = this.route.snapshot.queryParamMap.get('draft');
+      this.openMastermindDraft(privateMastermindId(id));
       return;
     }
     if (requestedCreate === 'real-estate' || requestedCreate === 'rental') {
@@ -5301,9 +5329,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       return;
     }
     if (id === 'mastermind' && this.wizardDoorwayModes().some(m => m.id === id)) {
-      this.wizardOpen.set(false);
-      this.stackVoiceError.set(null);
-      this.mastermindBuilderOpen.set(true);
+      this.openMastermindDraft();
       return;
     }
     if (this.wizardActiveDoorway()?.id !== id) {
@@ -5626,10 +5652,10 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
         return;
       }
     }
-    if (['gems', 'choose', 'real-estate', 'rental', 'mastermind'].includes(createQuery ?? '')) {
+    if (isBoardCreatorLink(createQuery)) {
       await this.router.navigate([], {
         relativeTo: this.route,
-        queryParams: { create: null, listingUrl: null },
+        queryParams: { create: null, listingUrl: null, ...(createQuery === 'mastermind' ? { draft: null } : {}) },
         queryParamsHandling: 'merge',
         replaceUrl: true,
       });

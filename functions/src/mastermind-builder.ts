@@ -15,6 +15,7 @@ import {
 } from './mastermind-builder-provider';
 import { boardRecord, createMember, knowledgeMarkdown, type Material } from './mastermind-board';
 import { reserveUsage } from './mastermind-vertex';
+import { buildSummary } from './mastermind-builder-types';
 import type {
   BuilderResult,
   BuildStage,
@@ -34,6 +35,7 @@ const progress = (j: Build): BuildView => ({
   id: j.id,
   plan: j.plan,
   rows: j.rows,
+  pending: j.queue,
   updated: j.updated,
   state: j.state,
   revision: j.revision,
@@ -250,17 +252,14 @@ export async function builderCommand(
 ): Promise<BuilderResult> {
   const action = data.action;
   if (action === 'list') {
-    const list = await builds.where('uid', '==', uid).select('state', 'plan.title', 'rows', 'updated').get();
+    const list = await builds.where('uid', '==', uid).select('state', 'plan.title', 'rows', 'queue', 'updated').get();
     return {
       jobs: list.docs
         .filter((d) => !['saved', 'cancelled'].includes(d.get('state')))
         .sort((a, b) => b.get('updated') - a.get('updated'))
-        .map((d) => ({
-          id: d.id,
-          title: d.get('plan.title'),
-          state: d.get('state'),
-          count: d.get('rows').length,
-          ready: d.get('rows').filter((r: Data) => r.written && r.image && !r.error).length,
+        .map((d) => buildSummary({
+          id: d.id, plan: { title: d.get('plan.title') }, state: d.get('state'),
+          rows: d.get('rows'), pending: d.get('queue'), updated: d.get('updated'),
         })),
     };
   }

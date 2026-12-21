@@ -478,7 +478,7 @@
         </div>
 
         <div class="boards-topbar__actions">
-          @if (isSignedIn() && wizardDrafts().length && !friendsPage()) {
+          @if (isSignedIn() && draftCount() && !friendsPage()) {
             <button
               type="button"
               class="boards-drafts-shortcut"
@@ -487,7 +487,7 @@
              i18n-aria-label>
               <span class="material-symbols-outlined" aria-hidden="true">edit_note</span>
               <span class="boards-drafts-shortcut__label" i18n>Drafts</span>
-              <strong>{{ wizardDrafts().length }}</strong>
+              <strong>{{ draftCount() }}</strong>
             </button>
           }
           @if (selectedBoard(); as topBoard) {
@@ -983,6 +983,15 @@
         }
       </nav>
 
+      @if (showMastermindDrafts() && !mastermindBuilderOpen()) {
+        @defer (on immediate) {
+          <app-mastermind-drafts id="mastermind-drafts" tabindex="-1"
+            [last]="recentMastermind()" (countChange)="updateMastermindCount($event)"
+            (openDraft)="openMastermindDraft($event)" />
+        } @error {
+          <p role="alert">Mastermind drafts couldn’t load. <button type="button" (click)="openMastermindDraft()">Open Mastermind</button></p>
+        }
+      }
       @if (canCreateBoard() && activeGalleryTab() === 'boards' && wizardDrafts().length) {
         <section id="board-drafts" class="board-drafts" aria-label="Board drafts" tabindex="-1" i18n-aria-label>
           <div class="board-drafts__head">
@@ -4894,12 +4903,23 @@
     </div>
   }
 
-  @defer (when mastermindBuilderOpen()) {
-    @if (mastermindBuilderOpen()) {
-      <app-mastermind-builder
+  @if (mastermindBuilderOpen() && isSignedIn()) {
+    @defer (on immediate) {
+      <app-mastermind-builder [draftId]="mastermindDraftId()" (background)="recentMastermind.set($event)"
         [playing]="stackVoicePreviewingId()" [loading]="stackVoicePreviewLoadingId()" [playbackError]="stackVoiceError()"
         (preview)="toggleStackVoicePreview($event)" (stopPreview)="stopStackVoicePreview()"
         (dismiss)="closeMastermindBuilder($event)" />
+    } @loading (after 100ms) {
+      <div class="boards-modal-backdrop">
+        <section class="boards-modal" role="status">Opening Mastermind… <progress aria-label="Opening Mastermind"></progress></section>
+      </div>
+    } @error {
+      <div class="boards-modal-backdrop">
+        <section class="boards-modal" role="alert">
+          <p>Mastermind couldn’t load. Check your connection and reopen the creator.</p>
+          <button type="button" class="boards-ghost-action" (click)="closeMastermindBuilder()">Close</button>
+        </section>
+      </div>
     }
   }
 
@@ -5018,7 +5038,7 @@
                       @if (slide.option.collageUrls?.length) {
                         <span class="boards-doorway-card__collage" aria-hidden="true">
                           @for (imageUrl of slide.option.collageUrls; track imageUrl) {
-                            <img [src]="imageUrl" alt="" />
+                            <img [src]="imageUrl" alt="" [style.object-position]="slide.option.id === 'mastermind' ? 'center 28%' : null" />
                           }
                         </span>
                       } @else {

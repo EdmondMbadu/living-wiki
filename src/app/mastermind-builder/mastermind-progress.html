@@ -1,0 +1,51 @@
+@let job = draft();
+@let info = status();
+<section class="build" [class.embedded]="inCreator()" [attr.data-state]="job.state" [attr.aria-label]="job.title">
+  <div class="body">
+    <div class="meta">
+      <span class="type">Mastermind</span>
+      <span class="private"><span class="material-symbols-outlined" aria-hidden="true">lock</span>Private draft</span>
+      <span class="badge" role="status">
+        <span class="material-symbols-outlined" aria-hidden="true">{{ info.icon }}</span>{{ info.label }}
+      </span>
+    </div>
+    <h3>{{ job.title }}</h3>
+    <div class="meter">
+      <progress max="100" [value]="percent()" [attr.aria-label]="job.title + ' generation progress'"></progress>
+      <strong>{{ percent() }}%</strong>
+    </div>
+    <div class="counts" aria-live="polite" aria-atomic="true">
+      <strong>{{ job.ready }} / {{ job.count }} ready</strong>
+      @if (job.written !== undefined) {
+        <span>{{ job.written }} / {{ job.count }} character files</span>
+        <span>{{ job.portraits }} / {{ job.count }} portraits</span>
+      }
+    </div>
+    @switch (job.state) {
+      @case ('ready') {
+        <p>{{ inCreator() ? 'Review the cards, then save your private board. Only you can see it until you share it.' : 'Your cards are ready. Review and save this draft to add it to your boards.' }}</p>
+      }
+      @case ('attention') {
+        <p>{{ job.failed === 1 ? 'One card needs a retry.' : (job.failed || 'Some') + ' cards need a retry.' }} Completed work is saved.</p>
+      }
+      @case ('paused') {
+        <p>Progress saved. {{ inCreator() ? 'Resume when you’re ready.' : 'Open this draft to resume.' }}</p>
+      }
+      @default {
+        @if (info.icon === 'schedule') {
+          <p>{{ inCreator() ? 'Checking the last saved step. You can close this window.' : 'Check progress to recover a stalled draft. Your completed cards are safe.' }}</p>
+        } @else if (inCreator()) {
+          <p>Choose Run in background to follow progress on your Boards page. You can come back to review and save.</p>
+        } @else {
+          <p>Working in the background. You can leave this page and return here to review your cards.</p>
+        }
+        @if (job.failed) { <p class="failure">Some steps failed. You can retry them when the other cards finish.</p> }
+      }
+    }
+  </div>
+  @if (!inCreator()) {
+    <button type="button" [attr.aria-label]="info.action + ' · ' + job.title" (click)="openDraft.emit(job.id)">
+      {{ info.action }} <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+    </button>
+  }
+</section>

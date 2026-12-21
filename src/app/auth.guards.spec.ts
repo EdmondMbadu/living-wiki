@@ -18,7 +18,7 @@ describe('boardsRootRedirectGuard', () => {
         { provide: PLATFORM_ID, useValue: 'browser' },
         {
           provide: AuthService,
-          useValue: { isAuthenticated, displayName },
+          useValue: { isAuthenticated, displayName, waitForReady: async () => undefined, needsEmailVerification: () => false },
         },
       ],
     });
@@ -43,11 +43,25 @@ describe('boardsRootRedirectGuard', () => {
     expect(runGuard({ create: 'rental', listingUrl: 'https://example.com/stay' })).toBeTrue();
   });
 
-  function runGuard(queryParams: Record<string, string>): unknown {
+  it('keeps the Mastermind creator and an owner’s exact draft on the requested route', async () => {
+    expect(runGuard({ create: 'mastermind' })).toBeTrue();
+    expect(await runGuard({ create: 'mastermind', draft: 'council-1234567890abcdef12345678' })).toBeTrue();
+  });
+
+  it('takes signed-out visitors back to the same private draft after signing in', async () => {
+    isAuthenticated.set(false);
+    const draft = 'council-1234567890abcdef12345678';
+    const url = '/boards?create=mastermind&draft=' + draft;
+    const result = await runGuard({ create: 'mastermind', draft }, url) as UrlTree;
+    expect(TestBed.inject(Router).serializeUrl(result)).toContain('/sign-in?');
+    expect(result.queryParams['redirectTo']).toBe(url);
+  });
+
+  function runGuard(queryParams: Record<string, string>, url = '/boards'): unknown {
     const route = { queryParamMap: convertToParamMap(queryParams) } as ActivatedRouteSnapshot;
     return TestBed.runInInjectionContext(() => boardsRootRedirectGuard(
       route,
-      {} as RouterStateSnapshot,
+      { url } as RouterStateSnapshot,
     ));
   }
 });

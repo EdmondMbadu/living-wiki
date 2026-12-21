@@ -24,13 +24,25 @@
       class="circle"
       type="button"
       aria-label="Close Mastermind"
-      [disabled]="busy === 'finish' || busy === 'start' || busy === 'edit'"
+      [disabled]="!canClose"
       (click)="close()"
     >
       ×
     </button>
   </header>
-  <div class="content" #body>
+  @if (busy) {
+    <section class="pending" role="status" aria-live="polite">
+      <span class="spinner" aria-hidden="true"></span>
+      <h3>{{ loadingLabels[busy] }}</h3>
+      @if (busy === 'plan') {
+        <p>We’re choosing people and matching voices. You can edit the lineup before creating any cards.</p>
+      } @else if (busy === 'start') {
+        <p>Next, you can follow each card here or on your Boards page.</p>
+      }
+      <progress [attr.aria-label]="loadingLabels[busy]"></progress>
+    </section>
+  }
+  <div class="content" #body [hidden]="!!busy" [attr.aria-busy]="!!busy">
     @if (edit; as e) {
       <h3>{{ job!.plan.people[e.index].name }}</h3>
       <p>
@@ -97,29 +109,8 @@
         </div>
       </fieldset>
     } @else if (job; as j) {
-      <small>{{
-        j.state === 'ready'
-          ? 'Ready to review'
-          : j.state === 'attention'
-            ? 'Needs attention'
-            : j.state === 'paused'
-              ? 'Paused'
-              : 'Building your group'
-      }}</small>
-      <h3>{{ j.plan.title }}</h3>
-      <div class="meter">
-        <progress [value]="ready" [max]="j.rows.length"></progress
-        ><strong aria-live="polite">{{ ready }} / {{ j.rows.length }} ready</strong>
-      </div>
-      @if (j.state === 'working') {
-        <p>You can close this window. Come back through New Board → Mastermind to check progress.</p>
-      } @else if (j.state === 'attention') {
-        <p>Only the steps marked below need another attempt. Completed work is saved.</p>
-      } @else if (j.state === 'ready') {
-        <p>
-          Check the portrayals and facts before sharing. The board will be private until you change visibility
-          in Board settings.
-        </p>
+      @if (summary; as progress) {
+        <app-mastermind-progress [draft]="progress" [inCreator]="true" />
       }
       @for (row of j.rows; track $index; let i = $index) {
         <article>
@@ -137,11 +128,10 @@
             </h4>
             <p>
               {{ voice(j.plan.people[i].voiceId)?.name }} ·
-              {{ row.written ? 'SOUL ready' : 'SOUL pending' }} ·
-              {{ row.image ? 'Portrait ready' : 'Portrait pending' }}
+              {{ stepLabel(j, i, 'character') }} · {{ stepLabel(j, i, 'portrait') }}
             </p>
             @if (row.error) {
-              <strong class="warning">Retry needed · {{ row.error }}</strong>
+              <strong class="warning">Retry needed</strong>
             }
             @if (j.state === 'ready' || j.state === 'attention') {
               <div class="actions">
@@ -266,16 +256,31 @@
       </fieldset>
     } @else {
       <div class="welcome">
-        <small>From an idea to a conversation</small>
-        <h3>Who would you like<br />to talk to?</h3>
-        <p>Build a private board with a portrait, a voice and a personal SOUL for every member.</p>
+        <div class="intro">
+          <small>Living history</small>
+          <h3>Who would you like<br />to talk to?</h3>
+          <p>Give each person a portrait, a voice and a SOUL on your private board.</p>
+        </div>
+        <div class="portraits" role="img" aria-label="Marie Curie, Albert Einstein and Benjamin Franklin">
+          <img src="/assets/mastermind/curie.jpg" alt="" />
+          <img src="/assets/mastermind/einstein.jpg" alt="" />
+          <img src="/assets/mastermind/franklin.jpg" alt="" />
+        </div>
       </div>
+      @if (listing) {
+        <p role="status" class="list-note"><span class="pulse"></span>Checking your drafts…</p>
+      } @else if (listError) {
+        <p class="list-note warning" role="alert">Could not load drafts. <button type="button" (click)="refreshList()">Try again</button></p>
+      }
       @if (jobs?.length) {
-        <h4>Your unfinished boards</h4>
+        <h4>Your Mastermind drafts</h4>
         @for (draft of jobs; track draft.id) {
           <button class="draft" [disabled]="!!busy" (click)="run('status', { id: draft.id })">
-            <strong>{{ draft.title }}</strong
-            ><span>{{ draft.ready }}/{{ draft.count }} · {{ draft.state }} →</span>
+            <div class="grow">
+              <strong>{{ draft.title }}</strong>
+              <span>{{ draftStatus(draft).label }} · {{ draft.ready }}/{{ draft.count }} ready</span>
+            </div>
+            <span>{{ draftStatus(draft).action }} →</span>
           </button>
         }
       }
@@ -330,16 +335,7 @@
       <p class="warning" role="alert">{{ message || playbackError() }}</p>
     }
     @if (busy) {
-      <strong role="status"
-        ><span class="pulse"></span
-        >{{
-          busy === 'plan'
-            ? 'Finding your group…'
-            : busy === 'finish'
-              ? 'Saving your private board…'
-              : 'One moment…'
-        }}</strong
-      >
+      <span>{{ canClose ? 'You can close this window and return to your draft later.' : 'Keep this window open while we finish this step.' }}</span>
     } @else if (edit; as e) {
       <div class="bar">
         <button (click)="edit = undefined; stopPreview.emit()">Back</button

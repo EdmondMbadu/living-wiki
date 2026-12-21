@@ -75,6 +75,35 @@
   .library-page .boards-logo img { display: block; }
 }
 
+/* Leave room for the brand when a private draft adds a fifth action. */
+@media (max-width: 520px) {
+  .boards-topbar--gallery .boards-drafts-shortcut {
+    position: relative;
+    flex: none;
+    width: 2.65rem;
+    justify-content: center;
+    padding: 0;
+  }
+  .boards-topbar--gallery .boards-drafts-shortcut > strong {
+    position: absolute;
+    top: -0.25rem;
+    right: -0.12rem;
+    min-width: 1.1rem;
+    height: 1.1rem;
+    font-size: 0.65rem;
+    padding: 0 0.15rem;
+  }
+}
+
+@container profile (min-width: 390px) and (max-width: 520px) {
+  .library-page .boards-topbar:has(.boards-drafts-shortcut) .boards-logo img { display: none; }
+}
+
+@container profile (width < 390px) {
+  .library-page .boards-topbar:has(.boards-drafts-shortcut) .boards-logo span { display: none; }
+  .library-page .boards-topbar:has(.boards-drafts-shortcut) .boards-logo img { display: block; }
+}
+
 /* Keep the portrait, identity and actions aligned even when the sidebar opens. */
 .library-page .boards-main .boards-shell {
   width: min(calc(100% - clamp(1.5rem, 6cqi, 4.5rem)), 82rem);

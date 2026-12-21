@@ -24,6 +24,10 @@ describe('boards root route', () => {
     })).toBeFalse();
   });
 
+  it('keeps Mastermind links stable while the private draft opens', () => {
+    expect(shouldCanonicalizeBoardsRootRoute({ ...context, createQuery: 'mastermind' })).toBeFalse();
+  });
+
   it('keeps Picamo property handoffs on the launch route until the wizard opens', () => {
     expect(shouldCanonicalizeBoardsRootRoute({ ...context, createQuery: 'real-estate' })).toBeFalse();
     expect(shouldCanonicalizeBoardsRootRoute({ ...context, createQuery: 'rental' })).toBeFalse();

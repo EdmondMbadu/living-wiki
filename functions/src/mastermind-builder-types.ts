@@ -37,14 +37,47 @@ export interface BuildView {
   plan: CouncilPlan;
   state: 'working' | 'paused' | 'attention' | 'ready' | 'saved' | 'cancelled';
   rows: MemberProgress[];
+  pending?: { index: number; stage: BuildStage }[];
   updated: number;
   revision: number;
 }
+export interface BuildSummary {
+  id: string;
+  state: BuildView['state'];
+  title: string;
+  count: number;
+  ready: number;
+  written: number;
+  portraits: number;
+  failed: number;
+  updated: number;
+}
+
+// A replacement keeps the old asset until its successor is generated. Do not
+// count a queued or failed replacement as complete just because the old file exists.
+export function buildSummary(job: Pick<BuildView, 'id' | 'state' | 'rows' | 'pending' | 'updated'> &
+  { plan: Pick<CouncilPlan, 'title'> }): BuildSummary {
+  let ready = 0, written = 0, portraits = 0, failed = 0;
+  const pending = new Set(job.pending?.map(unit => unit.index + ':' + unit.stage));
+  job.rows.forEach((row, i) => {
+    const text = row.written && !pending.has(i + ':character') && !row.error?.includes('Character file');
+    const image = row.image && !pending.has(i + ':portrait') && !row.error?.includes('Portrait');
+    if (text) written++;
+    if (image) portraits++;
+    if (row.error) failed++;
+    else if (text && image) ready++;
+  });
+  return {
+    id: job.id, title: job.plan.title, state: job.state, count: job.rows.length,
+    ready, written, portraits, failed, updated: job.updated,
+  };
+}
+
 export interface BuilderResult {
   plan?: CouncilPlan;
   choices?: boolean;
   voices?: string[];
   job?: BuildView;
-  jobs?: { id: string; state: BuildView['state']; title: string; count: number; ready: number }[];
+  jobs?: BuildSummary[];
   character?: Character;
 }

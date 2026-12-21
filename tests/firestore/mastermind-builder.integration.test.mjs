@@ -86,12 +86,17 @@ test('interruptions, stale events, partial failures, private edits, atomic publi
   const { id } = job;
   assert.equal(id, second.id);
   assert.equal(job.rows.length, 3);
-  assert.equal((await call('list')).jobs[0].id, id);
+  const [summary] = (await call('list')).jobs;
+  assert.equal(summary.id, id);
+  assert.equal(summary.written + summary.portraits, 0);
+  assert.equal(summary.state, 'working');
+  assert.deepEqual((await call('list', {}, 'another-creator')).jobs, []);
   await assert.rejects(call('status', { id }, 'another-creator'), /could not be found/);
   await assert.rejects(call('finish', { id, revision: 1 }), /completed/);
   const task = (await draft(id).get()).get('task');
   const paused = (await call('pause', { id, revision: 1 })).job;
   assert.equal(paused.state, 'paused');
+  assert.equal((await call('list')).jobs[0].state, 'paused');
   await workTask(task, id, () => assert.fail('stale task should not run'));
   await call('resume', { id, revision: paused.revision });
   const seen = [];
@@ -101,6 +106,9 @@ test('interruptions, stale events, partial failures, private edits, atomic publi
     return generate(j, u);
   });
   assert.equal(interrupted.state, 'attention');
+  const [failed] = (await call('list')).jobs;
+  assert.deepEqual([failed.written, failed.portraits, failed.ready, failed.failed], [3, 2, 2, 1]);
+  assert.deepEqual(Object.keys(failed).sort(), ['count','failed','id','portraits','ready','state','title','updated','written']);
   assert.equal(interrupted.rows[1].written, true);
   assert.equal(interrupted.rows[1].image, '');
   assert.equal((await db.doc('boards/' + id).get()).exists, false);
@@ -117,9 +125,13 @@ test('interruptions, stale events, partial failures, private edits, atomic publi
     return generate(j, u);
   });
   assert.equal(ready.state, 'ready');
+  const [completed] = (await call('list')).jobs;
+  assert.deepEqual([completed.state, completed.ready, completed.failed], ['ready', 3, 0]);
   assert.equal(seen.length, 7);
   assert.equal(seen.at(-1), 'portrait-1');
   await call('regenerate', { id, index: 0, stage: 'portrait', revision: ready.revision });
+  const [replacing] = (await call('list')).jobs;
+  assert.deepEqual([replacing.state, replacing.ready, replacing.written, replacing.portraits], ['working', 2, 3, 2]);
   const reviewed = await run(id, async (j, u) => {
     assert.deepEqual(u, { index: 0, stage: 'portrait' });
     return 'https://example.org/new.jpg';

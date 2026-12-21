@@ -2,6 +2,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { inject, PLATFORM_ID } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from './auth.service';
+import { isBoardCreatorLink, privateMastermindId } from './boards/board-root-route';
 
 export const authGuard: CanActivateFn = async (_route, state) => {
   const platformId = inject(PLATFORM_ID);
@@ -54,10 +55,13 @@ function isSafeInternalRedirect(value: string | null): value is string {
   return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//');
 }
 
-export const boardsRootRedirectGuard: CanActivateFn = (route) => {
+export const boardsRootRedirectGuard: CanActivateFn = (route, state) => {
+  const create = route.queryParamMap.get('create');
+  if (create === 'mastermind' && privateMastermindId(route.queryParamMap.get('draft'))) {
+    return authGuard(route, state);
+  }
   const authService = inject(AuthService);
-  if (!authService.isAuthenticated()
-    || ['gems', 'choose', 'real-estate', 'rental'].includes(route.queryParamMap.get('create') ?? '')) {
+  if (!authService.isAuthenticated() || isBoardCreatorLink(create)) {
     return true;
   }
 

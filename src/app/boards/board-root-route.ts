@@ -10,6 +10,15 @@ export type BoardsRootCanonicalizationContext = {
   wizardOpen: boolean;
 };
 
+// Both the route guard and the gallery redirect must preserve creator links.
+export function isBoardCreatorLink(create: string | null): boolean {
+  return ['gems', 'choose', 'real-estate', 'rental', 'mastermind'].includes(create ?? '');
+}
+
+export function privateMastermindId(id: string | null): string | null {
+  return id && /^council-[a-f0-9]{24}$/.test(id) ? id : null;
+}
+
 export function shouldCanonicalizeBoardsRootRoute(
   context: BoardsRootCanonicalizationContext,
 ): boolean {
@@ -21,5 +30,5 @@ export function shouldCanonicalizeBoardsRootRoute(
     && context.ownerKey === null
     && !!context.userId
     && !context.wizardOpen
-    && !['gems', 'choose', 'real-estate', 'rental', 'mastermind'].includes(context.createQuery ?? '');
+    && !isBoardCreatorLink(context.createQuery);
 }
