@@ -1,3 +1,5 @@
+export { boardSoul, cleanupDeletedBoardSoul } from './board-soul';
+import { placementSoul } from './board-soul-runtime';
 export { mastermindBuilder, runMastermindBuild } from './mastermind-builder';
 import { withGeneratedAvatar } from './mastermind-vertex';
 export { refreshRecapArtwork } from './recap-art-library';
@@ -16501,6 +16503,8 @@ export const createElevenLabsVoiceSession = onCall(
     if (community && !community.instruction)
       throw new HttpsError('failed-precondition', 'No shareable findings are ready yet.');
     const alterEgoInstruction = community?.instruction || reviewInstruction || interviewInstruction || await alterEgoVoiceContext(request.data, request.auth?.uid ?? null);
+    const boardSoulPromise = alterEgoInstruction || request.data?.experience !== 'talking-card'
+      ? Promise.resolve('') : placementSoul(request.data, request.auth?.uid, atlasId);
     const boardMemoryPromise = alterEgoInstruction ? Promise.resolve(null) : tryBoardMemory(request, atlasId || undefined);
     const uid = request.auth?.uid ?? null;
     if (!uid && !anonymousVisitorId) {
@@ -16724,7 +16728,7 @@ export const createElevenLabsVoiceSession = onCall(
     });
 
     const runtimeIdentity = atlasRecord ? atlasRuntimeIdentity(atlasRecord) : null;
-    const runtimePersonaInstruction = alterEgoInstruction || [(atlasRecord ? atlasRuntimePersonaInstruction(atlasRecord) : ''),transferContext].filter(Boolean).join('\n');
+    const runtimePersonaInstruction = alterEgoInstruction || [(atlasRecord ? atlasRuntimePersonaInstruction(atlasRecord) : ''),await boardSoulPromise,transferContext].filter(Boolean).join('\n');
     const runtimeWikiContextInstruction = alterEgoInstruction || (runtimeIdentity && atlasName
       ? [
           `This voice conversation is for the ${runtimeIdentity.wikiType} Wiki about ${atlasName}.`,
@@ -19735,7 +19739,7 @@ export const askAtlas = onCall(
       const memory = tryBoardMemory(request, atlasId || undefined);
       const result = await withGeneratedAvatar(atlasId, () => runAtlasQuery({
         boardContext: request.data?.boardId && request.data?.cardId ? { boardId: String(request.data.boardId), cardId: String(request.data.cardId) } : undefined,
-        visitorInstruction: Promise.all([withinMemoryBudget(memory, request.auth?.uid ? 800 : 120), verifiedTransferContext(request)]).then(([m,h]) => [memoryContext(m, request.data.visitorQuestion || question, request.data.transferContext ? undefined : request.data.memoryHandoff),h].filter(Boolean).join('\n')),
+        visitorInstruction: Promise.all([withinMemoryBudget(memory, request.auth?.uid ? 800 : 120), verifiedTransferContext(request), placementSoul(request.data, request.auth?.uid, atlasId)]).then(([m,h,soul]) => [soul,memoryContext(m, request.data.visitorQuestion || question, request.data.transferContext ? undefined : request.data.memoryHandoff),h].filter(Boolean).join('\n')),
         userId: request.auth.uid,
         atlasId,
         answerMode,
@@ -22853,7 +22857,7 @@ export const askPublicAtlas = onCall(
     }
     try {
       const result = await withGeneratedAvatar(atlas.id, () => runPublicAtlasQuery({
-        visitorInstruction: Promise.all([withinMemoryBudget(memory, request.auth?.uid ? 800 : 120), verifiedTransferContext(request)]).then(([m,h]) => [memoryContext(m, request.data.visitorQuestion || question, request.data.transferContext ? undefined : request.data.memoryHandoff),h].filter(Boolean).join('\n')),
+        visitorInstruction: Promise.all([withinMemoryBudget(memory, request.auth?.uid ? 800 : 120), verifiedTransferContext(request), placementSoul(request.data, request.auth?.uid, atlasId)]).then(([m,h,soul]) => [soul,memoryContext(m, request.data.visitorQuestion || question, request.data.transferContext ? undefined : request.data.memoryHandoff),h].filter(Boolean).join('\n')),
         picamoTracking: request.data?.picamoTracking,
         atlasId: atlas.id,
         atlasOwnerUserId: atlas.user_id,

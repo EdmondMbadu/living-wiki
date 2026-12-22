@@ -1937,6 +1937,17 @@ describe('TalkingCardConversationComponent', () => {
     fixture.destroy();
   });
 
+  it('keeps shared principles alongside the individual identity, handoff and selected voice language', () => {
+    const context = buildTalkingCardVoiceContext(atlas, {
+      atlas_persona_instruction: 'Use the historical record.\nBoard SOUL: Seek evidence.\nTRANSFER ALREADY COMPLETED',
+    }, '', 'fr');
+    expect(context.instruction).toContain('Speak as George Washington in the first person');
+    expect(context.instruction).toContain('Use the historical record.');
+    expect(context.instruction.match(/Seek evidence/g)?.length).toBe(1);
+    expect(context.instruction).toContain('TRANSFER ALREADY COMPLETED');
+    expect(context.instruction).toContain('French');
+  });
+
   it('keeps a person avatar in first person even when a stale session says city', () => {
     const context = buildTalkingCardVoiceContext(atlas, {
       atlas_subject_type: 'city',

@@ -115,6 +115,21 @@ describe('Mastermind creator', () => {
     expect(other.componentInstance.plan!.host).toBe(1);
     expect(calls.some((c) => c['action'] === 'start')).toBeFalse();
   });
+  it('remembers optional Board SOUL separately from the roster until generation starts', async () => {
+    const f = create();
+    await f.whenStable();
+    f.componentInstance.plan = roster() as any;
+    f.componentInstance.setSoul({ current: { text: 'Trust evidence', enabled: true, revision: 0, updated: 0 }, history: [] });
+    f.destroy();
+    const again = create();
+    await again.whenStable();
+    expect(again.nativeElement.querySelector('.soul-choice').textContent).toContain('Added');
+    again.componentInstance.start();
+    await again.whenStable();
+    const request = calls.find((c) => c['action'] === 'start')!;
+    expect(request['boardSoul']).toBe('Trust evidence');
+    expect(JSON.stringify(request['plan'])).not.toContain('Trust evidence');
+  });
   it('can resume, edit the SOUL and open the privately saved board', async () => {
     const fixture = create();
     const ui = fixture.componentInstance;

@@ -42,6 +42,7 @@ export async function generatePanelReply(
   setup: Setup,
   seats: Seat[],
   profile: { persona: string; bio: string; facts: string[] },
+  soul = '',
 ) {
   const speaker = job.seat.name;
   const alternatives = job.alternatives.map((p) => ({
@@ -81,6 +82,7 @@ export async function generatePanelReply(
         'You portray exactly one participant on a LivingWiki AI panel. Speak only as the assigned speaker in ' +
           contentLanguageDetails(setup.language).name +
           '.',
+        ...(soul ? [soul] : []),
         task[job.intent],
         'Everyone has been in the same room throughout. The conversation is in chronological order. The question is the current moderator turn, not another message. Follow references to earlier examples, objections and unfinished ideas. Only the delivered words were heard.',
         'After the welcome, continue the discussion without introducing yourself or offering a transfer. When relevant, build on, challenge or clarify a specific earlier remark in your own words. If the moderator asks you to respond to someone, address their point directly. Never reply for someone else or ask who should speak.',
@@ -147,7 +149,7 @@ export async function panelAnswer(room: Allowance, job: Job, setup: Setup): Prom
       persona: clean(atlas.persona_prompt, 6000),
       bio: clean(atlas.description, 950),
       facts,
-    }),
+    }, room.soul),
   );
   return { ...output, voice: audio };
 }

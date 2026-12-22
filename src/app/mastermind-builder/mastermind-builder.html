@@ -162,6 +162,19 @@
             (ngModelChange)="remember()"
           ></textarea>
         </label>
+        <button class="soul-choice" type="button" aria-haspopup="dialog" (click)="soulOpen=true">
+          <span><strong>Board SOUL</strong> · {{soulDraft.current?'Added':'Optional'}}
+            <small>Shared principles for everyone. Write your own or draft with AI.</small>
+          </span>
+          <strong>{{soulDraft.current?'Edit':'Add'}} ›</strong>
+        </button>
+        @if (soulOpen) {
+          @defer (on immediate) {
+            <app-board-soul-editor [data]="soulDraft" [title]="p.title" [purpose]="p.description" [people]="p.people"
+              (dismiss)="soulOpen=false" (saved)="setSoul($event)" />
+          } @loading { <small role="status">Opening Board SOUL…</small> }
+          @error { <small role="alert">Refresh the page to load the editor.</small> }
+        }
         <div class="pair">
           <label
             >Conversation style<select [(ngModel)]="p.mode" (ngModelChange)="remember()">

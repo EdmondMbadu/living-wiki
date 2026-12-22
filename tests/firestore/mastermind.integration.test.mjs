@@ -36,7 +36,7 @@ ai.GoogleGenAI = class {
         customReply ||
         (prompt.startsWith('Create a faithful')
           ? { brief: 'A solar-powered community workshop with a 200 dollar prototype budget.' }
-          : prompt.startsWith('You are an AI historical')
+          : prompt.includes('You are an AI historical')
             ? {
                 perspective: 'Test the small prototype before committing.',
                 strengths: ['Clear budget'],
@@ -146,6 +146,27 @@ test('review hosts and receiving advisors use the given name in voice and text w
     }
   }
   assert.equal((await call('read', c)).name, 'Jim Walker');
+});
+test('Board SOUL stays consistent across review voices and text without entering public responses', async () => {
+  const { soulCommand } = require('./lib/board-soul');
+  const { current } = await soulCommand('owner', {
+    action: 'save', boardId, revision: 0, text: 'Ask for a falsifiable hypothesis.', enabled: true,
+  });
+  const c = await ready();
+  await soulCommand('owner', { boardId, action: 'delete', revision: current.revision });
+  for (const cardId of [host, peer]) {
+    await call('enter', { ...c, cardId });
+    const voice = await f.mastermindVoiceContext({
+      experience: 'mastermind', reviewSessionId: c.sessionId, reviewKey: c.key, reviewVersion: 1,
+      boardId, cardId, atlasId: cardId,
+    }, null);
+    await call('ask', { ...c, cardId, question: 'What should I measure?', requestId: 'soul_' + cardId });
+    for (const prompt of [voice, prompts.at(-1)]) {
+      assert.match(prompt, /falsifiable hypothesis/);
+      assert.match(prompt, /Solar-powered community workshop/);
+    }
+  }
+  assert.doesNotMatch(JSON.stringify(await call('read', c)), /falsifiable hypothesis/);
 });
 test('one Talking Card supports a full private review without recommending unavailable transfers', async () => {
   const boardId = 'solo-review', board = db.doc('boards/' + boardId);

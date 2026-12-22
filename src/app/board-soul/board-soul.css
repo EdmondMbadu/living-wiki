@@ -1,0 +1,103 @@
+:host {
+  display: block;
+  min-width: 0;
+  position: relative;
+}
+.soul-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  padding: 14px 18px;
+  border: 1px solid color-mix(in srgb, #c49440 39%, var(--surface));
+  border-radius: 20px;
+  background: linear-gradient(
+    110deg,
+    color-mix(in srgb, #edb74d 13%, var(--surface)),
+    var(--surface)
+  );
+  color: var(--text);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.soul-link:hover {
+  border-color: #c49440;
+}
+.soul-link:focus-visible {
+  outline: 3px solid #329565;
+  outline-offset: 3px;
+}
+svg {
+  color: color-mix(in srgb, #b67d1f 74%, var(--text));
+  flex: none;
+}
+.soul-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+strong {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font:
+    700 19px/1.2 Georgia,
+    serif;
+}
+small {
+  font-size: 13px;
+  line-height: 1.35;
+  opacity: 0.84;
+}
+.badge,
+.link-action {
+  font:
+    700 12px/1.35 system-ui,
+    sans-serif;
+}
+.badge {
+  font-size: 11px;
+  color: #135336;
+  background: #d7efdd;
+  border-radius: 20px;
+  padding: 2px 8px;
+}
+.paused {
+  background: #f7e7c9;
+  color: #70450d;
+}
+.link-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: color-mix(in srgb, #17845d 60%, var(--text));
+}
+.link-action span {
+  font-size: 22px;
+}
+.status {
+  position: absolute;
+  right: 16px;
+  bottom: 5px;
+  font-size: 12px;
+}
+.in-settings {
+  border-radius: 14px;
+}
+@media (max-width: 460px) {
+  .soul-link {
+    gap: 9px;
+    padding: 14px 12px;
+  }
+  strong {
+    font-size: 17px;
+  }
+  small {
+    font-size: 12px;
+  }
+}

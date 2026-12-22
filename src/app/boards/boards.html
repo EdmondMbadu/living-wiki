@@ -2129,6 +2129,7 @@
           </div>
           }
 
+          <div class="board-conversation-actions" [class.with-soul]="!!boardSoulTarget()">
           @if (panelRoster().length >= 2) {
             <button type="button" class="board-panel-invite" (click)="openPanel(board)"
               [attr.aria-haspopup]="isSignedIn() ? 'dialog' : null">
@@ -2167,6 +2168,10 @@
               @error { <p role="alert">Panel Conversation couldn’t load. Refresh the page and try again.</p> }
             }
           }
+          @if (boardSoulTarget(); as target) {
+            <app-board-soul [target]="target" />
+          }
+          </div>
           @if (mastermindHostName(board); as reviewHostName) {
             @defer (on idle) {
               <app-mastermind-entry [boardId]="board.id" [hostName]="reviewHostName" />
@@ -9633,6 +9638,7 @@
             </div>
 
             <div class="board-settings-options">
+              @if (settingsSoulTarget(); as target) { <app-board-soul [target]="target" [settings]="true" /> }
               <section class="board-settings-choice" aria-labelledby="board-review-title">
                 <div class="board-settings-choice__copy">
                   <span class="material-symbols-outlined" aria-hidden="true">upload_file</span>

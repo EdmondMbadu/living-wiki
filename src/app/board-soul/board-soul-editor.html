@@ -1,0 +1,164 @@
+<dialog
+  #dialog
+  aria-labelledby="soul-title"
+  aria-describedby="soul-description"
+  (cancel)="$event.preventDefault(); close()"
+  (keydown)="$event.stopPropagation()"
+  (keyup)="$event.stopPropagation()"
+  (click)="$event.stopPropagation()"
+>
+  <header>
+    <div>
+      <small class="kicker">{{ title() || 'Mastermind' }}</small>
+      <h2 id="soul-title">Board SOUL</h2>
+    </div>
+    <button
+      type="button"
+      class="close"
+      aria-label="Close Board SOUL"
+      [disabled]="!!busy()"
+      (click)="close()"
+    >
+      ×
+    </button>
+  </header>
+  <div class="body">
+    <p id="soul-description">
+      Set the principles all {{ people().length }} Talking Cards share. Each keeps its own voice,
+      knowledge and individual SOUL.
+    </p>
+    <fieldset [disabled]="!!busy()">
+      <div class="tools">
+        @if (data().canDraft) {
+          <button
+            type="button"
+            class="ai"
+            [disabled]="drafting()"
+            title="Uses your board title, purpose and names. Up to 5 drafts per day."
+            (click)="draft()"
+          >
+            {{ drafting() ? 'Drafting…' : '✧ Draft with AI' }}
+          </button>
+        }
+        <button type="button" (click)="replace(starter)">Use example</button>
+        <button type="button" (click)="file.click()">Import .txt or .md</button>
+        <input type="file" #file hidden accept=".txt,.md" (change)="importFile(file)" />
+      </div>
+      @if (suggestion()) {
+        <section class="example">
+          <strong>Suggested principles</strong>
+          <p>{{ suggestion() }}</p>
+          <button type="button" (click)="replace(suggestion())">Use this draft</button>
+          <button type="button" (click)="suggestion.set('')">Dismiss</button>
+        </section>
+      }
+      <div class="row">
+        <label for="soul-text">Guiding principles</label>
+        <small [class.problem]="text().length > limit">{{ text().length }} / 4,000</small>
+      </div>
+      <textarea
+        id="soul-text"
+        rows="7"
+        spellcheck="true"
+        [value]="text()"
+        [attr.aria-invalid]="text().length > limit"
+        aria-describedby="soul-hint"
+        (input)="text.set($any($event.target).value)"
+        placeholder="What should everyone stand for?&#10;How should they approach disagreement?&#10;What should visitors take away?"
+      ></textarea>
+      @if (text().length > limit) {
+        <p class="problem" role="alert">
+          Shorten your text by {{ text().length - limit }} characters to save.
+        </p>
+      }
+      <small id="soul-hint"
+        >Keep sensitive details out. Active guidance goes to AI services and may be visible to voice
+        participants.</small
+      >
+      @if (boardId()) {
+        <label class="toggle"
+          ><input type="checkbox" [checked]="enabled()" (change)="enabled.set(!enabled())" />
+          <span
+            >{{ enabled() ? 'Active for this board' : 'Paused for this board'
+            }}<small>Changes apply to new messages, calls and reviews.</small></span
+          >
+        </label>
+      }
+      @if (member(); as p) {
+        <details>
+          <summary>Preview with a Talking Card · {{ people().length }}</summary>
+          <select
+            aria-label="Choose a Talking Card"
+            (change)="index.set(+$any($event.target).value)"
+          >
+            @for (person of people(); track $index) {
+              <option [value]="$index">{{ person.name }}</option>
+            }
+          </select>
+          <div class="example">
+            <strong>{{ p.name }}</strong>
+            <p>{{ p.role || 'Individual SOUL and knowledge stay in place.' }}</p>
+            <strong>Shared guidance</strong>
+            <p>
+              {{
+                !enabled()
+                  ? 'Paused. This card will use its individual SOUL.'
+                  : text().trim() || 'No shared principles yet.'
+              }}
+            </p>
+          </div>
+          <small>New Talking Cards on this board inherit the same principles.</small>
+        </details>
+      }
+      @if (data().history.length) {
+        <details>
+          <summary>Previous versions · {{ data().history.length }}</summary>
+          @for (v of data().history; track v.revision) {
+            <section class="example">
+              <strong
+                >{{ v.updated | date: 'medium' }} · {{ v.enabled ? 'Active' : 'Paused' }}</strong
+              >
+              <p>{{ v.text }}</p>
+              <button type="button" (click)="restore(v)">Restore in editor</button>
+            </section>
+          }
+        </details>
+      }
+      @if (boardId() && data().current) {
+        <button type="button" class="remove" (click)="save(true)">Remove Board SOUL</button>
+      }
+    </fieldset>
+  </div>
+  <footer>
+    @if (error()) {
+      <p role="alert" class="problem">
+        {{ error() }}
+        @if (conflict()) {
+          <button type="button" (click)="refresh()">Reload</button>
+        }
+      </p>
+    }
+    <div class="row">
+      <small role="status">{{
+        busy() ||
+          (drafting() ? 'Drafting principles…' : '') ||
+          (dirty()
+            ? 'Unsaved changes'
+            : !boardId()
+              ? 'Optional'
+              : data().current
+                ? 'Saved'
+                : 'Ready to write')
+      }}</small>
+      <button type="button" class="cancel" [disabled]="!!busy()" (click)="close()">Cancel</button>
+      <button
+        type="button"
+        class="primary"
+        [disabled]="!!busy() || !dirty() || invalid() || conflict()"
+        (click)="save()"
+      >
+        {{ boardId() ? 'Save Board SOUL' : text().trim() ? 'Use on board' : 'Clear' }}
+      </button>
+    </div>
+  </footer>
+</dialog>

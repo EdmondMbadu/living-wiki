@@ -14,7 +14,9 @@ import {
   writeCharacter,
 } from './mastermind-builder-provider';
 import { boardRecord, createMember, knowledgeMarkdown, type Material } from './mastermind-board';
-import { reserveUsage } from './mastermind-vertex';
+import { initialSoul, validateSoul } from './board-soul';
+import { soulRef } from './board-soul-runtime';
+import { eligible, reserveUsage } from './mastermind-vertex';
 import { buildSummary } from './mastermind-builder-types';
 import type {
   BuilderResult,
@@ -25,7 +27,7 @@ import type {
 } from './mastermind-builder-types';
 
 type Unit = { index: number; stage: BuildStage };
-type Build = BuildView & { uid: string; queue: Unit[]; failures: Unit[]; task: string; lease: number; recovered?: boolean };
+type Build = BuildView & { uid: string; boardSoul?: string; queue: Unit[]; failures: Unit[]; task: string; lease: number; recovered?: boolean };
 type Data = FirebaseFirestore.DocumentData;
 type Tx = FirebaseFirestore.Transaction;
 const builds = db.collection('mastermind_builds');
@@ -46,26 +48,6 @@ function owned(data: Data | undefined, uid: string): Build {
   if (!data || data.uid !== uid || data.state === 'cancelled')
     throw new HttpsError('not-found', 'This Mastermind draft could not be found.');
   return data as Build;
-}
-function eligible(profile: Data) {
-  const plan = String(profile.pricingPlan || profile.pricing_plan || '')
-    .trim()
-    .toLowerCase();
-  const status = String(profile.subscriptionStatus || profile.subscription_status || '')
-    .trim()
-    .toLowerCase();
-  if (
-    profile.role !== 'admin' &&
-    !(
-      ['creator', 'personal_plus', 'explorer', 'lifetime'].includes(plan) &&
-      ['active', 'trialing', 'paid'].includes(status)
-    )
-  ) {
-    throw new HttpsError(
-      'permission-denied',
-      'A plan with private Wiki creation is required to create a Mastermind.',
-    );
-  }
 }
 async function reserveBuild(tx: Tx, uid: string, units: Unit[]) {
   const ref = db.collection('mastermind_usage').doc(new Date().toISOString().slice(0, 10) + '-' + uid);
@@ -237,6 +219,10 @@ async function finish(id: string, uid: string, profile: Data, revision: number) 
     const board = boardRecord(job, uid, profile, materials, slug);
     materials.forEach((m, i) => createMember(tx, job, uid, i, m));
     tx.create(db.collection('boards').doc(id), board);
+    if (job.boardSoul) {
+      tx.set(soulRef(id), initialSoul(uid, job.boardSoul));
+      delete job.boardSoul;
+    }
     job.state = 'saved';
     job.updated = Date.now();
     tx.set(ref, job);
@@ -316,10 +302,12 @@ export async function builderCommand(
       { ...data.plan, people: data.plan.people.map((p: Data) => ({ ...p, manual: true })) },
       await voices(),
     );
+    const boardSoul = data.boardSoul ? validateSoul(data.boardSoul) : '';
     const job: Build = {
       uid,
       id,
       plan,
+      ...(boardSoul ? { boardSoul } : {}),
       revision: 1,
       state: 'working',
       updated: Date.now(),

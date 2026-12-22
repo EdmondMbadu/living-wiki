@@ -8,6 +8,7 @@ const require = createRequire(new URL('../../functions/package.json', import.met
 process.env.GCLOUD_PROJECT = 'demo-living-wiki';
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw Error('Use the Firestore emulator');
 const { db, storage } = require('./lib/firebase');
+const { placementSoul } = require('./lib/board-soul-runtime');
 const { builderCommand, workTask } = require('./lib/mastermind-builder');
 const { catalog } = require('./lib/mastermind-builder-model');
 const { withGeneratedAvatar, useMastermindModel } = require('./lib/mastermind-vertex');
@@ -81,11 +82,12 @@ test('server gates creation and keeps jobs and model markers private', async () 
 test('interruptions, stale events, partial failures, private edits, atomic publication and board access', async () => {
   const { plan } = await call('plan', { prompt: 'generate 3 founding faters', mode: 'advisory' });
   plan.host = 1;
-  const start = { plan, nonce: 'private-idempotent-sample-001' };
+  const start = { plan, nonce: 'private-idempotent-sample-001', boardSoul: 'Respect independent thinking' };
   const [{ job }, { job: second }] = await Promise.all([call('start', start), call('start', start)]);
   const { id } = job;
   assert.equal(id, second.id);
   assert.equal(job.rows.length, 3);
+  assert.doesNotMatch(JSON.stringify(job), /Respect independent thinking/);
   const [summary] = (await call('list')).jobs;
   assert.equal(summary.id, id);
   assert.equal(summary.written + summary.portraits, 0);
@@ -148,7 +150,11 @@ test('interruptions, stale events, partial failures, private edits, atomic publi
   assert.equal(first.conversation.openingMessage, 'A manual introduction');
   const atlasId = first.conversation.atlasId;
   const context = { boardId: id, cardId: first.id };
+  assert.doesNotMatch(JSON.stringify(board), /Respect independent thinking/);
+  assert.equal((await draft(id).get()).get('boardSoul'), undefined);
+  assert.match(await placementSoul(context, uid, atlasId), /Respect independent thinking/);
   const avatar = await loadTalkingCardAtlas(atlasId, uid, context);
+  assert.doesNotMatch(avatar.persona_prompt, /Respect independent thinking/);
   assert.match(avatar.persona_prompt, /what problem the visitor wants/);
   assert.equal(avatar.is_public, false);
   await assert.rejects(loadTalkingCardAtlas(atlasId, null, context));

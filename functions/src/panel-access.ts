@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { DocumentData } from 'firebase-admin/firestore';
+import { sessionSoul } from './board-soul-runtime';
 import { db } from './firebase';
 import { isLinkReadableVisibility } from './board-visibility';
 import { panelAliases, panelSeats, validPanelId, type Seat } from './panel-model';
@@ -133,6 +134,8 @@ export class Allowance {
   private voiceAllowed = true;
   auto = true;
   board!: BoardData;
+  private openedBoard?: FirebaseFirestore.DocumentSnapshot;
+  soul = '';
   seats: Seat[] = [];
   constructor(
     readonly actor: Actor,
@@ -200,6 +203,7 @@ export class Allowance {
       db.doc('panel_settings/rollout').get(),
     ]);
     this.board = this.inspect(snap.data());
+    this.openedBoard = snap;
     if (
       policy.get('enabled') === false ||
       (this.actor.uid !== this.board.owner && policy.get('visitors') === false)
@@ -255,7 +259,12 @@ export class Allowance {
   }
   async start(voice: boolean, quoted: { seconds: number; metered: boolean }) {
     if (voice && (!this.voiceAllowed || !quoted.seconds)) throw unavailable();
-    await this.check(true);
+    const [, guidance] = await Promise.all([
+      this.check(true),
+      this.openedBoard ? sessionSoul(this.openedBoard) : '',
+    ]);
+    this.soul = guidance;
+    this.openedBoard = undefined;
     this.acquired = true;
     try {
       if (voice) {

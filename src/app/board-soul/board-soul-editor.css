@@ -1,0 +1,261 @@
+:host {
+  display: contents;
+}
+dialog {
+  --paper: var(--surface-strong, #fff);
+  --ink: var(--text, #162d25);
+  --line: color-mix(in srgb, var(--ink) 15%, var(--paper));
+  --wash: color-mix(in srgb, #59c996 10%, var(--paper));
+  --green: color-mix(in srgb, #149466 65%, var(--ink));
+  width: min(620px, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(90dvh, 860px);
+  box-sizing: border-box;
+  margin: auto;
+  padding: 0;
+  border: none;
+  border-radius: 24px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 30px 90px #0b302440;
+  overflow: hidden;
+  font:
+    400 15px/1.48 system-ui,
+    sans-serif;
+  text-align: start;
+}
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog::backdrop {
+  background: #08282088;
+}
+header,
+footer,
+.body {
+  padding: 18px 26px;
+}
+header,
+.row,
+.tools,
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header,
+.row {
+  justify-content: space-between;
+}
+header {
+  background: linear-gradient(115deg, var(--wash), color-mix(in srgb, #eeb44b 12%, var(--paper)));
+}
+header,
+footer {
+  flex: none;
+}
+header div {
+  min-width: 0;
+}
+.kicker {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--green);
+  font-weight: 750;
+}
+h2 {
+  margin: 3px 0 0;
+  font:
+    bold 30px/1.2 Georgia,
+    serif;
+}
+button,
+textarea,
+select {
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+button {
+  font-weight: 650;
+  font-size: 13px;
+  padding: 8px 12px;
+  cursor: pointer;
+  min-height: 38px;
+}
+button:hover:enabled {
+  border-color: var(--green);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.close {
+  font-size: 24px;
+  line-height: 1;
+  border-radius: 50%;
+  padding: 0;
+  width: 40px;
+  flex: none;
+}
+:focus-visible {
+  outline: 3px solid #319265;
+  outline-offset: 2px;
+}
+.body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+p {
+  margin: 0 0 15px;
+}
+small {
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0.84;
+  display: block;
+}
+.tools {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 16px;
+}
+.ai,
+.example {
+  background: var(--wash);
+}
+.ai {
+  color: var(--green);
+  border-color: color-mix(in srgb, #34825f 38%, var(--paper));
+}
+label,
+summary {
+  font-size: 14px;
+  font-weight: 650;
+}
+textarea,
+select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 11px;
+  margin: 7px 0;
+  font-size: 16px;
+}
+textarea {
+  display: block;
+  resize: vertical;
+  min-height: 130px;
+  max-height: 45dvh;
+  line-height: 1.5;
+}
+.toggle {
+  cursor: pointer;
+  margin: 16px 0;
+}
+.toggle input {
+  accent-color: #116449;
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.toggle small {
+  font-weight: 400;
+}
+details {
+  border-top: 1px solid var(--line);
+  padding: 11px 0;
+}
+summary {
+  cursor: pointer;
+}
+.example {
+  font-size: 14px;
+  border-radius: 13px;
+  padding: 12px;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.example p {
+  white-space: pre-wrap;
+  margin: 6px 0 10px;
+}
+.problem,
+.remove {
+  color: color-mix(in srgb, #e74040 76%, var(--ink));
+  opacity: 1;
+}
+.remove,
+.cancel {
+  border: 0;
+  background: transparent;
+}
+.remove {
+  padding-inline: 0;
+}
+footer {
+  border-top: 1px solid var(--line);
+  padding-block: 14px;
+}
+footer small {
+  margin-right: auto;
+}
+.primary {
+  background: #11593f;
+  color: #fff;
+  padding: 12px 18px;
+  border: 0;
+}
+.primary:hover:enabled {
+  background: #0b492e;
+}
+@media (max-width: 520px) {
+  dialog {
+    border-radius: 17px;
+    max-height: 94dvh;
+  }
+  header,
+  footer,
+  .body {
+    padding: 13px 15px;
+  }
+  h2 {
+    font-size: 25px;
+  }
+  .tools button {
+    padding: 7px 9px;
+    font-size: 12px;
+  }
+  footer .row {
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: flex-end;
+  }
+  footer small {
+    flex: 1;
+    min-width: 65px;
+  }
+  footer button {
+    padding: 10px;
+  }
+  .primary {
+    padding: 11px;
+  }
+  textarea {
+    height: 170px;
+  }
+}

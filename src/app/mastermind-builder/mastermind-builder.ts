@@ -9,6 +9,8 @@ import {
   output,
   ViewChild,
 } from '@angular/core';
+import { BoardSoulEditor } from '../board-soul/board-soul-editor';
+import type { SoulResponse } from '../../../functions/src/board-soul-model';
 import { FormsModule } from '@angular/forms';
 import { BUILDER_API } from './mastermind-api';
 import { draftStatus, MastermindProgress } from './mastermind-progress';
@@ -33,7 +35,7 @@ export { BUILDER_API };
 
 @Component({
   selector: 'app-mastermind-builder',
-  imports: [FormsModule, MastermindProgress],
+  imports: [BoardSoulEditor, FormsModule, MastermindProgress],
   templateUrl: './mastermind-builder.html',
   styleUrl: './mastermind-builder.css',
 })
@@ -61,6 +63,13 @@ export class MastermindBuilder implements AfterViewInit, OnDestroy {
   mode: CouncilPlan['mode'] = 'historical';
   art: CouncilPlan['art'] = 'classical';
   plan?: CouncilPlan;
+  soulDraft: SoulResponse = { current: null, history: [], canDraft: true };
+  soulOpen = false;
+  setSoul(value: SoulResponse) {
+    this.soulDraft = { ...value, canDraft: true };
+    this.soulOpen = false;
+    this.remember();
+  }
   job?: BuildView;
   edit?: { index: number; character: Character; voiceId: string };
   voices: StackNarratorVoice[] = [];
@@ -101,6 +110,9 @@ export class MastermindBuilder implements AfterViewInit, OnDestroy {
       const draft = JSON.parse(localStorage.getItem(this.key) || 'null');
       if (draft?.plan?.people && draft.nonce) {
         this.plan = draft.plan;
+        if (typeof draft.boardSoul === 'string' && draft.boardSoul) {
+          this.soulDraft.current = { text: draft.boardSoul, enabled: true, revision: 0, updated: 0 };
+        }
         this.nonce = draft.nonce;
         this.prompt = draft.prompt;
         this.mode = draft.plan.mode;
@@ -141,6 +153,7 @@ export class MastermindBuilder implements AfterViewInit, OnDestroy {
         this.key,
         JSON.stringify({
           plan: this.plan,
+          boardSoul: this.soulDraft.current?.text,
           prompt: this.prompt,
           nonce: this.nonce,
           ids: this.voices.map((v) => v.id),
@@ -157,6 +170,8 @@ export class MastermindBuilder implements AfterViewInit, OnDestroy {
       /* Storage disabled */
     }
     this.plan = undefined;
+    this.soulOpen = false;
+    this.soulDraft = { current: null, history: [], canDraft: true };
     this.nonce = crypto.randomUUID();
   }
   private top() {
@@ -301,7 +316,8 @@ export class MastermindBuilder implements AfterViewInit, OnDestroy {
   start() {
     this.remember();
     this.stopPreview.emit();
-    void this.run('start', { plan: this.plan, nonce: this.nonce });
+    const boardSoul = this.soulDraft.current?.text;
+    void this.run('start', { plan: this.plan, nonce: this.nonce, ...(boardSoul ? { boardSoul } : {}) });
   }
   get summary() {
     return this.job ? buildSummary(this.job) : null;

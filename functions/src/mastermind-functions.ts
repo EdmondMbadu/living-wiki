@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Timestamp, type DocumentReference } from 'firebase-admin/firestore';
+import { sessionSoul } from './board-soul-runtime';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
@@ -82,7 +83,8 @@ async function limit(binding: string, max: number) {
 }
 async function target(boardId: string, uid?: string) {
   if (!identifier(boardId)) throw new HttpsError('invalid-argument', 'Choose a board.');
-  const board = (await db.doc(`boards/${boardId}`).get()).data(),
+  const boardSnapshot = await db.doc(`boards/${boardId}`).get();
+  const board = boardSnapshot.data(),
     config = reviewConfig(board?.mastermind);
   if (
     !board ||
@@ -101,7 +103,7 @@ async function target(boardId: string, uid?: string) {
       'failed-precondition',
       'Add at least one regular Talking Card and select an available review host in Board settings.',
     );
-  return { board, config, experts, host };
+  return { board, config, experts, host, boardSnapshot };
 }
 async function requireReviewAdvisor(board: Data, boardId: string, expert: ReviewExpert, uid?: string) {
   const atlas = await loadTalkingCardAtlas(expert.atlasId, uid || null, {
@@ -138,6 +140,8 @@ async function expertTarget(record: Data, cardId: string, uid?: string) {
 }
 function reviewJson(s: Data, ...args: Parameters<typeof json>) {
   const host = s.experts?.find((person: ReviewExpert) => person.cardId === s.hostCardId);
+  // Source extraction must remain independent of an owner's philosophy.
+  if (!args[1] && s.boardSoul) args[0] = s.boardSoul + '\n' + args[0];
   return withGeneratedAvatar(host?.atlasId, () => json(...args), 'reviews');
 }
 async function json(
@@ -641,6 +645,7 @@ export async function mastermindVoiceContext(
     excerpt: text(first.text, 480),
   });
   return [
+    ...(s.boardSoul ? [s.boardSoul] : []),
     `PRIVATE MASTERMIND REVIEW v${s.version}. You are ${expert.name}, an AI persona. Do not claim real-person endorsement. You are this advisor now.`,
     'The private upload is ready. You have its extracted content here. If asked whether you received, saw or can read it, confirm by name and mention any reading limitations. Never ask for another upload when the attachment is present.',
     'Use lookup_review_document for specific source claims and cite the location naturally. Use this private source for document questions, never a public wiki search. A failed lookup does not mean the upload is missing.',
@@ -855,7 +860,7 @@ export const mastermindReview = onCall(
       };
     }
     if (action === 'create') {
-      const [{ board, config, experts, host }] = await Promise.all([
+      const [{ board, config, experts, host, boardSnapshot }] = await Promise.all([
           target(identifier(data.boardId), uid),
           limit(`create:${uid || request.rawRequest.ip}`, 8),
         ]),
@@ -887,7 +892,9 @@ export const mastermindReview = onCall(
         viewKey = secret(),
         now = Timestamp.now(),
         path = `mastermind-originals/${ref.id}/source`;
+      const boardSoul = await sessionSoul(boardSnapshot);
       await ref.create({
+        ...(boardSoul ? { boardSoul } : {}),
         uid: uid || null,
         keyHash: hash(key),
         viewKeyHash: hash(viewKey),

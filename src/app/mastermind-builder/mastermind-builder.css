@@ -411,3 +411,11 @@ article .actions {
     serif;
   color: var(--leaf);
 }
+
+button.soul-choice {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  width: 100%; text-align: start; border: 1px solid #c8ddcc; border-radius: 14px;
+  background: #f1f8ee; color: #184d3b; padding: 13px 16px;
+}
+button.soul-choice small { display: block; font: 400 13px/1.5 system-ui,sans-serif; }
+button.soul-choice > strong { flex: none; }

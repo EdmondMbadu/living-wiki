@@ -1,6 +1,7 @@
 {
   "extends": "./tsconfig.spec.json",
   "files": [
+    "src/app/board-soul/board-soul.spec.ts",
     "src/app/mastermind-builder/mastermind-builder.spec.ts",
     "src/app/interview/interview.spec.ts",
     "src/app/chat-voice-session.spec.ts",

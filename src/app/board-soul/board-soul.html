@@ -1,0 +1,68 @@
+@if (target().people.length >= 2 || current()) {
+  <button
+    type="button"
+    class="soul-link"
+    [class.in-settings]="settings()"
+    aria-haspopup="dialog"
+    (click)="notice.set(''); open.set(true)"
+  >
+    <svg
+      width="26"
+      height="26"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.65"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 17C4 11 8 5 21 3c-.5 10-4.5 16-13 15M3 21 16 9m-6 6h5m-2-3V9" />
+    </svg>
+    <span class="soul-copy">
+      <strong
+        >Board SOUL
+        @if (current(); as s) {
+          <span class="badge" [class.paused]="!s.enabled">{{
+            s.enabled ? 'Active' : 'Paused'
+          }}</span>
+        }
+      </strong>
+      <small
+        >Shared principles for {{ target().people.length }} Talking
+        {{ target().people.length === 1 ? 'Card' : 'Cards' }}</small
+      >
+    </span>
+    <span class="link-action"
+      >{{ !entry()?.value ? 'Open' : current() ? 'Edit' : 'Add' }}
+      <span aria-hidden="true">›</span></span
+    >
+  </button>
+  <span class="status" aria-live="polite">{{ notice() }}</span>
+}
+@if (open()) {
+  @if (entry()?.value; as state) {
+    @defer (on immediate) {
+      <app-board-soul-editor
+        [data]="state"
+        [boardId]="target().id"
+        [title]="target().title"
+        [people]="target().people"
+        (dismiss)="open.set(false)"
+        (saved)="saved($event)"
+        (reload)="store.load(target())"
+      />
+    } @loading {
+      <small role="status">Opening Board SOUL…</small>
+    } @error {
+      <small role="alert">Refresh the page to load the editor.</small>
+    }
+  } @else if (entry()?.failed) {
+    <div role="alert">
+      Couldn’t load Board SOUL.
+      <button type="button" (click)="store.load(target())">Try again</button>
+    </div>
+  } @else {
+    <small role="status">Loading Board SOUL…</small>
+  }
+}

@@ -26,8 +26,8 @@ export function vertexParams(input: GenerateContentParameters): GenerateContentP
   return { ...input, config, model: mastermindModel };
 }
 
-export async function reserveUsage(key: string, category: 'plans' | 'answers' | 'reviews', units: number) {
-  const limit = { plans: 20, answers: 500, reviews: 100 }[category];
+export async function reserveUsage(key: string, category: 'plans' | 'answers' | 'reviews' | 'drafts', units: number) {
+  const limit = { plans: 20, answers: 500, reviews: 100, drafts: 5 }[category];
   const date = new Date().toISOString().slice(0, 10);
   const ref = db.collection('mastermind_usage').doc(date + '-' + key);
   await db.runTransaction(async (tx) => {
@@ -58,4 +58,25 @@ export async function withGeneratedAvatar<T>(
     throw new HttpsError('permission-denied', 'This avatar belongs to a different account.');
   await reserveUsage('board-' + marker.get('boardId'), category, 1);
   return context.run(true, action);
+}
+
+export function eligible(profile: FirebaseFirestore.DocumentData) {
+  const plan = String(profile.pricingPlan || profile.pricing_plan || '')
+    .trim()
+    .toLowerCase();
+  const status = String(profile.subscriptionStatus || profile.subscription_status || '')
+    .trim()
+    .toLowerCase();
+  if (
+    profile.role !== 'admin' &&
+    !(
+      ['creator', 'personal_plus', 'explorer', 'lifetime'].includes(plan) &&
+      ['active', 'trialing', 'paid'].includes(status)
+    )
+  ) {
+    throw new HttpsError(
+      'permission-denied',
+      'A plan with private Wiki creation is required for this feature.',
+    );
+  }
 }

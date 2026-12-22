@@ -2,6 +2,9 @@ import { MastermindDrafts, type DraftNotice } from '../mastermind-builder/master
 import { MastermindBuilder } from '../mastermind-builder/mastermind-builder';
 import { MastermindSessions } from '../mastermind/mastermind-sessions';
 import { MastermindWorkspace } from '../mastermind/mastermind-workspace';
+import { BoardSoul } from '../board-soul/board-soul';
+import { BoardSoulStore, type SoulTarget } from '../board-soul/board-soul-api';
+import { boardSoulMembers } from '../../../functions/src/board-soul-model';
 import { PanelRoom } from '../panel/panel-room';
 import { panelSeats } from '../../../functions/src/panel-model';
 import { MastermindEntry } from '../mastermind/mastermind-entry';
@@ -1768,7 +1771,8 @@ type BoardLoadContext = {
 
 @Component({
   selector: 'app-boards',
-  imports: [PanelRoom, MastermindBuilder, MastermindDrafts, MastermindEntry, MastermindWorkspace, AlterEgoBoardCollection, StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, InterviewGuest, CommunitySetup, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
+  providers: [BoardSoulStore],
+  imports: [BoardSoul, PanelRoom, MastermindBuilder, MastermindDrafts, MastermindEntry, MastermindWorkspace, AlterEgoBoardCollection, StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, InterviewGuest, CommunitySetup, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
   templateUrl: './boards.html',
   styleUrls: ['../teams/team-board-context.css', './boards.css', './boards-mobile-create.css', './tour-experience.css', './board-wizard-drafts.css', './board-wizard-media-mode.css', './board-narration-style.css', './board-wizard-redesign.css', './real-estate-wizard-modal.css', './card-image-tools.css', './card-editor.css', './wizard-card-editor.css', './youtube-video.css', './board-live-entry.css', './board-learning.css', './tour-order.css', './tour-stop-editor.css', './stack-audio.css', './stack-voice.css', './stack-script.css', './stack-listing-groups.css', './listing-contact-card.css', './listing-talking-card.css', './card-type-chooser.css', './stack-cover-final.css', './stack-doc-export.css', './stack-studio-redesign.css', './board-city-tag.css', './board-custom-link.css', './nearby-gems-gallery.css', './talking-card.css', './board-settings.css', './live-language.css', './talk-drop/board-talk-drop.css', '../library-page.css', './board-profile.css'],
 })
@@ -2635,6 +2639,15 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   private readonly reviewSessions = inject(MastermindSessions);
   readonly offerPrivateReview = signal(false);
   readonly dismissPrivateReview = () => this.closeTalkingCardConversation();
+  private soulTarget(board: Board | null | undefined, settings = false): SoulTarget | null {
+    if (!board || board.teamId || board.teamDraft || this.teamContextId() ||
+        !board.ownerUserId || board.ownerUserId !== this.authService.uid()) return null;
+    const people = boardSoulMembers(board.cards);
+    if (!settings && people.length < 2) return null;
+    return { id: board.id, owner: board.ownerUserId, title: board.title, people };
+  }
+  readonly boardSoulTarget = computed(() => this.soulTarget(this.originalSelectedBoard()));
+  readonly settingsSoulTarget = computed(() => this.soulTarget(this.boardSettingsBoard(), true));
   readonly panelBoard = signal('');
   readonly panelRoster = computed(() => {
     const board = this.originalSelectedBoard();

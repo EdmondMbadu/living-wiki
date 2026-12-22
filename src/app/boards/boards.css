@@ -9685,6 +9685,20 @@
   }
 }
 
+.board-conversation-actions { display: contents; }
+.board-conversation-actions.with-soul {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 1rem 0;
+}
+.with-soul .board-panel-invite { margin: 0; }
+.with-soul .panel-sound { display: none; }
+@media (min-width: 1200px) {
+  .board-conversation-actions.with-soul:has(.board-panel-invite) {
+    grid-template-columns: minmax(0, 1fr) minmax(325px, 32%);
+  }
+}
 .board-panel-invite {
   display: flex;
   align-items: center;
