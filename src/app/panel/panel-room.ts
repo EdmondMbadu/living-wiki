@@ -22,6 +22,7 @@ import {
 } from '../../../functions/src/content-language';
 import {
   allowed,
+  PANEL_HISTORY,
   routeQuestion,
   type Action,
   type Command,
@@ -30,7 +31,7 @@ import {
   type Seat,
   type State,
 } from '../../../functions/src/panel-model';
-import { transferKey } from '../../../functions/src/talking-card-transfer-model';
+import { transferChoice, transferKey } from '../../../functions/src/talking-card-transfer-model';
 import { PanelIcon } from './panel-icon';
 import { PanelPlayer, RoomMicrophone } from './panel-audio';
 
@@ -136,14 +137,18 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
   private lastVoice = 0;
   private speakerText = '';
   private speakerAt = 0;
+  private interruptedTurn = 0;
   private lastChars = 0;
   private readonly player = new PanelPlayer({
     change: (playing, words, chars, turn) => {
       this.speaking.set(playing);
       this.spoken.set(words);
       if (playing) {
-        this.speakerText = this.player.script;
+        // Compare suspected echo only with the audible tail. The buffered
+        // script can already contain names the speaker hasn't said yet.
+        this.speakerText = words.slice(-180);
         this.speakerAt = Date.now();
+        if (chars !== this.lastChars) this.followDiscussion();
         this.slow.set(0);
         clearTimeout(this.slowTimer);
         if (chars && chars !== this.lastChars) {
@@ -169,7 +174,7 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
       this.ws.send(frame);
       if (loud) this.lastVoice = Date.now();
       this.player.duck(loud);
-      if (strong && (this.player.active || this.s()?.waiting || this.active())) this.act('stop');
+      if (strong) this.interruptForSpeech();
     },
     () => this.micFailure(),
   );
@@ -244,7 +249,8 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
     this.phase.set('opening');
     this.error.set('');
     this.status.set('');
-    this.seq = this.fence = this.mutedTurn = 0;
+    this.seq = this.fence = this.mutedTurn = this.interruptedTurn = 0;
+    this.speakerText = '';
     this.clock = setTimeout(
       () => this.drop('The connection is taking too long. Please try again.'),
       20000,
@@ -318,6 +324,7 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
           this.dialog().nativeElement.focus();
           if (this.startMic && s.voice && !s.paused) void this.toggleMic();
         }
+        if (s.paused || (this.focus() && !allowed(s, this.focus()))) this.focus.set('');
         if ((s.paused || !s.voice) && this.mic() !== 'off') this.off();
         if (s.turn !== prev?.turn || !s.active || !prev?.active) this.waitTime(!!s.active);
         if (s.choices.length || s.blocked || s.confirm || s.retry || s.read) this.drawer.set('');
@@ -329,9 +336,7 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
           prev?.lines.at(-1)?.text !== s.lines.at(-1)?.text
         )
           this.drawer.set('chat');
-        const log = this.log()?.nativeElement;
-        if (log && log.scrollHeight - log.clientHeight - log.scrollTop < 100)
-          requestAnimationFrame(() => (log.scrollTop = log.scrollHeight));
+        this.followDiscussion();
         if (!s.voice && prev?.voice) this.status.set('Voice time is over. Continue in text.');
         if (document.hidden && !s.paused) this.act('pause');
         if (!document.hidden && s.active && s.active !== prev?.active && !this.pinned()) {
@@ -383,6 +388,12 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
       );
     }
   }
+  // Follow new words only while the moderator is near the latest reply.
+  private followDiscussion() {
+    const log = this.log()?.nativeElement;
+    if (log && log.scrollHeight - log.clientHeight - log.scrollTop < 80)
+      requestAnimationFrame(() => (log.scrollTop = log.scrollHeight));
+  }
   private accepted = 0;
   waitTime(active = true) {
     clearTimeout(this.slowTimer);
@@ -418,21 +429,33 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
       muted: this.preMuted(),
       voice: this.voice,
       resume: old
-        ? { lines: old.lines.slice(-16), muted: old.muted, allMuted: old.allMuted, solo: old.solo }
+        ? {
+            lines: old.lines.slice(-PANEL_HISTORY),
+            muted: old.muted,
+            allMuted: old.allMuted,
+            solo: old.solo,
+          }
         : undefined,
     });
   }
   act(action: Action, id = '', text = '') {
     const s = this.s();
     if (this.phase() !== 'running' || !s) return;
-    if (action === 'ask' && !id) {
+    if (action === 'ask') {
       const route = routeQuestion(text, this.seats());
       if (route.kind === 'control') return this.actControl(route.command);
+      // A spoken correction or a named question wins over an earlier tap.
+      if (route.kind !== 'question' || route.ids.length || route.everyone || route.round) id = '';
     }
     if (action === 'pause' || action === 'text') this.off();
     if (action === 'resume' && s.voice) void this.player.unlock().catch(() => this.act('text'));
     if (action === 'mode') this.mode = text as PanelMode;
-    if (action === 'ask' || action === 'stop' || action === 'pause' || action === 'skip')
+    if (
+      action === 'ask' ||
+      (action === 'stop' && text !== 'speech') ||
+      action === 'pause' ||
+      action === 'skip'
+    )
       this.clearSpeech();
     if (action === 'ask' && s.voice && this.drawer() === 'chat') this.drawer.set('');
     const seq = ++this.seq;
@@ -463,19 +486,34 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
   private actControl(cmd: Command): void {
     this.act(cmd.action, cmd.id, cmd.text);
   }
+  // A second burst of speech can arrive before the server acknowledges
+  // the first interruption. Keep already committed words through both.
+  private interruptForSpeech() {
+    const room = this.s();
+    if (!room || (!room.active && !room.waiting) || this.interruptedTurn === room.turn) return;
+    this.interruptedTurn = room.turn;
+    this.act('stop', '', 'speech');
+  }
   private transcribed(words: string, complete: boolean) {
     if (!words) return;
     const normalized = transferKey(words);
     if (
       normalized.length >= 5 &&
       Date.now() - this.speakerAt < 900 &&
-      transferKey(this.speakerText).includes(normalized)
+      (' ' + transferKey(this.speakerText) + ' ').includes(' ' + normalized + ' ') &&
+      !(
+        complete &&
+        transferChoice(words, this.seats()).length &&
+        Date.now() - this.lastVoice < 1400
+      )
     )
       return;
     clearTimeout(this.settle);
-    if (this.speaking() || this.s()?.waiting) this.act('stop');
+    this.interruptForSpeech();
     this.interim.set((this.speech + ' ' + words).trim());
     if (!complete) return;
+    // Some committed events repeat the final phrase from the prior segment.
+    if (this.speech && transferKey(this.speech) === normalized) this.interim.set(this.speech);
     this.speech = this.interim();
     const commit = () => {
       if (Date.now() - this.lastVoice < 240) {
@@ -491,8 +529,8 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
     this.settle = setTimeout(
       commit,
       /(?:\b(?:but|and|so|because|then)|[,，])$/i.test(words) || words.split(' ').length < 3
-        ? 690
-        : 260,
+        ? 640
+        : 200,
     );
   }
   private clearSpeech() {
@@ -551,9 +589,13 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
   }
   address(id: string) {
     this.selected.set('');
-    this.drawer.set('chat');
-    this.focus.set(id);
     if (this.s()?.active || this.s()?.waiting) this.act('stop');
+    this.focus.set(id);
+    if (id && this.mic() === 'on') {
+      this.drawer.set('');
+      return;
+    }
+    this.drawer.set('chat');
     requestAnimationFrame(() =>
       this.dialog().nativeElement.querySelector<HTMLInputElement>('.composer input')?.focus(),
     );

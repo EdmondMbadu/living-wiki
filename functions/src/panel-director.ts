@@ -1,5 +1,7 @@
 import {
   allowed,
+  asksAnother,
+  PANEL_HISTORY,
   panelMode,
   rankSpeakers,
   routeQuestion,
@@ -52,6 +54,7 @@ export class PanelDirector {
   private deadline?: ReturnType<typeof setTimeout>;
   private invited: string[] = [];
   private question = '';
+  private address?: { id: string; until: number; only: boolean };
   private until = 0;
   private offers = 0;
   private retry?: Call;
@@ -96,11 +99,12 @@ export class PanelDirector {
         .filter((p) => resume.muted?.includes(p.cardId))
         .map((p) => p.cardId);
       this.s.lines = (resume.lines || [])
-        .slice(-32)
+        .slice(-PANEL_HISTORY)
         .filter((l) => l && (l.id === '' || this.person(l.id)))
         .map((l) => ({
           id: l.id,
           text: transferText(l.text, 1200),
+          ...(!l.id && this.person(l.to) ? { to: l.to } : {}),
           partial: !!l.partial,
           written: !!l.written,
         }));
@@ -120,7 +124,7 @@ export class PanelDirector {
     if (!this.closed) this.hooks.publish(this.s);
   }
   private line(line: Line) {
-    this.s.lines = [...this.s.lines.slice(-31), line];
+    this.s.lines = [...this.s.lines.slice(1 - PANEL_HISTORY), line];
   }
   private forgetPrompt() {
     this.s.choices = [];
@@ -192,7 +196,7 @@ export class PanelDirector {
       intent: call.intent,
       reason: call.reason || '',
       signal: this.grant.signal,
-      context: this.s.lines.slice(-8),
+      context: this.s.lines.slice(),
       voice: this.s.voice && seat.voice !== false,
       alternatives:
         this.offers && this.s.auto
@@ -227,6 +231,7 @@ export class PanelDirector {
       this.publish('Audio stopped. Ask to continue from the last words you heard.');
       return;
     }
+    this.address = undefined;
     if (!call.read) this.line({ id: call.id, text: this.draft, written: delivery !== 'spoken' });
     if (delivery === 'failed') {
       this.replay = { ...call, read: this.draft };
@@ -243,7 +248,7 @@ export class PanelDirector {
       (!this.until || this.now() < this.until)
     ) {
       const ranked = rankSpeakers(
-        this.question + ' ' + this.s.topic,
+        [this.question, this.s.topic, this.s.lines.at(-1)?.text].join(' '),
         this.eligible(),
         this.s.lines,
         this.s.host,
@@ -285,7 +290,7 @@ export class PanelDirector {
         this.s.waiting = false;
         this.publish();
       }
-    }, this.hooks.gap ?? 1200);
+    }, this.hooks.gap ?? 700);
   }
   private prompt(choices: string[], question: string, action?: Action, only = false) {
     this.pending = { question, action, only };
@@ -294,6 +299,7 @@ export class PanelDirector {
   }
   private block(id: string) {
     this.cut();
+    this.address = undefined;
     this.s.blocked = id;
     this.publish(this.person(id)!.name + ' is muted. No one else will answer.');
   }
@@ -334,6 +340,12 @@ export class PanelDirector {
     const text = transferText(raw, 1200);
     if (!text && !id) return;
     const last = this.s.lines.filter((l) => l.id).at(-1)?.id;
+    // Speech recognition can commit "Richard" before the actual question.
+    // Hold that address for one continuation, only until a reply is heard.
+    const held =
+      this.address && this.now() < this.address.until && !this.delivered && !this.s.lines.at(-1)?.id
+        ? this.address
+        : undefined;
     if (!id && this.pending) {
       const matches = transferChoice(
         text,
@@ -343,14 +355,33 @@ export class PanelDirector {
       if (/^(?:yes|ok|okay|sure|please|go ahead|that one)$/.test(transferKey(text)))
         return this.publish('Please say a name or pick a panelist.');
     }
-    const result = id ? null : routeQuestion(text, this.seats, last);
+    const result = id ? null : routeQuestion(text, this.seats, held?.id || last);
+    this.address = undefined;
     if (result?.kind === 'control') return this.command(result.command);
+    const another = asksAnother(text);
+    if (result?.kind === 'question' && !result.round && !result.everyone && !another) {
+      if (
+        held &&
+        !result.ids.length &&
+        !/\b(?:everyone|everybody|panel|all of you)\b/.test(transferKey(text))
+      ) {
+        result.ids = [held.id];
+        result.only ||= held.only;
+      } else if (
+        result.ids.length === 1 &&
+        transferChoice(text, this.seats).some((p) => p.cardId === result.ids[0])
+      ) {
+        this.address = { id: result.ids[0], until: this.now() + 6500, only: result.only };
+      }
+    }
     this.cut();
     this.forgetPrompt();
     if (result?.kind === 'clarify' && result.action)
       return this.prompt(result.choices, text, result.action);
     if (text) {
-      this.line({ id: '', text });
+      const to =
+        id || (result?.kind === 'question' && result.ids.length === 1 ? result.ids[0] : '');
+      this.line({ id: '', text, ...(to ? { to } : {}) });
       this.question = text;
     }
     if (id) return this.schedule([id], false, false);
@@ -386,16 +417,26 @@ export class PanelDirector {
         options.map((p) => p.cardId),
         text,
       );
-    const ranked = rankSpeakers(text, options, this.s.lines, this.s.host);
+    const ranked = rankSpeakers(
+      another
+        ? [text, this.s.topic, ...this.s.lines.slice(-4, -1).map((l) => l.text)].join(' ')
+        : text,
+      options,
+      this.s.lines,
+      this.s.host,
+      another && last ? [last] : [],
+    );
+    if (another && !ranked.length) return this.publish('No other panelist can speak right now.');
     const first =
       ranked.find((r) => r.matches)?.id ||
-      options.find((p) => p.cardId === this.s.host)?.cardId ||
+      (!another && options.find((p) => p.cardId === this.s.host)?.cardId) ||
       ranked[0]?.id;
     this.schedule(first ? [first] : [], false, result.round || this.s.mode === 'round');
   }
   command({ action, id = '', text = '' }: Command): void {
     if (this.closed || (this.s.paused && action !== 'resume' && action !== 'text')) return;
     if (id && !this.person(id)) return;
+    if (action !== 'ask' && !(action === 'stop' && text === 'speech')) this.address = undefined;
     switch (action) {
       case 'ask':
         return this.ask(text, id);
@@ -412,6 +453,9 @@ export class PanelDirector {
         this.forgetPrompt();
         if (pending.action) return this.command({ action: pending.action, id });
         this.question = pending.question;
+        const line = this.s.lines.at(-1);
+        if (line && !line.id && line.text === pending.question)
+          this.s.lines = [...this.s.lines.slice(0, -1), { ...line, to: id }];
         return this.schedule([id], pending.only, false);
       }
       case 'confirm':

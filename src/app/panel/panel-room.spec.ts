@@ -5,7 +5,7 @@ import { PanelRoom, PANEL_CONNECT } from './panel-room';
 import { panelSeats, type Packet, type State } from '../../../functions/src/panel-model';
 
 const seats = panelSeats(
-  ['Albert Einstein', 'Marie Curie', 'Benjamin Franklin'].map((title, i) => ({
+  ['Albert Einstein', 'Marie Curie', 'Benjamin Franklin', 'Richard Feynman'].map((title, i) => ({
     id: 'p' + i,
     title,
     conversation: { provider: 'atlas', atlasId: 'atlas' + i },
@@ -103,6 +103,58 @@ describe('Panel room', () => {
     c.end();
     expect(sent.at(-1).type).toBe('end');
     expect(c.s()).toBeNull();
+  });
+  it('routes a spoken correction after a tap, without clearing a split name or replaying the interruption', async () => {
+    const { c, sent, handle, fixture } = await mount();
+    c.chooseHost('p0');
+    await c.start();
+    handle({ type: 'state', revision: 0, state: { ...base, voice: true, active: 'p0' } });
+    c.mic.set('on');
+    c.focus.set('p1');
+    const say = (text: string, complete = true, epoch = 0) =>
+      handle({ type: 'speech', epoch, text, complete });
+    say('Richard', false);
+    say('Richard.');
+    say('Richard.');
+    say('Do you agree with Marie?', false);
+    say('Do you agree with Marie?');
+    say('Benjamin', true, 50);
+    expect(c.interim()).toBe('Richard. Do you agree with Marie?');
+    expect(sent.filter((m) => m.action === 'stop').length).toBe(1);
+    expect(sent.some((m) => m.action === 'ask')).toBeFalse();
+    await new Promise((resolve) => setTimeout(resolve, 330));
+    expect(sent.filter((m) => m.action === 'ask')).toEqual([
+      jasmine.objectContaining({ seq: 2, id: '', text: 'Richard. Do you agree with Marie?' }),
+    ]);
+    expect(c.focus()).toBe('');
+    expect(c.interim()).toBe('');
+    fixture.destroy();
+  });
+  it('directs a single question from a portrait, then restores the group and preserves the discussion on reconnect', async () => {
+    const { c, fixture, sent, ws, handle } = await mount();
+    c.chooseHost('p0');
+    await c.start();
+    const lines = Array.from({ length: 32 }, (_, i) => ({
+      id: i % 2 ? 'p3' : '',
+      text: 'line ' + i,
+    }));
+    handle({ type: 'state', revision: 0, state: { ...base, lines } });
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('button[aria-label="Ask Richard Feynman"]')!.click();
+    expect(c.focus()).toBe('p3');
+    c.draft = 'What about that example?';
+    c.submit();
+    expect(sent.at(-1)).toEqual(jasmine.objectContaining({ action: 'ask', id: 'p3' }));
+    expect(c.focus()).toBe('');
+    c.draft = 'Who else?';
+    c.submit();
+    expect(sent.at(-1)).toEqual(jasmine.objectContaining({ action: 'ask', id: '' }));
+    ws.onclose();
+    await c.open();
+    handle({ type: 'ready', seats, seconds: 0, room: 'again' });
+    await c.start();
+    expect(sent.at(-1).resume.lines).toEqual(lines);
+    fixture.destroy();
   });
   it('mutes one panelist, pins locally, discards old connection events and rejoins paused', async () => {
     const { c, sent, ws, handle, fixture } = await mount();

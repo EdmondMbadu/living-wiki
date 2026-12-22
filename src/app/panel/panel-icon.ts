@@ -4,6 +4,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 const people =
   'M10 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8M3 20v-1c0-5 14-5 14 0v1H3M17 4.8a4 4 0 0 1 0 6.6M18 15c2 .4 3.8 1.8 3.8 4v1h-2';
 const paths = {
+  call: 'M6.2 2.5a2 2 0 0 1 1.9 1.4l1 3.4a2 2 0 0 1-.5 2l-1.4 1.4a14 14 0 0 0 6.1 6.1l1.4-1.4a2 2 0 0 1 2-.5l3.4 1a2 2 0 0 1 1.4 1.9v1.7a2 2 0 0 1-2.2 2C10.4 20.8 3.2 13.6 2.5 4.7a2 2 0 0 1 2-2.2zM14 3q6 1 7 7m-7-3q2 .4 3 3',
   groups: people,
   group: people,
   person: 'M12 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8M4 20v-1c0-5 16-5 16 0v1H4',

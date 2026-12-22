@@ -1,6 +1,8 @@
 import {
   transferKey as key,
   transferSettings,
+  explicitTransfer,
+  transferChoice,
   transferText as clean,
   transferSelection,
   type TalkingCardPeer,
@@ -9,7 +11,8 @@ import type { ContentLanguage } from './content-language';
 
 export type Seat = TalkingCardPeer & { image: string; voice?: boolean };
 export type PanelMode = 'open' | 'invite' | 'round';
-export type Line = { id: string; text: string; partial?: boolean; written?: boolean };
+export const PANEL_HISTORY = 32;
+export type Line = { id: string; text: string; to?: string; partial?: boolean; written?: boolean };
 export type Setup = {
   host: string;
   topic: string;
@@ -90,6 +93,23 @@ export const panelMode = (v: unknown): PanelMode => (v === 'invite' || v === 'ro
 export const allowed = (s: State, id: string) =>
   !!id && !s.allMuted && !s.muted.includes(id) && (!s.solo || s.solo === id);
 
+// Limit specialist pronunciation variants to this person and to a name slot.
+// Never replace words across a question or change a board's authored settings.
+export function panelAliases(name: string, aliases: string[]): string[] {
+  if (key(name) !== 'richard feynman') return aliases;
+  return [
+    ...new Set([
+      ...aliases,
+      'Rich',
+      'Dick',
+      'Fine Man',
+      'Richard Fine Man',
+      'Richard Fineman',
+      'Fineman',
+    ]),
+  ];
+}
+
 // Evaluate placements before de-duplication so a hidden copy never masks a public one.
 export function panelSeats(cards: unknown): Seat[] {
   const seen = new Set<string>(),
@@ -130,6 +150,7 @@ export function panelSeats(cards: unknown): Seat[] {
         ids.add(card.id);
         result.push({
           ...settings,
+          aliases: panelAliases(clean(card.title, 100), settings.aliases),
           cardId: card.id,
           atlasId: c.atlasId,
           kind: 'talking',
@@ -153,11 +174,11 @@ type Request =
 const ids = (people: TalkingCardPeer[]) => people.map((p) => p.cardId);
 const candidates = (s: string, seats: Seat[]) => transferSelection(s.trim(), seats);
 const fillers =
-  /^(?:(?:ok|okay|um|uh|well|so|please|hey|hi|actually|i mean|no i meant|i meant|no|hello|thanks|thank you|now) )+/;
+  /^(?:(?:and|yeah|alright|all right|oh|ok|okay|um|uh|well|so|please|hey|hi|actually|i mean|no i meant|i meant|no|hello|thanks|thank you|now) )+/;
 const starters =
-  /^(?:how|which|where|when|what|why|who|can|will|would|could|do|does|did|are|is|has|have|tell|give|explain|your|answer|go|please|first|next|then|let|speak|respond|share|take|comment|any|i|you|should|discuss|thoughts|agree|que|como|qu|quel|wie|pourquoi|comment|tu|puedes)\b/;
+  /^(?:let s|jump|weigh|chime|talk|join|over|help|walk|suppose|imagine|how|which|where|when|what|why|who|can|will|would|could|do|does|did|are|is|has|have|tell|give|explain|your|answer|go|please|first|next|then|let|speak|respond|share|take|comment|any|i|you|should|discuss|thoughts|agree|que|como|qu|quel|wie|pourquoi|comment|tu|puedes)\b/;
 function vocative(text: string, seats: Seat[], explicit: boolean): TalkingCardPeer[] {
-  const words = text.split(' ');
+  const words = text.replace(/^(\p{L}{3,})(?: \1)+(?= |$)/u, '$1').split(' ');
   for (let n = Math.min(6, words.length); n; --n) {
     const rest = words.slice(n).join(' ');
     if (rest && !starters.test(rest) && !explicit) continue;
@@ -234,32 +255,63 @@ export function routeQuestion(raw: string, seats: Seat[], last = ''): Request {
     everyone,
   });
   if (everyone) return question([]);
-  if (
-    /^(?:go on|continue|why|why not|say more|tell me more|can you elaborate|what do you mean|elaborate|and then|keep going)$/.test(
-      k,
-    ) &&
-    last
-  )
-    return question([last]);
+  const resolve = (peers: TalkingCardPeer[]): Request =>
+    peers.length === 1 ? question(ids(peers)) : { kind: 'clarify', choices: ids(peers) };
   const correction = k
     .split(/\b(?:no actually|actually|no i meant|i mean|i meant|sorry i meant|rather let)\b/)
     .at(-1)!
     .trim();
-  const lead = correction
+  let lead = correction
+    .replace(fillers, '')
     .replace(/^(?:just |only )/, '')
     .replace(/(?: for this question| no one else| only| alone| instead)$/, '');
+  // "Thanks Albert. Richard, do you agree?" also arrives without punctuation.
+  // Strip the previous person's name only if another address follows it.
+  if (/^(?:thank you|thanks)\b/.test(key(quoted))) {
+    const words = lead.split(' ');
+    for (let n = 1; n < Math.min(6, words.length); n++) {
+      const rest = words.slice(n).join(' ').replace(fillers, '');
+      if (
+        candidates(words.slice(0, n).join(' '), seats).length &&
+        vocative(rest, seats, false).length
+      ) {
+        lead = rest;
+        break;
+      }
+    }
+  }
+  // "And you, Richard, what did she say?" is a direct address. Strip
+  // the lead-in only when the next words actually name someone.
+  const afterYou = lead.replace(/^(?:(?:what|how) about )?you /, '');
+  if (lead !== afterYou && vocative(afterYou, seats, false).length) lead = afterYou;
+  // In a panel the one-on-one recognizer only nominates a speaker. It cannot
+  // start a transfer, create a chat or make its own speaker selection.
+  const request = explicitTransfer(quoted, seats);
+  const ordered = /\b(?:then|followed by)\b/.test(lead);
+  if (!ordered && request?.kind === 'explicit' && request.peers.length === 1)
+    return question(ids(request.peers));
+  if (!ordered && request?.kind === 'choices' && /\bor\b/.test(lead))
+    return { kind: 'clarify', choices: ids(request.peers) };
+  if (
+    /\b(?:don t|do not|never|not yet|never mind|cancel that|scratch that)\b/.test(lead) &&
+    /^(?:let|ask|can|could|would|i |transfer|connect|talk|speak|hear|go to)/.test(lead)
+  )
+    return question([]);
   const prefix =
-    /^(?:(?:i d like to |i d love to |i would love to |i would like to |i want to |can we |can i |let s |could we |could i |may i )?(?:start with|hear from|talk to|speak to|ask|switch to|transfer (?:me )?to|connect (?:me )?to|let|bring in|over to|question for|my question is for)|(?:could|can|would) you (?:ask|let|bring in|connect me to|transfer me to)) /;
+    /^(?:(?:i d like to |i d love to |i would love to |i would like to |i want to |i wanna |can we |can i |let s |could we |could i |may i |let me )?(?:start with|go (?:back )?to|turn to|hear (?:more )?from|hear|talk (?:to|with)|speak (?:to|with)|ask|switch to|transfer (?:me )?to|connect (?:me )?to|let|bring in|over to|question for|(?:my|this) question is for|i have a question for)|(?:could|can|would) you (?:please )?(?:ask|let|bring in|connect me to|transfer me to)) /;
   const explicit =
     /^.{2,45} (?:can i|could i|may i|i want to|i would like to|i d like to) (?:hear from|talk to|speak to|ask) (.+)$/.exec(
       lead,
     );
-  const target = (explicit?.[1] || lead)
-    .replace(prefix, '')
-    .replace(
-      /^(?:can|could|would|will) (?=.{2,48} (?:answer|comment|respond|speak|explain|share|start|go first|weigh in)\b)/,
-      '',
+  const invitation =
+    /^(?:(?:can|could|would|will)(?: (?:you|we|i) (?:please )?(?:get|have|let))?|i (?:want|d like|would like|d love)|let s have) (.{2,50}?) (?:please )?(?:to )?(?:answer|comment|respond|speak|explain|share|start|go first|weigh in|chime in|jump in|join|take (?:this|that)|in on this|give (?:us|me))\b/.exec(
+      lead,
+    ) ||
+    /^(?:(?:can|could|may) (?:i|we) (?:get|hear|have)|i (?:want|d like|would like)(?: to hear)?) (.{2,50}?) s (?:take|opinion|thoughts|answer|view|perspective|response)\b/.exec(
+      lead,
     );
+  const addressee = (explicit?.[1] || lead).replace(prefix, '').replace(/^(?:please|uh|um) /, '');
+  const target = invitation && addressee === lead ? invitation[1] : addressee;
   const parts = target.split(/\s+(?:first )?(?:and then|then|followed by)\s+/);
   const pair =
     /^(.{2,50}?) and (.{2,50}?)(?= (?:what|how|do|please|share|respond|give|can|would|could|your)\b|$)/.exec(
@@ -279,15 +331,22 @@ export function routeQuestion(raw: string, seats: Seat[], last = ''): Request {
     if (!sequence.includes(found[0].cardId)) sequence.push(found[0].cardId);
   }
   if (sequence.length && sequence.length === parts.length) return question(sequence);
-  const endName =
-    /^(?:what (?:do you think|about you)|how about|what about|over to|your thoughts|do you agree) (.{2,60})$/.exec(
-      k,
-    );
-  if (endName && !endName[1].startsWith('about ')) {
-    const matches = candidates(endName[1], seats);
-    if (matches.length > 1) return { kind: 'clarify', choices: ids(matches) };
-    if (matches.length === 1) return question(ids(matches));
+  if (request?.peers.length) {
+    if (request.kind === 'explicit') return resolve(request.peers);
+    return { kind: 'clarify', choices: ids(request.peers) };
   }
+  // Keep an unpunctuated final address narrow: "agree with Richard" is
+  // about Richard, whereas "do you agree Richard" gives him the floor.
+  const endName =
+    /^(?:(?:what|how) about(?: you)?|you|over to|(?:what (?:are|would be) )?your (?:thoughts|take|opinion|view)(?: on (?:that|this|it))?|(?:what|how) (?:do|would|did) you (?:think|say|feel|make of (?:that|this|it)|see (?:that|this|it))(?: (?:about|of|on|to) (?:that|this|it))?|(?:do|would) you agree(?: with (?:that|this|him|her|them))?|are you (?:there|with us|listening)|can you (?:hear me|hear us|respond|comment|weigh in|help)) (.{2,60})$/.exec(
+      lead,
+    );
+  if (endName && !/^(?:about|of|on|with|to|for|that|when|if|is|was)\b/.test(endName[1])) {
+    const matches = transferChoice(endName[1], seats);
+    if (matches.length) return resolve(matches);
+  }
+  const addressed = transferChoice(lead, seats);
+  if (addressed.length) return resolve(addressed);
   if (sequence.length || target !== lead || only) return { kind: 'unknown' };
   const tail = /(?:,|，|؟)\s*([^,，؟?!]{2,48})[?!.\s]*$/.exec(quoted);
   if (tail) {
@@ -308,7 +367,22 @@ export function routeQuestion(raw: string, seats: Seat[], last = ''): Request {
     )
       return { kind: 'unknown' };
   }
+  if (
+    last &&
+    /^(?:go on|continue|why|why not|say more|tell me more|elaborate|and then|keep going|(?:can|could|would|will) you (?:elaborate|expand|continue|clarify|explain|give (?:us|me) an example|say more|go on|go deeper|tell me more)|what (?:do|did) you mean|why (?:do|did|would) you|how (?:do|did|would) you know|you (?:said|mentioned|were saying)|what about (?:you|that)$|do you agree$|what do you think$)\b/.test(
+      k,
+    )
+  )
+    return question([last]);
   return question([]);
+}
+
+// Only apply this to unaddressed questions. An explicit person, mute,
+// invitation-only rule or round always takes priority.
+export function asksAnother(text: string): boolean {
+  return /^(?:what (?:about|do) the (?:others|rest of you)|(?:does |can |would )?(?:anyone|somebody|someone|who) else|another (?:view|perspective|opinion)|any other (?:views|thoughts|ideas|opinions))\b/.test(
+    key(text).replace(fillers, ''),
+  );
 }
 
 export function rankSpeakers(

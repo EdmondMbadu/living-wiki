@@ -7,15 +7,22 @@
   (click)="$event.stopPropagation()"
 >
   <header>
-    <div class="brand"><app-panel-icon class="symbol" icon="groups" /></div>
+    <div class="brand"><app-panel-icon class="symbol" icon="call" /></div>
     <div class="heading">
-      <small>LivingWiki · Panel Conversation</small>
+      <small
+        >LivingWiki · Panel call
+        @if (phase() === 'running') {
+          · {{ seats().length }} AI panelists
+        }
+      </small>
       <h2 id="panel-title">{{ s()?.topic || title() }}</h2>
     </div>
     @if (phase() === 'running' && s(); as room) {
       <div class="meeting-info">
         @if (room.voice) {
-          <span class="time" [class.low]="time() < 30">{{ duration(time()) }}</span>
+          <span class="time" title="Voice time remaining" [class.low]="time() < 30">{{
+            duration(time())
+          }}</span>
         }
         <select
           aria-label="Discussion mode"
@@ -50,7 +57,7 @@
         {{
           phase() === 'joining'
             ? 'Connecting audio and conversation'
-            : 'Gathering eligible talking cards and saved voices'
+            : 'Checking who can join and which voices are ready'
         }}
       </p>
     </section>
@@ -66,12 +73,9 @@
   } @else if (phase() === 'setup' && info(); as setup) {
     <div class="setup scroll">
       <section class="intro">
-        <small>{{ setup.seats.length }} AI panelists · Private room</small>
-        <h3>{{ s() ? 'Rejoin your panel' : 'Bring the board together' }}</h3>
-        <p>
-          Choose an AI host to open the discussion. You control the floor and can interrupt at any
-          time.
-        </p>
+        <small>{{ setup.seats.length }} AI panelists · Private call</small>
+        <h3>{{ s() ? 'Rejoin your panel' : 'Who should host?' }}</h3>
+        <p>Your host opens the call. Ask anyone by name or put a question to the whole panel.</p>
         <label
           >Host <b>Required</b>
           <select [ngModel]="host()" (ngModelChange)="chooseHost($event)">
@@ -107,21 +111,29 @@
         <p class="hint">
           {{
             mode === 'open'
-              ? 'One person answers. Another may add one fresh point.'
+              ? 'Panelists can build on each other’s ideas, one voice at a time.'
               : mode === 'invite'
                 ? 'Only people you address or select can reply.'
                 : 'Open questions can start up to four replies in 90 seconds.'
           }}
         </p>
-        <label class="check"
-          ><input type="checkbox" [(ngModel)]="voice" [disabled]="!setup.seconds" />Play saved
-          voices</label
-        >
-        @if (voice) {
-          <label class="check"
-            ><input type="checkbox" [(ngModel)]="startMic" />Start with my microphone on</label
-          >
-        }
+        <div class="audio-settings">
+          <label class="check">
+            <app-panel-icon class="symbol" [icon]="voice ? 'volume_up' : 'volume_off'" />
+            Voice replies
+            <input type="checkbox" [(ngModel)]="voice" [disabled]="!setup.seconds" />
+          </label>
+          <label class="check" [class.disabled]="!voice">
+            <app-panel-icon class="symbol" [icon]="voice && startMic ? 'mic' : 'mic_off'" />
+            Join with mic on
+            <input
+              type="checkbox"
+              [ngModel]="voice && startMic"
+              (ngModelChange)="startMic = $event"
+              [disabled]="!voice"
+            />
+          </label>
+        </div>
         <p class="hint">
           {{
             setup.info ||
@@ -135,10 +147,10 @@
       </section>
       <section class="roster">
         <div class="section-title">
-          <h4>At the table</h4>
-          <small>{{ seats().length }} people</small>
+          <h4>On this call</h4>
+          <small>{{ seats().length }} panelists</small>
         </div>
-        <p class="hint">Select a portrait to host. Mute anyone before you start.</p>
+        <p class="hint">Pick a host here or mute individual voices.</p>
         @for (p of seats(); track p.cardId) {
           <div class="row" [class.chosen]="host() === p.cardId">
             <button
@@ -182,10 +194,6 @@
             }
           </div>
         }
-        <p class="hint">
-          Hidden cards, duplicates, interviews, events and cards with incoming transfers disabled
-          are excluded.
-        </p>
       </section>
     </div>
     <footer class="setup-footer">
@@ -194,8 +202,8 @@
         LivingWiki keeps no permanent panel transcript.
       </p>
       <button type="button" class="primary" [disabled]="!host()" (click)="start()">
-        {{ s() ? 'Rejoin paused' : 'Start panel' }}
-        <app-panel-icon class="symbol" icon="arrow_forward" />
+        <app-panel-icon class="symbol" [icon]="voice ? 'call' : 'forum'" />
+        {{ s() ? 'Rejoin paused' : voice ? 'Start call' : 'Start text panel' }}
       </button>
     </footer>
   } @else if (s(); as room) {
@@ -207,6 +215,8 @@
           [class.small-group]="seats().length < 5"
           [class.medium-group]="seats().length === 5 || seats().length === 6"
           [class.duo]="seats().length === 2"
+          [class.five]="seats().length === 5"
+          [class.trio]="seats().length === 3"
           aria-label="Panelists"
         >
           @for (p of seats(); track p.cardId) {
@@ -218,6 +228,8 @@
               [class.talking]="audible"
               [class.working]="active && !audible"
               [class.muted]="muted"
+              [class.directed]="focus() === p.cardId"
+              [class.queued]="room.next[0] === p.cardId"
             >
               <div class="tile-top">
                 @if (room.host === p.cardId) {
@@ -242,8 +254,10 @@
               <button
                 type="button"
                 class="tile"
-                [attr.aria-label]="'Options for ' + p.name"
-                (click)="selected.set(p.cardId)"
+                [attr.aria-label]="(muted ? 'Options for ' : 'Ask ') + p.name"
+                [attr.aria-pressed]="focus() === p.cardId"
+                [disabled]="room.paused"
+                (click)="muted ? selected.set(p.cardId) : address(p.cardId)"
               >
                 <span class="photo"
                   >{{ initials(p) }}
@@ -268,7 +282,9 @@
                           ? 'Preparing…'
                           : room.next[0] === p.cardId
                             ? 'Up next'
-                            : p.role || 'Listening'
+                            : focus() === p.cardId
+                              ? 'Your next question'
+                              : 'Listening'
                 }}</small>
               </button>
               @if (audible) {
@@ -305,7 +321,11 @@
                     ? 'Up next · ' + name(room.next[0])
                     : room.allMuted
                       ? 'All AI muted'
-                      : 'Your turn'
+                      : focus()
+                        ? 'Asking ' + name(focus())
+                        : mic() === 'on'
+                          ? 'Listening to you'
+                          : 'Your turn'
             }}</strong>
             <span class="you"
               >You · Moderator ·
@@ -320,6 +340,9 @@
               }}</span
             >
           </div>
+          @if (focus() && !room.active && !room.waiting) {
+            <button type="button" (click)="focus.set('')">Ask everyone</button>
+          }
           @if (room.active || room.waiting) {
             <button type="button" (click)="act('skip')">Skip</button>
           }
@@ -369,7 +392,7 @@
       </main>
       <aside [class.visible]="drawer()" [class.people]="drawer() === 'people'">
         <div class="section-title">
-          <h4>{{ drawer() === 'people' ? 'People · ' + seats().length : 'Conversation' }}</h4>
+          <h4>{{ drawer() === 'people' ? 'People · ' + seats().length : 'Group conversation' }}</h4>
           <button
             type="button"
             class="icon close-sheet"
@@ -438,7 +461,12 @@
           <section #log role="log" aria-label="Panel transcript" class="scroll list transcript">
             @for (line of room.lines; track $index) {
               <div [class.mine]="!line.id">
-                <strong>{{ name(line.id) }}</strong>
+                <strong
+                  >{{ name(line.id) }}
+                  @if (line.to) {
+                    → {{ name(line.to) }}
+                  }
+                </strong>
                 @if (line.written) {
                   <small> · Text</small>
                 }
@@ -448,10 +476,12 @@
                 <p dir="auto">{{ line.text }}</p>
               </div>
             } @empty {
-              <p>
-                Ask by name, or select a portrait to direct your question. You have the floor
-                whenever you want it.
-              </p>
+              @if (!spoken()) {
+                <p class="hint">
+                  Everyone follows this discussion. Say a name or tap a portrait to choose who
+                  answers first.
+                </p>
+              }
             }
             @if (spoken()) {
               <div>
@@ -546,7 +576,7 @@
         <app-panel-icon class="symbol" icon="closed_caption" />Captions
       </button>
       <button type="button" class="danger" (click)="end()">
-        <app-panel-icon class="symbol" icon="call_end" />End
+        <app-panel-icon class="symbol" icon="call_end" />End call
       </button>
     </footer>
     @if (selectedPerson(); as p) {

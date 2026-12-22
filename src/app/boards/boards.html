@@ -2129,12 +2129,37 @@
           </div>
           }
 
-          @if (panelSize() >= 2) {
-            <div class="board-panel-invite">
-              <span class="material-symbols-outlined" aria-hidden="true">groups</span>
-              <div><strong>Panel Conversation</strong><small>Choose a host and talk with the group by voice or text.</small></div>
-              <button type="button" aria-haspopup="dialog" (click)="openPanel(board)">{{isSignedIn() ? 'Set up panel' : 'Sign in to join'}}</button>
-            </div>
+          @if (panelRoster().length >= 2) {
+            <button type="button" class="board-panel-invite" (click)="openPanel(board)"
+              [attr.aria-haspopup]="isSignedIn() ? 'dialog' : null">
+              <span class="panel-faces" aria-hidden="true">
+                @for (person of panelPreview(); track person.cardId) {
+                  <span class="panel-face">
+                    {{ boardQuizAvatarInitials(person.name) }}
+                    @if (person.image) {
+                      <img [src]="person.image" alt="" loading="lazy" (error)="$any($event.target).hidden = true" />
+                    }
+                  </span>
+                }
+                @if (panelRoster().length > panelPreview().length) {
+                  <span class="panel-face panel-more">+{{ panelRoster().length - panelPreview().length }}</span>
+                }
+              </span>
+              <span class="panel-intro">
+                <strong>{{ panelRoster().length }} AI panelists</strong>
+                <small>Ask the group or call on someone by name.</small>
+              </span>
+              <svg class="panel-sound" aria-hidden="true" viewBox="0 0 184 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+                <path d="M2 23v2m6-4v6m6-9v12m6-8v4m6-11v18m6-22v26m6-16v6m6-10v14m6-11v8m6-6v4m6-12v20m6-24v28m6-20v12m6-9v6m6-13v20m6-31v42m6-34v26m6-18v10m6-8v6m6-10v14m6-10v6m6-12v18m6-23v28m6-22v16m6-11v6m6-5v4m6-7v10m6-12v14m6-10v6m6-4v2" />
+              </svg>
+              <span class="panel-call-action">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M6.2 2.5a2 2 0 0 1 1.9 1.4l1 3.4a2 2 0 0 1-.5 2l-1.4 1.4a14 14 0 0 0 6.1 6.1l1.4-1.4a2 2 0 0 1 2-.5l3.4 1a2 2 0 0 1 1.4 1.9v1.7a2 2 0 0 1-2.2 2C10.4 20.8 3.2 13.6 2.5 4.7a2 2 0 0 1 2-2.2z"/>
+                  <path d="M14 3q6 1 7 7m-7-3q2 .4 3 3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"/>
+                </svg>
+                {{ isSignedIn() ? 'Start panel call' : 'Sign in to call' }}
+              </span>
+            </button>
             @if (panelBoard() === board.id && isSignedIn()) {
               @defer (on immediate) {
                 <app-panel-room [boardId]="board.id" [title]="board.title" [language]="panelLanguage()" (dismiss)="panelBoard.set('')" />

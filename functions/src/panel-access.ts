@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { DocumentData } from 'firebase-admin/firestore';
 import { db } from './firebase';
 import { isLinkReadableVisibility } from './board-visibility';
-import { panelSeats, validPanelId, type Seat } from './panel-model';
+import { panelAliases, panelSeats, validPanelId, type Seat } from './panel-model';
 import { transferText } from './talking-card-transfer-model';
 import {
   reserveBoardVoice,
@@ -108,7 +108,7 @@ export async function participants(board: BoardData) {
       {
         ...p,
         name,
-        aliases: [...new Set([...p.aliases, p.name])],
+        aliases: panelAliases(name, [...new Set([...p.aliases, p.name])]),
         role: p.role || transferText(atlas.chat_guide?.label, 140),
         image: p.image || transferText(atlas.logo_url, 2048),
         voice: !!voiceKey(saved),

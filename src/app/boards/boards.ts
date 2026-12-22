@@ -2636,12 +2636,13 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   readonly offerPrivateReview = signal(false);
   readonly dismissPrivateReview = () => this.closeTalkingCardConversation();
   readonly panelBoard = signal('');
-  readonly panelSize = computed(() => {
+  readonly panelRoster = computed(() => {
     const board = this.originalSelectedBoard();
     if (!board || board.teamDraft || this.teamContextId() ||
-        (board.ownerUserId !== this.authService.uid() && !isLinkReadableVisibility(board.visibility))) return 0;
-    return panelSeats(board.cards).length;
+        (board.ownerUserId !== this.authService.uid() && !isLinkReadableVisibility(board.visibility))) return [];
+    return panelSeats(board.cards);
   });
+  readonly panelPreview = computed(() => this.panelRoster().slice(0, this.panelRoster().length > 4 ? 3 : 4));
   panelLanguage() { return this.boardSpeechLanguage(); }
   openPanel(board: Board): void {
     if (!this.isSignedIn()) {

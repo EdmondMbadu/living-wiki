@@ -408,3 +408,184 @@ test('failed playback never opens another voice and a replay cannot create a dup
   assert.equal(d.s.lines.length, size);
   assert.equal(d.s.active, '');
 });
+
+const { sharedDiscussion } = require('../lib/panel-provider');
+const physics = panelSeats(
+  ['Albert Einstein', 'Isaac Newton', 'Marie Curie', 'Niels Bohr', 'Richard Feynman'].map(
+    (title, i) => ({
+      id: 'p' + i,
+      title,
+      conversation: {
+        provider: 'atlas',
+        atlasId: 's' + i,
+        transfer: { aliases: i === 4 ? ['Dick Feynman', 'The Great Explainer'] : [] },
+      },
+    }),
+  ),
+);
+test('physics call resolves spoken addresses even without punctuation or handoff verbs', () => {
+  for (const phrase of [
+    'Richard',
+    'Richard Feynman?',
+    'Richard Fine Man what about you?',
+    'And you Richard what was the object?',
+    'How about you Richard, what was the color?',
+    'Can we get Richard to weigh in?',
+    'Can you please let Richard answer that one?',
+    'What would you say to that Richard?',
+    'I want to hear Richard',
+    'Richerd are you there',
+    'Professor Feynman',
+    'Dick Feynman',
+    'Rich, your thoughts?',
+    'The Great Explainer',
+    'What do you think about this Richard',
+    'And you Richard',
+    'How about you Richard?',
+    'And Richard what do you make of that?',
+    'What are your thoughts Richard?',
+    'Can I get Richard’s take?',
+    'I’d like Richard to weigh in',
+    'Let’s go to Richard.',
+    'I have a question for Richard',
+    'Can Richard jump in?',
+    'Can you get Richard in on this?',
+    'Can you put me through to Richard for a minute?',
+    'I want to speak with Richard please',
+    'I wanna talk to Richard for a little bit',
+    'I’d like to talk with Richard',
+    'Thank you Albert. Richard what do you think?',
+    'Richard, do you agree with Marie?',
+    'How do you see it Richard?',
+    'Are you there Richard?',
+    'Actually I meant Richard',
+    'Isaac no I meant Richard are you listening',
+    'Richard what was Einstein saying?',
+    'Richard Richard what do you think',
+    'Richard, are you with us?',
+  ]) {
+    assert.deepEqual(routeQuestion(phrase, physics, 'p1').ids, ['p4'], phrase);
+  }
+  for (const phrase of [
+    'Was Richard right?',
+    'What is Richard famous for?',
+    'What did Richard discover?',
+    'Did Einstein ever talk to Richard?',
+    'What do you think about Richard?',
+    'Do you agree with Richard?',
+    'What about Richard’s theory?',
+    'Richard was a physicist',
+    'I do not want to speak with Richard',
+    'He said “let me talk to Richard”',
+    'What if I wanted to talk to Richard?',
+    '“Richard, tell us more”',
+  ])
+    assert.deepEqual(routeQuestion(phrase, physics, 'p1').ids, [], phrase);
+  assert.deepEqual(routeQuestion('Albert, do you agree with Richard?', physics).ids, ['p0']);
+  assert.deepEqual(routeQuestion('Can I talk to Richard or Marie?', physics).choices.sort(), [
+    'p2',
+    'p4',
+  ]);
+  const two = [...physics, { ...physics[0], cardId: 'p5', name: 'Richard Dawkins' }];
+  assert.deepEqual(routeQuestion('How about you Richard', two).choices, ['p4', 'p5']);
+  assert.deepEqual(routeQuestion('Richard Feynman', two).ids, ['p4']);
+});
+function science(t, mode = 'open') {
+  let now = 0;
+  const jobs = [];
+  const d = new PanelDirector(
+    physics,
+    { host: 'p0', mode, topic: 'Light', muted: [], language: 'en', voice: true },
+    {
+      publish() {},
+      generate(j) {
+        jobs.push(j);
+      },
+      gap: 1,
+      now: () => now,
+    },
+  );
+  t.after(() => d.close());
+  const finish = (text) => {
+    d.answer(d.s.turn, text);
+    d.done(d.s.turn, 'spoken');
+  };
+  d.start();
+  finish('What do we know about light?');
+  return {
+    d,
+    jobs,
+    finish,
+    ask: (text) => d.command({ action: 'ask', text }),
+    advanceTime: (ms) => (now += ms),
+  };
+}
+test('a split spoken question holds its addressee, respects a correction and expires', (t) => {
+  const { d, jobs, ask, finish, advanceTime } = science(t);
+  ask('Richard.');
+  const first = jobs.at(-1);
+  d.command({ action: 'stop', text: 'speech' });
+  ask('Why does light bend?');
+  assert.ok(first.signal.aborted);
+  assert.equal(d.s.active, 'p4');
+  assert.equal(jobs.at(-1).context.at(-1).to, 'p4');
+  finish('Refraction.');
+  ask('Could you elaborate on that?');
+  assert.equal(d.s.active, 'p4');
+  finish('Angles matter.');
+  ask('Richard');
+  ask('Marie can you take that one instead?');
+  assert.equal(d.s.active, 'p2');
+  finish('Yes.');
+  ask('Richard');
+  d.command({ action: 'stop' });
+  ask('A new question.');
+  assert.equal(d.s.active, 'p0');
+  ask('Richard');
+  d.command({ action: 'stop', text: 'speech' });
+  advanceTime(7000);
+  ask('A different question.');
+  assert.equal(d.s.active, 'p0');
+  ask('Mute Richard');
+  ask('Can I hear from Richard?');
+  assert.equal(d.s.blocked, 'p4');
+  assert.equal(d.s.active, '');
+});
+test('all panelists share a bounded delivered discussion including directed and interrupted lines', (t) => {
+  const { d, ask, jobs, finish } = science(t);
+  d.command({ action: 'ask', id: 'p2', text: 'Remember the blue prism.' });
+  finish('Our sample is blue.');
+  for (let i = 0; i < 5; i++) {
+    ask('Isaac, try ' + i);
+    finish('Trial ' + i);
+  }
+  ask('Richard what do you think?');
+  const j = jobs.at(-1);
+  assert.equal(j.seat.name, 'Richard Feynman');
+  const data = sharedDiscussion(j, d.s, physics);
+  assert.equal(data.host, 'Albert Einstein');
+  assert.equal(data.panelists.length, 5);
+  assert.equal(data.conversation[1].addressedTo, 'Marie Curie');
+  assert.equal(data.conversation[2].delivered, 'Our sample is blue.');
+  d.answer(d.s.turn, 'Agreed. Secret unspoken draft.');
+  d.cursor(d.s.turn, 7);
+  ask('Albert weigh in');
+  const next = sharedDiscussion(jobs.at(-1), d.s, physics);
+  assert.deepEqual(next.conversation.at(-2), {
+    speaker: 'Richard Feynman',
+    delivered: 'Agreed.',
+    interrupted: true,
+  });
+  assert.ok(!JSON.stringify(next).includes('Secret'));
+  finish('One angle.');
+  ask('Who else has a different perspective?');
+  assert.notEqual(d.s.active, 'p0');
+  assert.ok(d.s.active);
+  finish('Two angles.');
+  for (let i = 0; i < 18; i++) {
+    ask('Marie?');
+    finish('Round ' + i);
+  }
+  assert.equal(d.s.lines.length, 32);
+  assert.equal(jobs.at(-1).context.length, 32);
+});
