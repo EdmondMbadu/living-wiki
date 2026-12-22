@@ -445,6 +445,28 @@ describe('Same-board transfer continuity', () => {
     ]) expect(explicitTransfer(q, roster)?.kind).withContext(q).toBe('choices');
   });
 
+  it('treats a repeated destination and a short duration as one instruction', () => {
+    const roster = ['Isaac Newton', 'Marie Curie'].map(name => ({...peer, name, cardId:name, atlasId:name, aliases:[]}));
+    for (const request of [
+      'Pass me to Newton. I wanna talk to Newton for a bit.',
+      'Could you connect me with Newton? I want to speak with Sir Isaac Newton for a little while.',
+      'Please let me talk to Isaac Newton just for a minute.',
+      'Put me through to Prof. Newton for a couple of minutes, please.',
+      'I want to speak with Issac Newton for a few seconds.',
+      'Pass me to Newton I wanna talk to Newton for a bit.',
+      'Can I speak to Marie Curie for just a moment?',
+    ]) {
+      const result = explicitTransfer(request, roster, 'Albert Einstein');
+      expect(result?.kind).withContext(request).toBe('explicit');
+      expect(result?.peers.map(p=>p.name)).withContext(request).toEqual([request.includes('Curie')?'Marie Curie':'Isaac Newton']);
+    }
+    expect(explicitTransfer('Pass me to Newton. Or connect me to Curie for a bit.', roster)?.kind).toBe('choices');
+    expect(explicitTransfer('Pass me to Newton or another guest.', roster)?.kind).toBe('suggestion');
+    expect(explicitTransfer('Talk to Newton for a bit. No, stay here.', roster)).toBeNull();
+    expect(explicitTransfer('Talk to Alan Newton for a bit.', roster)).toBeNull();
+    expect(explicitTransfer('I want to talk to you for a bit about Newton.', roster)).toBeNull();
+  });
+
   it('recognizes natural approval in either word order and respects a pause or a refusal', () => {
     for (const q of ['Please, yes.', 'Oh, yes please.', 'Um, yes. Yes, please.', 'Please, go ahead.', 'Yep, please do.'])
       expect(transferReply(q)).withContext(q).toBe('yes');

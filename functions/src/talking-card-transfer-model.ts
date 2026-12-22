@@ -309,7 +309,7 @@ export function needsNameClarification(question: string, current = '', peers: Ta
   if (!destination) return false;
   if (unnamedGuide(destination)) return true;
   const first = destination
-    .replace(/^(?:dr|doctor|president|mr|mrs|ms|professor) /, '')
+    .replace(/^(?:dr|doctor|president|mr|mrs|ms|prof|professor|sir) /, '')
     .split(' ')[0];
   return (
     givenNames.has(first) ||
@@ -414,7 +414,7 @@ export function transferSelection(
   if (full.length < 2) return [];
   const exact = peers.filter((p) => [p.name, ...p.aliases].some((n) => guideKey(n) === full));
   if (exact.length) return exact;
-  const key = full.replace(/^(?:(?:dr|doctor|president|mr|mrs|ms|professor) )+/, '');
+  const key = full.replace(/^(?:(?:dr|doctor|president|mr|mrs|ms|prof|professor|sir) )+/, '');
   if (key !== full) return transferSelection(key, peers, current);
   const self = current ? guideNames(current) : [];
   if (self.includes(key)) return [];
@@ -427,6 +427,11 @@ export function transferSelection(
       spokenNames.get(names[0])?.some(n => soundsLike(key,n));
   });
 }
+
+// Strip only end-of-request courtesies and durations. Preserve other names,
+// conflicting choices and qualifications such as “or someone else”.
+const courtesyEnding = /(?: please| right now| right away| now| instead| thanks| thank you| if you can| if possible| if that s (?:ok|okay)| briefly| that would be (?:great|lovely|nice|wonderful)| transfer me to (?:him|her|them))+$/;
+const durationEnding = /(?: just)? for (?:just )?(?:a (?:little )?(?:bit|while)|a little|a (?:short )?time|(?:a |one |a quick |a short )?(?:moment|minute|second)|(?:a few|a couple(?: of)?|two|[0-9]{1,2}) (?:moments|minutes|seconds))$/;
 
 function destinationKey(key: string): string | undefined {
   const target =
@@ -441,7 +446,9 @@ function destinationKey(key: string): string | undefined {
     )[0]
     .trim()
     .replace(/^(?:(?:uh|um|please|well|let s see|the one named|the one called|the person named) )+/, '')
-    .replace(/(?: please| right now| right away| now| instead| thanks| thank you| if you can| if possible| if that s (?:ok|okay)| for (?:a |one )?(?:moment|minute|second)| that would be (?:great|lovely|nice|wonderful)| transfer me to (?:him|her|them))+$/, '');
+    .replace(courtesyEnding, '')
+    .replace(durationEnding, '')
+    .replace(courtesyEnding, '');
 }
 
 /** Recovery only: corroborate a spoken offer after an unresolved request.
@@ -465,6 +472,19 @@ export function corroboratesTransferOffer(
   return false;
 }
 
+// A partial match among multiple requested guides needs confirmation.
+// One recognized candidate gets a yes/no offer. Zero matches stay unresolved,
+// even on a board where only one other guide is available.
+function offerCandidates(candidates: TalkingCardPeer[], roster: TalkingCardPeer[]): TalkingCardTransferProposal {
+  if (candidates.length === 1) {
+    return { kind: 'suggestion', peers: candidates, reason: 'Is this the guide you meant?' };
+  }
+  return {
+    kind: 'choices', peers: candidates.length ? candidates : roster,
+    reason: 'Which guide would you like to speak with?',
+  };
+}
+
 export function explicitTransfer(
   question: string,
   peers: TalkingCardPeer[],
@@ -476,10 +496,7 @@ export function explicitTransfer(
   const matches = requests.map(request => matchRequest(request, peers, current));
   const choices = [...new Set(matches.flatMap(m => m?.peers || []))];
   if (choices.length === 1 && matches.every(m => m?.kind === 'explicit')) return matches[0];
-  return {
-    kind:'choices', peers:choices.length ? choices : peers,
-    reason:'Which guide would you like to speak with?',
-  };
+  return offerCandidates(choices, peers);
 }
 
 function matchRequest(request: string, peers: TalkingCardPeer[], current: string): TalkingCardTransferProposal | null {
@@ -498,11 +515,7 @@ function matchRequest(request: string, peers: TalkingCardPeer[], current: string
     const options = target.split(/ (?:and|or) (?:then )?/);
     const candidates = new Set(options.flatMap(option => select(destinationKey(option) || option)));
     if (candidates.size) {
-      return {
-        kind: 'choices',
-        peers: [...candidates],
-        reason: 'Which guide would you like to speak with?',
-      };
+      return offerCandidates([...candidates], peers);
     }
   }
   // Preserve full names and authored aliases in less structured requests
@@ -634,4 +647,4 @@ export function handoffInstruction(handoff: TalkingCardHandoff, targetName?: str
   ].join('\n');
 }
 export const TRANSFER_VOICE_INSTRUCTION =
-  "Same-board transfers: only when board_transfer_available is true, use request_board_transfer for a NEW request to speak to ANOTHER guide, a question about which guide to ask, or a topic clearly better covered by another guide. Use the visitor's actual question, even if a name sounds misheard. Never offer a transfer to yourself or reprocess the past transfer that brought the visitor to you. Polite requests like 'I was wondering if you could connect me' and 'I would like you to do a transfer' count as requests. A direct request, acceptance of your offer, or name given in reply to a choice already gives permission. Call the tool immediately and silently. Never announce or promise a switch yourself. Never ask again, require a button, say you are ready to connect, or ask if the visitor is still there. For an unsolicited topic suggestion ask once using the full name. A mere mention of a name is not permission to switch. Follow the tool status. Connecting means STOP speaking. The app displays progress. For choices, ask which name once and never pick for the visitor. Never repeat an offer or add holding messages. After none, no switch has started. If the visitor clearly wanted another guide, ask which name once. Otherwise, or after a decline, continue the conversation. Without board_transfer_available, never call this tool.";
+  "Same-board transfers: only when board_transfer_available is true, use request_board_transfer for a NEW request to speak to ANOTHER guide, a question about which guide to ask, or a topic clearly better covered by another guide. Use the visitor's actual question, even if a name sounds misheard. Never offer a transfer to yourself or reprocess the past transfer that brought the visitor to you. Polite requests like 'I was wondering if you could connect me' and 'I would like you to do a transfer' count as requests. A direct request, acceptance of your offer, or name given in reply to a choice already gives permission. Call the tool immediately and silently, including for a spoken yes or chosen name. Never announce a switch before the tool authorizes it. Never ask again, require a button, say you are ready to connect, or ask if the visitor is still there. For an unsolicited topic suggestion ask once using the full name. A mere mention of a name is not permission to switch. Follow the tool status. Only handoff_ready authorizes a single spoken sentence: say its supplied line exactly once in your normal voice and then stop. Do not add questions, commentary, or more tool calls. Connecting means STOP speaking. The app displays progress. For choices, ask which name once and never pick for the visitor. Never repeat an offer or add holding messages. After none, no switch has started. If the visitor clearly wanted another guide, ask which name once. Otherwise, or after a decline, continue the conversation. Without board_transfer_available, never call this tool.";

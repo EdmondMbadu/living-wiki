@@ -125,6 +125,8 @@ test('unlisted board routes Franklin to Roosevelt to Twain without a model and r
       'That is not the whole story. Anyways, thank you so much. Can I talk to Mark Twain, please?',
       'All right, if you can transfer me to Mark Twain.',
       'Thanks, can I speak with Mark Twane?',
+      'Pass me to Twain. I wanna talk to Mark Twain for a bit.',
+      'Connect me with Twain for a little while.',
       'One moment. Can you, can you connect me with Mark Twane? I wanna talk to him as well.',
       'Hey, can I talk to Mr. Twain? I want to talk to him about Eleanor Roosevelt.',
       'I was wondering if you could connect me to Mark Twain.',
@@ -135,6 +137,9 @@ test('unlisted board routes Franklin to Roosevelt to Twain without a model and r
       assert.equal(result.kind, 'explicit', question);
       assert.deepEqual(result.peers.map(p => p.cardId), ['mark']);
     }
+    const partial = await route('Could you pass me to Mark Twain or another storyteller?', 'theodore');
+    assert.equal(partial.kind, 'suggestion');
+    assert.deepEqual(partial.peers.map(p => p.cardId), ['mark']);
     const second = await resolveTransfer(req('prepare', {
       boardId: id, cardId: 'theodore', targetCardId: 'mark',
     }));

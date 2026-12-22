@@ -720,8 +720,9 @@ describe('TalkingCardConversationComponent', () => {
     const client = await import('@elevenlabs/client');
     const end = jasmine.createSpy('end').and.resolveTo();
     const volume = jasmine.createSpy('volume');
+    const mic = jasmine.createSpy('mic');
     const start = spyOn(client.Conversation, 'startSession').and.resolveTo({
-      endSession:end, setVolume:volume, sendContextualUpdate:()=>{}, getInputVolume:()=>0, getOutputVolume:()=>0,
+      endSession:end, setVolume:volume, setMicMuted:mic, sendContextualUpdate:()=>{}, getInputVolume:()=>0, getOutputVolume:()=>0,
     } as never);
     chatService.createElevenLabsVoiceSession.and.resolveTo({signedUrl:'wss://example.test', userId:'card_franklin', dynamicVariables:{}});
     (c.startVoice as jasmine.Spy).and.callThrough();
@@ -733,8 +734,116 @@ describe('TalkingCardConversationComponent', () => {
     const agent = (message:string) => options.onMessage?.({role:'agent', source:'ai', message});
     const tool = async () => JSON.parse(await options.clientTools!['request_board_transfer']({}) as string);
     const next = spyOn(c.peerRequested, 'emit');
-    return {f, c, api, roster, next, user, agent, tool, end, volume};
+    const mode = (mode:'speaking'|'listening') => options.onModeChange?.({mode});
+    return {f, c, api, roster, next, user, agent, tool, end, volume, mic, mode};
   }
+
+  async function newtonCall() {
+    const call = await franklinCall();
+    const {api, c, roster} = call;
+    const peer = {...roster[0], name:'Isaac Newton', aliases:[], cardId:'newton', atlasId:'isaac'};
+    const prepared = {peer, source:{name:'Benjamin Franklin',kind:'talking'}, privateSource:false};
+    c.transferPeers.set([peer, ...roster]);
+    api.prepare.and.resolveTo(prepared);
+    return {...call, prepared};
+  }
+
+  it('routes a repeated surname in one turn and lets the live tool speak once before disconnecting', async () => {
+    const {f,c,user,agent,tool,mode,mic,api,volume,next,end} = await newtonCall();
+    user('Please pass me to Newton. I wanna talk to Newton for a bit.');
+    expect(api.prepare).toHaveBeenCalledOnceWith('board','franklin','newton');
+    expect(volume).toHaveBeenCalledWith({volume:0});
+    const [reply, duplicate] = await Promise.all([tool(),tool()]);
+    expect(reply.status).toBe('handoff_ready');
+    expect(reply.line).toBe('Okay, I’ll transfer you to Isaac Newton now.');
+    expect(duplicate.status).toBe('connecting');
+    expect(duplicate.line).toBeUndefined();
+    expect(mic).toHaveBeenCalledOnceWith(true);
+    expect(volume.calls.mostRecent().args[0]).toEqual({volume:1});
+    expect(api.route).not.toHaveBeenCalled();
+    expect(api.stage).toHaveBeenCalledTimes(1);
+    expect(c.transferProposal()).toBeNull();
+    mode('speaking');
+    agent(reply.line);
+    expect(c.recapTranscript().some(t=>t.text===reply.line)).toBeFalse();
+    mode('listening');
+    mode('speaking');
+    await new Promise(resolve=>setTimeout(resolve,260));
+    expect(end).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    mode('listening');
+    await new Promise(resolve=>setTimeout(resolve,280));
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledOnceWith('newton');
+    expect(end).toHaveBeenCalledBefore(next);
+    expect(volume.calls.mostRecent().args[0]).toEqual({volume:0});
+    f.destroy();
+  });
+
+  it('supports a single yes for a real partial match and rejects a second question during the switch', async () => {
+    const {f,c,user,tool,agent,api,next} = await newtonCall();
+    user('Could you pass me to Newton or another physicist?');
+    expect((await tool()).proposal.kind).toBe('suggestion');
+    expect(api.prepare).not.toHaveBeenCalled();
+    agent('Would you like to speak with Isaac Newton?');
+    user('Yes.');
+    const reply = await tool();
+    expect(reply.status).toBe('handoff_ready');
+    expect(api.prepare).toHaveBeenCalledOnceWith('board','franklin','newton');
+    agent('Would you like me to connect you to Newton?');
+    await f.whenStable();
+    expect(next).toHaveBeenCalledOnceWith('newton');
+    expect(c.transferProposal()).toBeNull();
+    f.destroy();
+  });
+
+  it('continues automatically if the agent never calls the tool', async () => {
+    const {f,user,next,end,volume} = await newtonCall();
+    user('Talk to Newton for a bit.');
+    await new Promise(resolve=>setTimeout(resolve,1350));
+    expect(volume).not.toHaveBeenCalledWith({volume:1});
+    expect(next).toHaveBeenCalledOnceWith('newton');
+    expect(end).toHaveBeenCalledTimes(1);
+    f.destroy();
+  });
+
+  it('continues without a second request if the live agent stays silent', async () => {
+    const {f,user,tool,next,end} = await newtonCall();
+    user('Please connect me with Newton.');
+    const reply = await tool();
+    expect(reply.status).toBe('handoff_ready');
+    await new Promise(resolve=>setTimeout(resolve,2150));
+    expect(next).toHaveBeenCalledOnceWith('newton');
+    expect(end).toHaveBeenCalledTimes(1);
+    f.destroy();
+  });
+
+  it('cancels an in-progress spoken transition on close', async () => {
+    const {f,c,user,tool,next,mode,api} = await newtonCall();
+    spyOn(api, 'cancel');
+    user('Please let me talk to Newton.');
+    expect((await tool()).status).toBe('handoff_ready');
+    mode('speaking');
+    c.close();
+    mode('listening');
+    await f.whenStable();
+    expect(api.cancel).toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('never tells the old guide to speak if the destination became unavailable', async () => {
+    const {f,api,user,tool,next,mic,end} = await newtonCall();
+    api.prepare.and.rejectWith(new Error('Removed'));
+    user('Pass me to Isaac Newton.');
+    const reply = await tool();
+    expect(reply.status).toBe('retry');
+    expect(reply.line).toBeUndefined();
+    expect(mic).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    expect(end).not.toHaveBeenCalled();
+    f.destroy();
+  });
 
   it('continues voice through Franklin, Roosevelt and Twain without waiting for a topic lookup or replaying commands', async () => {
     TestBed.overrideProvider(TalkingCardTransferService, {useFactory: () => new TalkingCardTransferService()});
