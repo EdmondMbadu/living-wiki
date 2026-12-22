@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.spec.json",
+  "files": ["src/app/panel/panel-room.spec.ts"],
+  "include": ["src/**/*.d.ts"]
+}

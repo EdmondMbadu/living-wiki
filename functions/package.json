@@ -93,6 +93,7 @@
     "@types/jsdom": "^21.1.7",
     "@types/node": "^22.15.3",
     "@types/pdf-parse": "^1.1.4",
+    "@types/ws": "^8.18.1",
     "rimraf": "^6.0.1",
     "typescript": "^5.8.3"
   }

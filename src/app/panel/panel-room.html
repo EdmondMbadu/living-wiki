@@ -1,0 +1,599 @@
+<dialog
+  #dialog
+  aria-labelledby="panel-title"
+  (cancel)="$event.preventDefault(); selected() ? selected.set('') : end()"
+  (keydown)="hold($event); $event.stopPropagation()"
+  (keyup)="release($event)"
+  (click)="$event.stopPropagation()"
+>
+  <header>
+    <div class="brand"><app-panel-icon class="symbol" icon="groups" /></div>
+    <div class="heading">
+      <small>LivingWiki · Panel Conversation</small>
+      <h2 id="panel-title">{{ s()?.topic || title() }}</h2>
+    </div>
+    @if (phase() === 'running' && s(); as room) {
+      <div class="meeting-info">
+        @if (room.voice) {
+          <span class="time" [class.low]="time() < 30">{{ duration(time()) }}</span>
+        }
+        <select
+          aria-label="Discussion mode"
+          [ngModel]="room.mode"
+          (ngModelChange)="act('mode', '', $event)"
+          [disabled]="room.paused"
+        >
+          @for (m of modes; track m.id) {
+            <option [value]="m.id">{{ m.label }}</option>
+          }
+        </select>
+        <button
+          type="button"
+          class="icon"
+          [attr.aria-label]="speakerView() ? 'Grid view' : 'Speaker view'"
+          (click)="speakerView.set(!speakerView()); pinned.set('')"
+        >
+          <app-panel-icon class="symbol" [icon]="speakerView() ? 'grid_view' : 'person'" />
+        </button>
+      </div>
+    } @else {
+      <button type="button" class="icon" aria-label="Close panel" (click)="end()">
+        <app-panel-icon class="symbol" icon="close" />
+      </button>
+    }
+  </header>
+  @if (phase() === 'opening' || phase() === 'joining') {
+    <section class="center" role="status">
+      <span class="loader"></span>
+      <h3>{{ phase() === 'joining' ? 'Opening your room…' : 'Checking the panelists…' }}</h3>
+      <p>
+        {{
+          phase() === 'joining'
+            ? 'Connecting audio and conversation'
+            : 'Gathering eligible talking cards and saved voices'
+        }}
+      </p>
+    </section>
+  } @else if (phase() === 'disconnected') {
+    <section class="center" role="alert">
+      <app-panel-icon class="symbol large" icon="cloud_off" />
+      <h3>{{ s() ? 'Panel disconnected' : 'Panel unavailable' }}</h3>
+      <p>{{ error() }}</p>
+      <button class="primary" type="button" (click)="open()">
+        {{ s() ? 'Reconnect' : 'Try again' }}
+      </button>
+    </section>
+  } @else if (phase() === 'setup' && info(); as setup) {
+    <div class="setup scroll">
+      <section class="intro">
+        <small>{{ setup.seats.length }} AI panelists · Private room</small>
+        <h3>{{ s() ? 'Rejoin your panel' : 'Bring the board together' }}</h3>
+        <p>
+          Choose an AI host to open the discussion. You control the floor and can interrupt at any
+          time.
+        </p>
+        <label
+          >Host <b>Required</b>
+          <select [ngModel]="host()" (ngModelChange)="chooseHost($event)">
+            <option value="">Choose a host</option>
+            @for (p of seats(); track p.cardId) {
+              <option [value]="p.cardId">{{ p.name }} {{ p.role ? '· ' + p.role : '' }}</option>
+            }
+          </select>
+        </label>
+        <label
+          >Topic <b>Optional</b
+          ><input
+            maxlength="240"
+            placeholder="What should we explore together?"
+            [(ngModel)]="topic"
+        /></label>
+        <div class="pair">
+          <label
+            >Conversation<select [(ngModel)]="mode">
+              @for (m of modes; track m.id) {
+                <option [value]="m.id">{{ m.label }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Language<select [(ngModel)]="lang">
+              @for (l of languages; track l.id) {
+                <option [value]="l.id">{{ l.label }}</option>
+              }
+            </select></label
+          >
+        </div>
+        <p class="hint">
+          {{
+            mode === 'open'
+              ? 'One person answers. Another may add one fresh point.'
+              : mode === 'invite'
+                ? 'Only people you address or select can reply.'
+                : 'Open questions can start up to four replies in 90 seconds.'
+          }}
+        </p>
+        <label class="check"
+          ><input type="checkbox" [(ngModel)]="voice" [disabled]="!setup.seconds" />Play saved
+          voices</label
+        >
+        @if (voice) {
+          <label class="check"
+            ><input type="checkbox" [(ngModel)]="startMic" />Start with my microphone on</label
+          >
+        }
+        <p class="hint">
+          {{
+            setup.info ||
+              (voice && setup.metered
+                ? 'Starting uses up to ' +
+                  duration(setup.seconds) +
+                  ' of shared board voice time, including pauses.'
+                : 'Up to 20 minutes or 64 replies. Type with the mic off.')
+          }}
+        </p>
+      </section>
+      <section class="roster">
+        <div class="section-title">
+          <h4>At the table</h4>
+          <small>{{ seats().length }} people</small>
+        </div>
+        <p class="hint">Select a portrait to host. Mute anyone before you start.</p>
+        @for (p of seats(); track p.cardId) {
+          <div class="row" [class.chosen]="host() === p.cardId">
+            <button
+              type="button"
+              class="identity"
+              (click)="chooseHost(p.cardId)"
+              [attr.aria-pressed]="host() === p.cardId"
+            >
+              <span class="photo"
+                >{{ initials(p) }}
+                @if (p.image) {
+                  <img
+                    [src]="p.image"
+                    alt=""
+                    loading="lazy"
+                    (error)="$any($event.target).hidden = true"
+                  />
+                }
+              </span>
+              <span
+                ><strong>{{ p.name }}</strong
+                ><small
+                  >{{ p.role || 'Panelist' }}{{ p.voice === false ? ' · Text only' : '' }}</small
+                ></span
+              >
+            </button>
+            @if (host() === p.cardId) {
+              <span class="badge">Host</span>
+            } @else {
+              <button
+                class="icon"
+                type="button"
+                [attr.aria-label]="(preMuted().includes(p.cardId) ? 'Unmute ' : 'Mute ') + p.name"
+                (click)="toggleBefore(p.cardId)"
+              >
+                <app-panel-icon
+                  class="symbol"
+                  [icon]="preMuted().includes(p.cardId) ? 'mic_off' : 'mic'"
+                />
+              </button>
+            }
+          </div>
+        }
+        <p class="hint">
+          Hidden cards, duplicates, interviews, events and cards with incoming transfers disabled
+          are excluded.
+        </p>
+      </section>
+    </div>
+    <footer class="setup-footer">
+      <p>
+        AI portrayals can make mistakes. AI and voice providers process this conversation.
+        LivingWiki keeps no permanent panel transcript.
+      </p>
+      <button type="button" class="primary" [disabled]="!host()" (click)="start()">
+        {{ s() ? 'Rejoin paused' : 'Start panel' }}
+        <app-panel-icon class="symbol" icon="arrow_forward" />
+      </button>
+    </footer>
+  } @else if (s(); as room) {
+    <div class="workspace" [class.drawer-open]="drawer()">
+      <main>
+        <section
+          class="stage scroll"
+          [class.speaker]="speakerView()"
+          [class.small-group]="seats().length < 5"
+          [class.medium-group]="seats().length === 5 || seats().length === 6"
+          [class.duo]="seats().length === 2"
+          aria-label="Panelists"
+        >
+          @for (p of seats(); track p.cardId) {
+            @let active = room.active === p.cardId;
+            @let audible = active && speaking();
+            @let muted = !canSpeak(room, p.cardId);
+            <article
+              [class.featured]="featured() === p.cardId"
+              [class.talking]="audible"
+              [class.working]="active && !audible"
+              [class.muted]="muted"
+            >
+              <div class="tile-top">
+                @if (room.host === p.cardId) {
+                  <span class="badge">Host</span>
+                }
+                @if (room.solo === p.cardId) {
+                  <span class="badge">Solo</span>
+                }
+                @if (pinned() === p.cardId) {
+                  <app-panel-icon class="symbol" icon="push_pin" />
+                }
+                <button
+                  type="button"
+                  class="icon mute"
+                  [attr.aria-label]="(muted ? 'Unmute ' : 'Mute ') + p.name"
+                  [disabled]="room.paused"
+                  (click)="act(muted ? 'unmute' : 'mute', p.cardId)"
+                >
+                  <app-panel-icon class="symbol" [icon]="muted ? 'mic_off' : 'mic'" />
+                </button>
+              </div>
+              <button
+                type="button"
+                class="tile"
+                [attr.aria-label]="'Options for ' + p.name"
+                (click)="selected.set(p.cardId)"
+              >
+                <span class="photo"
+                  >{{ initials(p) }}
+                  @if (p.image) {
+                    <img
+                      [src]="p.image"
+                      alt=""
+                      loading="lazy"
+                      (error)="$any($event.target).hidden = true"
+                    />
+                  }
+                </span>
+                <strong>{{ p.name }}</strong>
+                <small>{{
+                  muted
+                    ? 'Muted'
+                    : room.paused
+                      ? 'Paused'
+                      : audible
+                        ? 'Speaking'
+                        : active
+                          ? 'Preparing…'
+                          : room.next[0] === p.cardId
+                            ? 'Up next'
+                            : p.role || 'Listening'
+                }}</small>
+              </button>
+              @if (audible) {
+                <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+              }
+              <button
+                type="button"
+                class="icon options"
+                [attr.aria-label]="'More for ' + p.name"
+                (click)="selected.set(p.cardId)"
+              >
+                <app-panel-icon class="symbol" icon="more_horiz" />
+              </button>
+            </article>
+          }
+        </section>
+        @if (captions() && (spoken() || interim())) {
+          <div class="captions" dir="auto">
+            <strong>{{ interim() ? 'You' : name(room.active) }}</strong>
+            {{ (interim() || spoken()).slice(-190) }}
+          </div>
+        }
+        <div class="floor" aria-live="polite">
+          <div>
+            <span class="dot" [class.live]="speaking() || mic() === 'on'"></span>
+            <strong>{{
+              room.paused
+                ? 'Panel paused'
+                : room.active
+                  ? speaking()
+                    ? name(room.active) + ' is speaking'
+                    : (slow() ? 'Still preparing ' : 'Preparing ') + name(room.active)
+                  : room.waiting
+                    ? 'Up next · ' + name(room.next[0])
+                    : room.allMuted
+                      ? 'All AI muted'
+                      : 'Your turn'
+            }}</strong>
+            <span class="you"
+              >You · Moderator ·
+              {{
+                room.voice
+                  ? mic() === 'on'
+                    ? 'Mic on'
+                    : mic() === 'opening'
+                      ? 'Connecting mic…'
+                      : 'Mic off'
+                  : 'Text only'
+              }}</span
+            >
+          </div>
+          @if (room.active || room.waiting) {
+            <button type="button" (click)="act('skip')">Skip</button>
+          }
+          @if (slow() === 8) {
+            <button type="button" (click)="act('retry')">Retry</button
+            ><button type="button" (click)="waitTime()">Wait</button
+            ><button type="button" (click)="act('stop'); toggleDrawer('people')">
+              Choose another
+            </button>
+          }
+        </div>
+        @if (room.notice || status() || room.choices.length) {
+          <section class="notice scroll" role="status">
+            @if (status()) {
+              <div>
+                {{ status() }} <button type="button" (click)="status.set('')">Dismiss</button>
+              </div>
+            }
+            {{ room.notice }}
+            @if (room.blocked) {
+              <button type="button" (click)="act('unmute', room.blocked, 'ask')">
+                Unmute and ask
+              </button>
+            }
+            @if (room.confirm) {
+              <button type="button" (click)="act('confirm')">Start all {{ room.confirm }}</button>
+            }
+            @if (room.retry) {
+              <button type="button" (click)="act('retry')">Retry {{ name(room.retry) }}</button>
+            }
+            @if (room.read) {
+              <button type="button" (click)="act('read')">Play reply</button
+              ><button class="show-reply" type="button" (click)="drawer.set('chat')">
+                View text
+              </button>
+            }
+            @for (id of room.choices; track id) {
+              <button type="button" (click)="act('choose', id)">
+                {{ name(id) }} {{ person(id)?.role }}
+              </button>
+            }
+            @if (!room.paused && (room.choices.length || room.blocked || room.confirm)) {
+              <button type="button" (click)="act('stop')">Cancel</button>
+            }
+          </section>
+        }
+      </main>
+      <aside [class.visible]="drawer()" [class.people]="drawer() === 'people'">
+        <div class="section-title">
+          <h4>{{ drawer() === 'people' ? 'People · ' + seats().length : 'Conversation' }}</h4>
+          <button
+            type="button"
+            class="icon close-sheet"
+            aria-label="Close drawer"
+            (click)="drawer.set('')"
+          >
+            <app-panel-icon class="symbol" icon="close" />
+          </button>
+        </div>
+        @if (drawer() === 'people') {
+          <input
+            aria-label="Find a panelist"
+            placeholder="Search people or roles"
+            [ngModel]="search()"
+            (ngModelChange)="search.set($event)"
+          />
+          <section class="scroll list">
+            <button type="button" class="mobile-cc" (click)="captions.set(!captions())">
+              Turn captions {{ captions() ? 'off' : 'on' }}
+            </button>
+            @if (room.voice) {
+              <button type="button" (click)="act('text'); drawer.set('chat')">
+                Continue in text
+              </button>
+            }
+            @for (p of filtered(); track p.cardId) {
+              <div class="row">
+                <button type="button" class="identity" (click)="selected.set(p.cardId)">
+                  <span class="photo"
+                    >{{ initials(p) }}
+                    @if (p.image) {
+                      <img
+                        [src]="p.image"
+                        alt=""
+                        loading="lazy"
+                        (error)="$any($event.target).hidden = true"
+                      />
+                    }
+                  </span>
+                  <span
+                    ><strong>{{ p.name }}</strong
+                    ><small
+                      >{{ p.cardId === room.host ? 'Host · ' : ''
+                      }}{{ canSpeak(room, p.cardId) ? p.role : 'Muted' }}</small
+                    ></span
+                  >
+                </button>
+                <button
+                  type="button"
+                  class="icon"
+                  [disabled]="room.paused"
+                  [attr.aria-label]="'Toggle mute for ' + p.name"
+                  (click)="act(canSpeak(room, p.cardId) ? 'mute' : 'unmute', p.cardId)"
+                >
+                  <app-panel-icon
+                    class="symbol"
+                    [icon]="canSpeak(room, p.cardId) ? 'mic' : 'mic_off'"
+                  />
+                </button>
+              </div>
+            } @empty {
+              <p>No one matches that search.</p>
+            }
+          </section>
+        } @else {
+          <section #log role="log" aria-label="Panel transcript" class="scroll list transcript">
+            @for (line of room.lines; track $index) {
+              <div [class.mine]="!line.id">
+                <strong>{{ name(line.id) }}</strong>
+                @if (line.written) {
+                  <small> · Text</small>
+                }
+                @if (line.partial) {
+                  <small> · Interrupted</small>
+                }
+                <p dir="auto">{{ line.text }}</p>
+              </div>
+            } @empty {
+              <p>
+                Ask by name, or select a portrait to direct your question. You have the floor
+                whenever you want it.
+              </p>
+            }
+            @if (spoken()) {
+              <div>
+                <strong>{{ name(room.active) }}</strong>
+                <p dir="auto">{{ spoken() }}</p>
+              </div>
+            }
+          </section>
+        }
+        <form (ngSubmit)="submit()" class="composer">
+          @if (focus()) {
+            <button type="button" (click)="focus.set('')">To {{ name(focus()) }} ×</button>
+          }
+          <div>
+            <input
+              dir="auto"
+              name="question"
+              aria-label="Question for the panel"
+              maxlength="1200"
+              autocomplete="off"
+              [disabled]="room.paused"
+              [(ngModel)]="draft"
+              [placeholder]="focus() ? 'Ask ' + name(focus()) : 'Ask the panel…'"
+            />
+            <button
+              type="submit"
+              class="icon primary"
+              [disabled]="!draft.trim() || room.paused"
+              aria-label="Send question"
+            >
+              <app-panel-icon class="symbol" icon="arrow_upward" />
+            </button>
+          </div>
+        </form>
+      </aside>
+    </div>
+    <footer class="controls">
+      <button
+        type="button"
+        [class.lit]="mic() === 'on'"
+        [disabled]="room.paused || !room.voice"
+        (click)="toggleMic()"
+        [attr.aria-pressed]="mic() === 'on'"
+      >
+        <app-panel-icon
+          class="symbol"
+          [icon]="mic() === 'on' ? 'mic' : mic() === 'opening' ? 'sync' : 'mic_off'"
+        />{{ mic() === 'on' ? 'Mic on' : mic() === 'opening' ? 'Joining' : 'Mic off' }}
+      </button>
+      <button
+        type="button"
+        [disabled]="room.paused"
+        class="primary"
+        title="Stop the panel and take the floor. Hold Space outside a field to talk."
+        (click)="floor()"
+      >
+        <app-panel-icon class="symbol" icon="front_hand" />Take floor
+      </button>
+      <button type="button" (click)="act(room.paused ? 'resume' : 'pause')">
+        <app-panel-icon class="symbol" [icon]="room.paused ? 'play_arrow' : 'pause'" />{{
+          room.paused ? 'Resume' : 'Pause'
+        }}
+      </button>
+      <button
+        type="button"
+        [disabled]="room.paused"
+        [class.lit]="room.allMuted"
+        (click)="act(room.allMuted ? 'unmuteAll' : 'muteAll')"
+      >
+        <app-panel-icon class="symbol" [icon]="room.allMuted ? 'volume_up' : 'volume_off'" />{{
+          room.allMuted ? 'Restore' : 'Mute all AI'
+        }}
+      </button>
+      <button type="button" [class.lit]="drawer() === 'people'" (click)="toggleDrawer('people')">
+        <app-panel-icon class="symbol" icon="group" />People
+      </button>
+      <button
+        type="button"
+        class="chat-toggle"
+        [class.lit]="drawer() === 'chat'"
+        (click)="toggleDrawer('chat')"
+      >
+        <app-panel-icon class="symbol" icon="forum" />Chat
+      </button>
+      <button
+        type="button"
+        class="cc"
+        [class.lit]="captions()"
+        [attr.aria-pressed]="captions()"
+        (click)="captions.set(!captions())"
+      >
+        <app-panel-icon class="symbol" icon="closed_caption" />Captions
+      </button>
+      <button type="button" class="danger" (click)="end()">
+        <app-panel-icon class="symbol" icon="call_end" />End
+      </button>
+    </footer>
+    @if (selectedPerson(); as p) {
+      <div class="shade" (click)="selected.set('')"></div>
+      <section
+        class="options-sheet"
+        (keydown.escape)="$event.preventDefault(); selected.set('')"
+        aria-label="Panelist options"
+      >
+        <div class="section-title">
+          <h4>{{ p.name }}</h4>
+          <button class="icon" type="button" aria-label="Close options" (click)="selected.set('')">
+            <app-panel-icon class="symbol" icon="close" />
+          </button>
+        </div>
+        <p>{{ p.role }}</p>
+        <button type="button" [disabled]="room.paused" (click)="address(p.cardId)">
+          Ask a question
+        </button>
+        <button type="button" [disabled]="room.paused" (click)="act('next', p.cardId)">
+          {{ room.active || room.waiting ? 'Ask next' : 'Answer now' }}
+        </button>
+        <button
+          type="button"
+          [disabled]="room.paused"
+          (click)="act(canSpeak(room, p.cardId) ? 'mute' : 'unmute', p.cardId)"
+        >
+          {{ canSpeak(room, p.cardId) ? 'Mute' : 'Unmute' }}
+        </button>
+        <button
+          type="button"
+          [disabled]="room.paused"
+          (click)="act(room.solo === p.cardId ? 'clearSolo' : 'solo', p.cardId)"
+        >
+          {{ room.solo === p.cardId ? 'End solo' : 'Solo this speaker' }}
+        </button>
+        <button
+          type="button"
+          [disabled]="room.paused || !canSpeak(room, p.cardId) || p.cardId === room.host"
+          (click)="act('host', p.cardId)"
+        >
+          {{ room.host === p.cardId ? 'Current host' : 'Make host' }}
+        </button>
+        <button type="button" (click)="pin(p.cardId)">
+          {{ pinned() === p.cardId ? 'Unpin' : 'Pin portrait' }}
+        </button>
+      </section>
+    }
+  }
+</dialog>

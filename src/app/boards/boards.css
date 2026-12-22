@@ -9684,3 +9684,16 @@
     margin-left: 4.6rem;
   }
 }
+
+.board-panel-invite {
+  display:flex; align-items:center; gap:.85rem; margin:1rem 0; border:1px solid #44795c52;
+  padding:.8rem 1rem; background:linear-gradient(105deg,#103e34,#205b48);
+  color:#fffdf5; border-radius:18px; box-shadow:0 5px 16px #193e3010;
+}
+.board-panel-invite > span {font-size:30px;color:#ace6bd}
+.board-panel-invite div {flex:1;min-width:0}
+.board-panel-invite strong {font-family:Georgia,serif;font-size:1.28rem;letter-spacing:-.025em}
+.board-panel-invite small {display:block;color:#e1efe7;font-size:.85rem;line-height:1.45}
+.board-panel-invite button {cursor:pointer;color:#153f34;background:#f7f5de;border:0;border-radius:50px;min-height:44px;padding:0 1rem;font:inherit;font-weight:700;font-size:.92rem}
+.board-panel-invite button:hover {background:#cff6db}
+@media(max-width:560px){.board-panel-invite {flex-wrap:wrap;gap:.6rem}.board-panel-invite button{width:100%}}

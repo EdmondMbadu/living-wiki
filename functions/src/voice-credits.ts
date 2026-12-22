@@ -85,6 +85,8 @@ type VoiceReservation = VoiceActor & {
   providerUserId: string;
   agentId: string;
   quote?: boolean;
+  /** Internal only. Panel rooms settle one server-timed reservation for the whole room. */
+  panel?: boolean;
 };
 
 export { boardHost as voiceCreditsBoardHost };
@@ -125,7 +127,7 @@ export async function reserveBoardVoice(input: VoiceReservation) {
       .some((card) => card.id === input.cardId && card.conversation?.atlasId === input.atlasId)) {
       throw new HttpsError('failed-precondition', 'This avatar changed. Reopen the card to continue.');
     }
-    if (!input.quote && (!url || !input.upstream)) throw new HttpsError('unavailable', 'Voice limits are temporarily unavailable.');
+    if (!input.quote && !input.panel && (!url || !input.upstream)) throw new HttpsError('unavailable', 'Voice limits are temporarily unavailable.');
     if (!actor) throw new HttpsError('unauthenticated', 'Sign in to use voice.');
     if (input.paid && !input.uid) voiceLimit('sign-in', 'Sign in to continue with your credits.');
 
@@ -172,7 +174,8 @@ export async function reserveBoardVoice(input: VoiceReservation) {
     const purchased = duration - included;
     const expiry = now + 40_000;
     tx.create(ref, {
-      state: 'ready', expiresAt: expiry, reconcileAt: expiry,
+      state: input.panel ? 'panel' : 'ready', expiresAt: expiry, reconcileAt: expiry,
+      ...(input.panel ? { panelStartedAt: now, panelSeconds: 0 } : {}),
       duration, included, purchased, month, payer, boardId: input.boardId,
       cardId: input.cardId, atlasId: input.atlasId, mode: input.paid ? 'paid' : 'sponsored',
       providerUserId: input.providerUserId, agentId: input.agentId, upstream: input.upstream,
@@ -194,6 +197,7 @@ export async function reserveBoardVoice(input: VoiceReservation) {
   });
   if (allowed === null) return null;
   if (input.quote) return { signedUrl: '', seconds: allowed, paid: input.paid };
+  if (input.panel) return { signedUrl: '', seconds: allowed, paid: false, panelTicket: ticket };
   url!.protocol = 'wss:';
   url!.pathname = `/session/${ticket}`;
   return { signedUrl: url!.toString(), seconds: allowed, paid: input.paid };
@@ -255,6 +259,12 @@ export const reconcileVoiceCredits = onSchedule(
     await Promise.allSettled(pending.docs.map(async (doc) => {
       const value = doc.data();
       try {
+        if (value.state === 'panel') {
+          // Recover a crashed room from its last confirmed heartbeat. Never
+          // look up a Panel session as a conversational agent call.
+          await settleVoiceCreditSession(doc.id, num(value.panelSeconds), num(value.panelStartedAt), true);
+          return;
+        }
         if (value.state === 'ready' || value.state === 'failed') {
           // Claim and expiration both change the state transactionally.
           await db.runTransaction(async (tx) => {

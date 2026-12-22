@@ -2,6 +2,8 @@ import { MastermindDrafts, type DraftNotice } from '../mastermind-builder/master
 import { MastermindBuilder } from '../mastermind-builder/mastermind-builder';
 import { MastermindSessions } from '../mastermind/mastermind-sessions';
 import { MastermindWorkspace } from '../mastermind/mastermind-workspace';
+import { PanelRoom } from '../panel/panel-room';
+import { panelSeats } from '../../../functions/src/panel-model';
 import { MastermindEntry } from '../mastermind/mastermind-entry';
 import { reviewAdvisors, reviewConfig, reviewHost } from '../../../functions/src/mastermind-model';
 import { CommunitySetup } from '../interview/community-setup';
@@ -1766,7 +1768,7 @@ type BoardLoadContext = {
 
 @Component({
   selector: 'app-boards',
-  imports: [MastermindBuilder, MastermindDrafts, MastermindEntry, MastermindWorkspace, AlterEgoBoardCollection, StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, InterviewGuest, CommunitySetup, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
+  imports: [PanelRoom, MastermindBuilder, MastermindDrafts, MastermindEntry, MastermindWorkspace, AlterEgoBoardCollection, StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, InterviewGuest, CommunitySetup, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
   templateUrl: './boards.html',
   styleUrls: ['../teams/team-board-context.css', './boards.css', './boards-mobile-create.css', './tour-experience.css', './board-wizard-drafts.css', './board-wizard-media-mode.css', './board-narration-style.css', './board-wizard-redesign.css', './real-estate-wizard-modal.css', './card-image-tools.css', './card-editor.css', './wizard-card-editor.css', './youtube-video.css', './board-live-entry.css', './board-learning.css', './tour-order.css', './tour-stop-editor.css', './stack-audio.css', './stack-voice.css', './stack-script.css', './stack-listing-groups.css', './listing-contact-card.css', './listing-talking-card.css', './card-type-chooser.css', './stack-cover-final.css', './stack-doc-export.css', './stack-studio-redesign.css', './board-city-tag.css', './board-custom-link.css', './nearby-gems-gallery.css', './talking-card.css', './board-settings.css', './live-language.css', './talk-drop/board-talk-drop.css', '../library-page.css', './board-profile.css'],
 })
@@ -2633,6 +2635,28 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   private readonly reviewSessions = inject(MastermindSessions);
   readonly offerPrivateReview = signal(false);
   readonly dismissPrivateReview = () => this.closeTalkingCardConversation();
+  readonly panelBoard = signal('');
+  readonly panelSize = computed(() => {
+    const board = this.originalSelectedBoard();
+    if (!board || board.teamDraft || this.teamContextId() ||
+        (board.ownerUserId !== this.authService.uid() && !isLinkReadableVisibility(board.visibility))) return 0;
+    return panelSeats(board.cards).length;
+  });
+  panelLanguage() { return this.boardSpeechLanguage(); }
+  openPanel(board: Board): void {
+    if (!this.isSignedIn()) {
+      void this.router.navigate(['/sign-in'], { queryParams: { redirectTo: this.router.url } });
+      return;
+    }
+    this.stopStackPlayback();
+    this.stopTourSpeech();
+    this.stopSongPreview();
+    this.stopStackAudioPreview();
+    this.stopStackVoicePreview();
+    this.spotify.closeEmbeddedPlayer();
+    if (this.spotify.playing()) void this.spotify.togglePlayback();
+    this.panelBoard.set(board.id);
+  }
   mastermindHostName(board: Board) {
     return board.teamDraft ? '' : reviewHost(board.mastermind, board.cards)?.name || '';
   }

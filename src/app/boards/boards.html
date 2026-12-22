@@ -2129,6 +2129,19 @@
           </div>
           }
 
+          @if (panelSize() >= 2) {
+            <div class="board-panel-invite">
+              <span class="material-symbols-outlined" aria-hidden="true">groups</span>
+              <div><strong>Panel Conversation</strong><small>Choose a host and talk with the group by voice or text.</small></div>
+              <button type="button" aria-haspopup="dialog" (click)="openPanel(board)">{{isSignedIn() ? 'Set up panel' : 'Sign in to join'}}</button>
+            </div>
+            @if (panelBoard() === board.id && isSignedIn()) {
+              @defer (on immediate) {
+                <app-panel-room [boardId]="board.id" [title]="board.title" [language]="panelLanguage()" (dismiss)="panelBoard.set('')" />
+              } @loading { <p role="status">Opening Panel Conversation…</p> }
+              @error { <p role="alert">Panel Conversation couldn’t load. Refresh the page and try again.</p> }
+            }
+          }
           @if (mastermindHostName(board); as reviewHostName) {
             @defer (on idle) {
               <app-mastermind-entry [boardId]="board.id" [hostName]="reviewHostName" />
