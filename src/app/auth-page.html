@@ -1,0 +1,87 @@
+<div class="front-page auth-page" [class.creating]="creating()">
+  <header class="welcome-nav">
+    <div class="welcome-width">
+      <a class="welcome-brand" routerLink="/" aria-label="LivingWiki home" i18n-aria-label>
+        <img src="/assets/image/lucky-paper-crane.png" alt="" width="46" height="46" />
+        <span><b>Living</b>Wiki</span>
+      </a>
+      <div class="welcome-tools">
+        <a class="home-link" routerLink="/">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 12H4m7-7-7 7 7 7"/>
+          </svg>
+          <span i18n>Back to home</span>
+        </a>
+        <app-language-switcher />
+        <app-theme-toggle />
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="landscape" aria-hidden="true">
+      <img [src]="picamoArtwork" width="662" height="900" alt="" />
+    </div>
+
+    <section class="auth-card" [attr.aria-labelledby]="mode() + '-title'">
+      <div class="welcome-crest" aria-hidden="true"><span></span></div>
+      @if (creating()) {
+        <h1 id="create-account-title" i18n="@@createAccountTitle">Create your <em>account.</em></h1>
+        <p class="intro" i18n="@@createAccountIntro">Use Google or verify your email to get started.</p>
+      } @else {
+        <h1 id="sign-in-title" i18n="@@signInWelcome">Welcome <em>back.</em></h1>
+        @if (infoMessage(); as message) {
+          <p class="intro" role="status">{{ message }}</p>
+        } @else {
+          <p class="intro" i18n="@@signInIntro">Sign in to pick up where you left off.</p>
+        }
+      }
+
+      @if (submitError(); as error) {
+        <p role="alert" class="submit-error">{{ error }}</p>
+      }
+
+      <button type="button" class="google-button" [disabled]="submissionMethod() !== null" (click)="google.emit()">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 48 48">
+          <path fill="#4285F4" d="M46.5 24.5c0-1.6-.14-3.1-.41-4.5H24v8.51h12.61a10.8 10.8 0 0 1-4.68 7.05v5.84h7.58c4.43-4.08 6.99-10.09 6.99-16.9Z"/>
+          <path fill="#34A853" d="M24 47c6.33 0 11.64-2.1 15.51-5.6l-7.58-5.84c-2.1 1.4-4.77 2.23-7.93 2.23-6.09 0-11.24-4.11-13.08-9.63H3.1v6.05A23 23 0 0 0 24 47Z"/>
+          <path fill="#FBBC05" d="M10.92 28.16a13.75 13.75 0 0 1 0-8.32v-6.05H3.1a23.03 23.03 0 0 0 0 20.42Z"/>
+          <path fill="#EA4335" d="M24 10.21c3.44 0 6.52 1.19 8.94 3.5l6.7-6.69C35.6 3.26 30.33 1 24 1A23 23 0 0 0 3.1 13.79l7.82 6.05c1.84-5.52 6.99-9.63 13.08-9.63Z"/>
+        </svg>
+        {{ googleButtonLabel() }}
+      </button>
+
+      <ng-template #terms>
+        <p class="terms" i18n>
+          By continuing, you agree to the
+          <a routerLink="/terms">Terms and Conditions</a>
+          and
+          <a routerLink="/privacy">Privacy Policy</a>.
+        </p>
+      </ng-template>
+
+      @if (creating()) {
+        <ng-container [ngTemplateOutlet]="terms" />
+        <div class="divider" i18n>or use your email</div>
+      } @else {
+        <div class="divider" i18n>or sign in with email</div>
+      }
+
+      <ng-content />
+
+      @if (creating()) {
+        <p class="account-switch" i18n>
+          Already have an account?
+          <a routerLink="/sign-in" [queryParams]="{ redirectTo: redirectUrl() }">Sign in</a>
+        </p>
+      } @else {
+        <p class="account-switch" i18n>
+          New to LivingWiki?
+          <a routerLink="/create-account" [queryParams]="{ redirectTo: redirectUrl() }">Create an account</a>
+        </p>
+
+        <ng-container [ngTemplateOutlet]="terms" />
+      }
+    </section>
+  </main>
+</div>

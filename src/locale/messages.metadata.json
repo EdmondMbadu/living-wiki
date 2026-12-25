@@ -1251,10 +1251,6 @@
     "source": "Chat date",
     "file": "src/app/chat/chat.ts"
   },
-  "1378935884076461598": {
-    "source": "LivingWiki inspiration",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
-  },
   "1379106986656551126": {
     "source": "Tracked board URL",
     "file": "src/app/board-insights/board-insights.html"
@@ -1313,7 +1309,7 @@
   },
   "1397512334982372726": {
     "source": "Places",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
+    "file": "src/app/chat/chat.html"
   },
   "1399645754866670527": {
     "source": "On-screen time",
@@ -1469,7 +1465,7 @@
   },
   "1432377855752241760": {
     "source": "or sign in with email",
-    "file": "src/app/sign-in/sign-in.html"
+    "file": "src/app/auth-page.html"
   },
   "1432907021720100413": {
     "source": "Send weekly email updates",
@@ -1529,7 +1525,7 @@
   },
   "1446670643492611810": {
     "source": "Hide password",
-    "file": "src/app/create-account/create-account.ts"
+    "file": "src/app/password-toggle.ts"
   },
   "1446768985954212859": {
     "source": "Sign in to email this board",
@@ -2635,10 +2631,6 @@
     "source": "{$START_TAG_SPAN}edit_location_alt{$CLOSE_TAG_SPAN} Return to Studio ",
     "file": "src/app/boards/boards.html"
   },
-  "1733032782702468487": {
-    "source": "Ideas",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
-  },
   "173323552906226937": {
     "source": "Only the board owner can set up this introduction.",
     "file": "src/app/boards/boards.ts"
@@ -3671,10 +3663,6 @@
     "source": "LivingWiki will generate and permanently host an MP4 of this live view.",
     "file": "src/app/boards/boards.html"
   },
-  "2045779543869682721": {
-    "source": "Get Started",
-    "file": "src/app/create-account/create-account.html"
-  },
   "2046223465145368685": {
     "source": "Additional QR code",
     "file": "src/app/business-detail/business-edit.html"
@@ -4243,10 +4231,6 @@
     "source": "Sending invitations…",
     "file": "src/app/teams/teams.ts"
   },
-  "2224947564116830026": {
-    "source": "Create your account",
-    "file": "src/app/create-account/create-account.html"
-  },
   "222715334321122872": {
     "source": "Improve this song",
     "file": "src/app/boards/boards.ts"
@@ -4509,7 +4493,7 @@
   },
   "230223899767284884": {
     "source": "LivingWiki home",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
+    "file": "src/app/answer-card/answer-card.html"
   },
   "2307755913674920445": {
     "source": " My pins",
@@ -4677,7 +4661,7 @@
   },
   "2341938591438593427": {
     "source": " By continuing, you agree to the {$START_LINK}Terms and Conditions{$CLOSE_LINK} and {$START_LINK_1}Privacy Policy{$CLOSE_LINK}. ",
-    "file": "src/app/create-account/create-account.html"
+    "file": "src/app/auth-page.html"
   },
   "2343381069243527122": {
     "source": "LivingWiki logo",
@@ -6201,7 +6185,7 @@
   },
   "2796970041569303773": {
     "source": "or use your email",
-    "file": "src/app/create-account/create-account.html"
+    "file": "src/app/auth-page.html"
   },
   "2797099047604737867": {
     "source": "Use this simple QR code for the saved destination.",
@@ -7774,10 +7758,6 @@
   "3229595422546554334": {
     "source": "Jobs",
     "file": "src/app/public-wikis/public-wikis.ts"
-  },
-  "3234567005598160107": {
-    "source": " Start with Google or use your email. Email accounts require verification before workspace access. ",
-    "file": "src/app/create-account/create-account.html"
   },
   "3236977915969072967": {
     "source": " See plans ",
@@ -9377,7 +9357,7 @@
   },
   "3655082891939518750": {
     "source": "Continue with Google",
-    "file": "src/app/create-account/create-account.ts"
+    "file": "src/app/auth-page.ts"
   },
   "3655227227837305072": {
     "source": "Admin notes{$START_TAG_TEXTAREA}{$CLOSE_TAG_TEXTAREA}",
@@ -13315,10 +13295,6 @@
     "source": "Close voice library",
     "file": "src/app/boards/boards.html"
   },
-  "4760597356075474732": {
-    "source": "Explore · Learn · Connect",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
-  },
   "4763709237936069505": {
     "source": " · awaiting enrichment",
     "file": "src/app/bulk-board-admin/bulk-board-admin.ts"
@@ -15379,10 +15355,6 @@
     "source": "Membership changes and important team updates will appear here.",
     "file": "src/app/notifications/notifications.html"
   },
-  "5366387659619466139": {
-    "source": "Pick up where you left off",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
-  },
   "5368636847844464259": {
     "source": "Photos in ",
     "file": "src/app/boards/boards.ts"
@@ -16021,7 +15993,7 @@
   },
   "5554528553553249088": {
     "source": "Show password",
-    "file": "src/app/create-account/create-account.ts"
+    "file": "src/app/password-toggle.ts"
   },
   "5554592740021607017": {
     "source": "Last 12 months",
@@ -16902,10 +16874,6 @@
   "5780495571999615992": {
     "source": "Global Intelligence",
     "file": "src/app/marketing/marketing.html"
-  },
-  "5781356912190876219": {
-    "source": " LivingWiki™ is a product of {$START_TAG_STRONG}Mind Palace Inc.{$CLOSE_TAG_STRONG}",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
   },
   "5781565524138483670": {
     "source": "We sent the property details, agent contact information, and conversation recap to",
@@ -20807,10 +20775,6 @@
     "source": "Preparing your stop…",
     "file": "src/app/boards/boards.html"
   },
-  "6888578444159399848": {
-    "source": "Shared discoveries",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
-  },
   "688901269573530260": {
     "source": "Landing",
     "file": "src/app/atlas-manage/atlas-manage.html"
@@ -21017,7 +20981,7 @@
   },
   "6940667349875532018": {
     "source": " Already have an account? {$START_LINK}Sign in{$CLOSE_LINK}",
-    "file": "src/app/create-account/create-account.html"
+    "file": "src/app/auth-page.html"
   },
   "6940967350863830242": {
     "source": "Beauty",
@@ -22395,10 +22359,6 @@
     "source": "Browse articles",
     "file": "src/app/wiki/wiki.ts"
   },
-  "7321460514659675664": {
-    "source": "Worth exploring",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
-  },
   "7321590485622042569": {
     "source": "An agency / team",
     "file": "src/app/talkthrus/talkthrus.html"
@@ -23287,17 +23247,9 @@
     "source": "Edit",
     "file": "src/app/admin-users/admin-users.html"
   },
-  "7586132045800582566": {
-    "source": "Ready to remember",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
-  },
   "7589200464541939531": {
     "source": "Close sharing dialog",
     "file": "src/app/boards/card-share-dialog.html"
-  },
-  "7589436217527370846": {
-    "source": "City stories",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
   },
   "7590013429208346303": {
     "source": "Custom",
@@ -24149,7 +24101,7 @@
   },
   "7828688976004781183": {
     "source": "Working...",
-    "file": "src/app/create-account/create-account.ts"
+    "file": "src/app/auth-page.ts"
   },
   "783064778988585062": {
     "source": "{city} Chat",
@@ -25975,10 +25927,6 @@
     "source": "Describe the picture you want.",
     "file": "src/app/boards/boards.ts"
   },
-  "8359416463206832778": {
-    "source": "Make knowledge personal",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
-  },
   "8359782993557646618": {
     "source": "LivingWiki helps people upload documents, build atlas pages, and chat with knowledge derived from those materials. This page explains, in plain language, what information the product currently handles and why.",
     "file": "src/app/legal/legal.ts"
@@ -26721,7 +26669,7 @@
   },
   "8582746569559668669": {
     "source": " New to LivingWiki? {$START_LINK}Create an account{$CLOSE_LINK}",
-    "file": "src/app/sign-in/sign-in.html"
+    "file": "src/app/auth-page.html"
   },
   "8584275766450944219": {
     "source": "Trailer format",
@@ -28371,10 +28319,6 @@
     "source": "person",
     "file": "src/app/atlas-persona/atlas-persona.ts"
   },
-  "9035784767875424322": {
-    "source": "Go somewhere new",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
-  },
   "9035903855787106400": {
     "source": "This collection is empty. Add boards whenever you are ready.",
     "file": "src/app/board-collection-editor/board-collection-editor.html"
@@ -29189,7 +29133,7 @@
   },
   "965218006709575156": {
     "source": "you@company.com",
-    "file": "src/app/create-account/create-account.html"
+    "file": "src/app/forgot-password/forgot-password.html"
   },
   "965231789753645648": {
     "source": "{$START_TAG_SPAN}photo_library{$CLOSE_TAG_SPAN} Photos & memories",
@@ -29299,22 +29243,6 @@
     "source": "{$START_BOLD_TEXT}LivingWiki{$CLOSE_BOLD_TEXT} · The Global Serendipity Engine",
     "file": "src/app/public-wikis/public-wikis.html"
   },
-  "authStoryCreateDescription": {
-    "source": " Save what sparks you. Build what comes next. ",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
-  },
-  "authStoryCreateTitle": {
-    "source": "Your world is full of connections.",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
-  },
-  "authStorySignInDescription": {
-    "source": " Your saved places, ideas, and connections are right where you left them. ",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
-  },
-  "authStorySignInTitle": {
-    "source": "Welcome back to your world.",
-    "file": "src/app/auth-story-panel/auth-story-panel.html"
-  },
   "boardTranslationProgress": {
     "source": "Translated {$INTERPOLATION} of {$INTERPOLATION_1} text sections.",
     "file": "src/app/boards/boards.html"
@@ -29323,17 +29251,29 @@
     "source": "Notes / spoken text",
     "file": "src/app/boards/boards.html"
   },
+  "createAccountIntro": {
+    "source": "Use Google or verify your email to get started.",
+    "file": "src/app/auth-page.html"
+  },
+  "createAccountTitle": {
+    "source": "Create your {$START_EMPHASISED_TEXT}account.{$CLOSE_EMPHASISED_TEXT}",
+    "file": "src/app/auth-page.html"
+  },
+  "createConfirmRequired": {
+    "source": "Confirm your password.",
+    "file": "src/app/create-account/create-account.html"
+  },
   "duplicateBoardMenu": {
     "source": "Duplicate board",
     "file": "src/app/boards/boards.html"
   },
   "signInIntro": {
     "source": "Sign in to pick up where you left off.",
-    "file": "src/app/sign-in/sign-in.html"
+    "file": "src/app/auth-page.html"
   },
   "signInWelcome": {
     "source": "Welcome {$START_EMPHASISED_TEXT}back.{$CLOSE_EMPHASISED_TEXT}",
-    "file": "src/app/sign-in/sign-in.html"
+    "file": "src/app/auth-page.html"
   },
   "languageSwitcher.menuLabel": {
     "source": "Languages",

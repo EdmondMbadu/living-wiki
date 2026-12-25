@@ -1,19 +1,17 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ReactiveFormsModule, Validators, NonNullableFormBuilder } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { PICAMO_CITY_GUIDE } from '../../../functions/src/city-guide';
+import { AuthPageComponent } from '../auth-page';
 import { AuthService } from '../auth.service';
-import { LanguageSwitcherComponent } from '../language-switcher/language-switcher';
-import { ThemeToggleComponent } from '../theme-toggle/theme-toggle';
+import { PasswordToggleComponent } from '../password-toggle';
 
 @Component({
   selector: 'app-sign-in',
-  imports: [ReactiveFormsModule, RouterLink, ThemeToggleComponent, LanguageSwitcherComponent],
+  imports: [ReactiveFormsModule, AuthPageComponent, PasswordToggleComponent, RouterLink],
   templateUrl: './sign-in.html',
-  styleUrls: ['../public-wikis/welcome-theme.css', './sign-in.css'],
+  styleUrl: '../auth-form.css',
 })
 export class SignInComponent {
-  readonly picamoArtwork = PICAMO_CITY_GUIDE;
   private readonly formBuilder = inject(NonNullableFormBuilder);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
@@ -23,15 +21,8 @@ export class SignInComponent {
   readonly isSubmitting = computed(() => this.submissionMethod() !== null);
   readonly submitError = signal<string | null>(null);
   readonly infoMessage = signal(this.getInitialInfoMessage());
-  readonly googleButtonLabel = computed(() =>
-    this.submissionMethod() === 'google' ? $localize`Working...` : $localize`Continue with Google`,
-  );
   readonly emailButtonLabel = computed(() =>
     this.submissionMethod() === 'email' ? $localize`Signing In...` : $localize`Sign in`,
-  );
-  readonly showPassword = signal(false);
-  readonly passwordToggleLabel = computed(() =>
-    this.showPassword() ? $localize`Hide password` : $localize`Show password`,
   );
   readonly redirectUrl = this.getRedirectUrl();
 
@@ -113,10 +104,6 @@ export class SignInComponent {
     } finally {
       this.submissionMethod.set(null);
     }
-  }
-
-  togglePasswordVisibility(): void {
-    this.showPassword.update((visible) => !visible);
   }
 
   normalizeEmail(): void {

@@ -1,22 +1,18 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ReactiveFormsModule, Validators, NonNullableFormBuilder } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AuthPageComponent } from '../auth-page';
 import { AuthService } from '../auth.service';
 import { passwordsMatchValidator } from '../auth-form-validators';
-import { AuthStoryPanelComponent } from '../auth-story-panel/auth-story-panel';
-import { ThemeToggleComponent } from '../theme-toggle/theme-toggle';
+import { PasswordToggleComponent } from '../password-toggle';
 
 @Component({
   selector: 'app-create-account',
-  imports: [ReactiveFormsModule, RouterLink, ThemeToggleComponent, AuthStoryPanelComponent],
+  imports: [ReactiveFormsModule, AuthPageComponent, PasswordToggleComponent, RouterLink],
   templateUrl: './create-account.html',
-  styleUrl: '../auth-page.css',
+  styleUrl: '../auth-form.css',
 })
 export class CreateAccountComponent {
-  readonly templateText = {
-    message1: $localize`Hide password`,
-    message2: $localize`Show password`,
-  };
   private readonly formBuilder = inject(NonNullableFormBuilder);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
@@ -25,13 +21,9 @@ export class CreateAccountComponent {
   readonly submissionMethod = signal<'email' | 'google' | null>(null);
   readonly isSubmitting = computed(() => this.submissionMethod() !== null);
   readonly submitError = signal<string | null>(null);
-  readonly googleButtonLabel = computed(() =>
-    this.submissionMethod() === 'google' ? $localize`Working...` : $localize`Continue with Google`,
-  );
   readonly createButtonLabel = computed(() =>
-    this.submissionMethod() === 'email' ? $localize`Creating Account...` : $localize`Create Account`,
+    this.submissionMethod() === 'email' ? $localize`Creating Account...` : $localize`Create an account`,
   );
-  readonly showPassword = signal(false);
   readonly redirectUrl = this.getRedirectUrl();
 
   readonly form = this.formBuilder.group(
@@ -121,10 +113,6 @@ export class CreateAccountComponent {
     } finally {
       this.submissionMethod.set(null);
     }
-  }
-
-  togglePasswordVisibility(): void {
-    this.showPassword.update((visible) => !visible);
   }
 
   normalizeIdentityFields(): void {
