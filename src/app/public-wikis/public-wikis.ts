@@ -680,7 +680,7 @@ interface PublicWikiFeelingSticker {
     MobileMenuComponent,
   ],
   templateUrl: './public-wikis.html',
-  styleUrls: ['./public-wikis.css', '../library-page.css', './picamo-welcome.css', './welcome.css', './discover.css'],
+  styleUrls: ['./public-wikis.css', '../library-page.css', './picamo-welcome.css', './welcome-theme.css', './welcome.css', './discover.css'],
 })
 export class PublicWikisComponent implements OnInit, AfterViewChecked, OnDestroy {
   readonly picamoAssistant = inject(PicamoAssistantService);
@@ -803,7 +803,7 @@ export class PublicWikisComponent implements OnInit, AfterViewChecked, OnDestroy
   readonly mobileAllCitiesOpen = signal(false);
   readonly directoryAutocompleteOpen = signal(false);
   readonly directoryActiveSuggestionIndex = signal(0);
-  readonly isFrontPage = this.route.snapshot.routeConfig?.path === '';
+  readonly isFrontPage = Boolean(this.route.snapshot.data['frontPage']);
   private readonly theme = inject(ThemeService);
   readonly welcomeArtwork = computed(() => this.theme.currentTheme() === 'dark' ? 'evening' : 'bay');
   readonly menuOpen = signal(false);

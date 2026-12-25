@@ -7333,6 +7333,8 @@
     "boardTranslationProgress": "تمت ترجمة {$INTERPOLATION} من {$INTERPOLATION_1} من أقسام النص.",
     "cardNotesSpokenLabel": "ملاحظات / نص للقراءة بصوت عالٍ",
     "duplicateBoardMenu": "لوحة مزدوج",
+    "signInIntro": "سجّل الدخول للمتابعة من حيث توقفت.",
+    "signInWelcome": "مرحبًا {$START_EMPHASISED_TEXT}بعودتك.{$CLOSE_EMPHASISED_TEXT}",
     "languageSwitcher.menuLabel": "اللغات",
     "listingPhotoUploadRights": "بتحميل، تؤكد أنّك تملك هذه الصور أو تملك الإذن للتحميل، والعملية، TalkThru دون انتهاك حقوق أي شخص أو خصوصيته.",
     "listingPhotoUploadRightsTitle": "قبل أن تنهض",

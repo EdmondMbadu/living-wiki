@@ -1,6 +1,6 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { AuthService } from '../auth.service';
 import { SignInComponent } from './sign-in';
 
@@ -91,5 +91,51 @@ describe('SignInComponent', () => {
 
     expect(signInWithGoogle).toHaveBeenCalledTimes(1);
     expect(navigateByUrl).toHaveBeenCalledOnceWith('/wikis');
+  });
+});
+
+describe('Sign-in form', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([]),
+        { provide: AuthService, useValue: { signInWithEmail: jasmine.createSpy() } },
+      ],
+    });
+  });
+
+  it('links validation messages to the empty fields before attempting sign-in', () => {
+    const fixture = TestBed.createComponent(SignInComponent);
+    fixture.detectChanges();
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    fixture.detectChanges();
+
+    expect(TestBed.inject(AuthService).signInWithEmail).not.toHaveBeenCalled();
+    for (const name of ['email', 'password']) {
+      const input = page.querySelector(`#sign-in-${name}`)!;
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      expect(input.getAttribute('aria-describedby')).toBe(`${name}-error`);
+      expect(page.querySelector(`#${name}-error`)?.textContent).toBeTruthy();
+    }
+  });
+
+  it('reveals and masks the same password without submitting the form', () => {
+    const fixture = TestBed.createComponent(SignInComponent);
+    fixture.componentInstance.form.controls.password.setValue('example');
+    fixture.detectChanges();
+    const page: HTMLElement = fixture.nativeElement;
+    const input = page.querySelector<HTMLInputElement>('#sign-in-password')!;
+    const toggle = page.querySelector<HTMLButtonElement>('button[aria-label="Show password"]')!;
+    toggle.click();
+    fixture.detectChanges();
+    expect(input.type).toBe('text');
+    expect(toggle.getAttribute('aria-label')).toBe('Hide password');
+    toggle.click();
+    fixture.detectChanges();
+    expect(input.type).toBe('password');
+    expect(input.value).toBe('example');
+    expect(fixture.componentInstance.form.controls.email.untouched).toBeTrue();
   });
 });

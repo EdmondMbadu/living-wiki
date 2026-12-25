@@ -1,21 +1,19 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ReactiveFormsModule, Validators, NonNullableFormBuilder } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { PICAMO_CITY_GUIDE } from '../../../functions/src/city-guide';
 import { AuthService } from '../auth.service';
-import { AuthStoryPanelComponent } from '../auth-story-panel/auth-story-panel';
+import { LanguageSwitcherComponent } from '../language-switcher/language-switcher';
 import { ThemeToggleComponent } from '../theme-toggle/theme-toggle';
 
 @Component({
   selector: 'app-sign-in',
-  imports: [ReactiveFormsModule, RouterLink, ThemeToggleComponent, AuthStoryPanelComponent],
+  imports: [ReactiveFormsModule, RouterLink, ThemeToggleComponent, LanguageSwitcherComponent],
   templateUrl: './sign-in.html',
-  styleUrl: '../auth-page.css',
+  styleUrls: ['../public-wikis/welcome-theme.css', './sign-in.css'],
 })
 export class SignInComponent {
-  readonly templateText = {
-    message1: $localize`Hide password`,
-    message2: $localize`Show password`,
-  };
+  readonly picamoArtwork = PICAMO_CITY_GUIDE;
   private readonly formBuilder = inject(NonNullableFormBuilder);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
@@ -29,9 +27,12 @@ export class SignInComponent {
     this.submissionMethod() === 'google' ? $localize`Working...` : $localize`Continue with Google`,
   );
   readonly emailButtonLabel = computed(() =>
-    this.submissionMethod() === 'email' ? $localize`Signing In...` : $localize`Sign In`,
+    this.submissionMethod() === 'email' ? $localize`Signing In...` : $localize`Sign in`,
   );
   readonly showPassword = signal(false);
+  readonly passwordToggleLabel = computed(() =>
+    this.showPassword() ? $localize`Hide password` : $localize`Show password`,
+  );
   readonly redirectUrl = this.getRedirectUrl();
 
   readonly form = this.formBuilder.group({

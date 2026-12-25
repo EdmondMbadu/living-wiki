@@ -206,7 +206,7 @@ export class KiwiComponent {
   readonly signInRedirect = computed(() => ({ redirectTo: this.currentUrl() || '/boards' }));
   readonly voiceAvailable = this.isBrowser && !!navigator.mediaDevices?.getUserMedia;
   readonly currentVoiceName = computed(() => this.voices.find((voice) => voice.id === this.voiceId())?.name || 'Sunny');
-  readonly hidden = computed(() => /^\/(?:sign-in|sign-up|reset-password|verify-email)(?:\/|$)/.test(this.currentUrl()));
+  readonly hidden = computed(() => /^\/(?:sign-in|sign-up|reset-password|verify-email)(?:[/?#]|$)/.test(this.currentUrl()));
   readonly voiceStatus = computed(() => {
     switch (this.voicePhase()) {
       case 'listening': return 'Listening…';

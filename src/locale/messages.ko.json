@@ -7333,6 +7333,8 @@
     "boardTranslationProgress": "{$INTERPOLATION}개 번역 완료 (전체 {$INTERPOLATION_1}개)",
     "cardNotesSpokenLabel": "메모 / 낭독 텍스트",
     "duplicateBoardMenu": "Duplicate 널",
+    "signInIntro": "로그인하고 이전에 하던 작업을 이어 가세요.",
+    "signInWelcome": "다시 만나서 {$START_EMPHASISED_TEXT}반가워요.{$CLOSE_EMPHASISED_TEXT}",
     "languageSwitcher.menuLabel": "언어",
     "listingPhotoUploadRights": "업로드, 당신은이 사진을 소유하거나 업로드, 프로세스 및 공개적으로 공유 할 수있는 권한을 확인 TalkThru 개인 정보 보호 정책",
     "listingPhotoUploadRightsTitle": "업로드하기",

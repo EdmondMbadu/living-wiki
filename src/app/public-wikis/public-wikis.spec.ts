@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AtlasService } from '../atlas.service';
 import { AuthService } from '../auth.service';
+import { routes } from '../app.routes';
 import {
   appendDiscoverBoardPage,
   PublicWikisComponent,
@@ -13,7 +14,8 @@ import {
 } from './public-wikis';
 
 describe('PublicWikisComponent home pagination', () => {
-  function createComponent(discoverPage = false, propertiesPage = false, frontPage = false): PublicWikisComponent {
+  function createComponent(path = 'home'): PublicWikisComponent {
+    const routeConfig = routes.find(route => route.path === path)!;
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
@@ -33,12 +35,8 @@ describe('PublicWikisComponent home pagination', () => {
           provide: ActivatedRoute,
           useValue: {
             snapshot: {
-              data: propertiesPage
-                ? { propertiesPage: true }
-                : discoverPage
-                  ? { discoverPage: true }
-                  : { signedInHome: true },
-              routeConfig: { path: frontPage ? '' : propertiesPage ? 'properties' : discoverPage ? 'discover' : 'home' },
+              data: routeConfig.data ?? {},
+              routeConfig,
             },
           },
         },
@@ -284,7 +282,7 @@ describe('PublicWikisComponent home pagination', () => {
   });
 
   it('uses only real-estate boards on the Properties page', () => {
-    const component = createComponent(false, true);
+    const component = createComponent('properties');
     component.mobileDiscoverBoards.set([
       { ...board(1), id: 'food', title: 'Neighborhood restaurants' },
       {
@@ -299,7 +297,7 @@ describe('PublicWikisComponent home pagination', () => {
   });
 
   it('loads Properties without fetching unrelated home or atlas data', async () => {
-    const component = createComponent(false, true);
+    const component = createComponent('properties');
     const atlasService = TestBed.inject(AtlasService) as any;
     atlasService.listPublicAtlases = jasmine.createSpy('listPublicAtlases');
     const home = spyOn<any>(component, 'loadHomePreferences');
@@ -317,7 +315,7 @@ describe('PublicWikisComponent home pagination', () => {
 
   for (const page of ['properties', 'discover', 'home']) {
     it(`includes the viewer's public boards only in the Properties directory (${page})`, () => {
-      const component = createComponent(page === 'discover', page === 'properties');
+      const component = createComponent(page);
       const include = (value: any) => (component as any).shouldIncludeMobileDiscoverBoard(value, 'user-1');
       const ownPublicProperty = { ...board(1), visibility: 'public', isProperty: true };
       expect(include(ownPublicProperty)).toBe(page === 'properties');
@@ -329,7 +327,7 @@ describe('PublicWikisComponent home pagination', () => {
   }
 
   it('renders and searches compact property previews without downloading cards', () => {
-    const component = createComponent(false, true);
+    const component = createComponent('properties');
     const summary = (component as any).mobileBoardFromRecord('pine', {
       title: 'Pine Street home tour', visibility: 'public', is_property: true,
       card_count: 18, like_count: 12, imageUrl: '/cover.jpg',
@@ -348,7 +346,7 @@ describe('PublicWikisComponent home pagination', () => {
   });
 
   it('finishes a property feed shorter than 10 without scanning general boards', async () => {
-    const component = createComponent(false, true);
+    const component = createComponent('properties');
     prepareInitialDiscoverLoad(component);
     const fetchPage = spyOn<any>(component, 'fetchNextMobileDiscoverPage').and.callFake(async () => {
       component.mobileDiscoverBoards.set([{ ...board(1), isProperty: true, cardCount: 18 }]);
@@ -362,25 +360,25 @@ describe('PublicWikisComponent home pagination', () => {
   });
 
   it('keeps cached Properties previews and cursors separate from Discover', () => {
-    const properties = createComponent(false, true);
+    const properties = createComponent('properties');
     const uid = 'property-cache-test';
     properties.mobileDiscoverBoards.set([{ ...board(4), isProperty: true }]);
     (properties as any).mobileDiscoverCursor = { id: 'property-cursor' };
     (properties as any).saveMobileDiscoverSessionCache(uid);
     TestBed.resetTestingModule();
-    const discover = createComponent(true);
+    const discover = createComponent('discover');
     expect((discover as any).restoreMobileDiscoverSessionCache(uid)).toBeFalse();
     discover.mobileDiscoverBoards.set([board(9)]);
     (discover as any).saveMobileDiscoverSessionCache(uid);
     TestBed.resetTestingModule();
-    const revisit = createComponent(false, true);
+    const revisit = createComponent('properties');
     expect((revisit as any).restoreMobileDiscoverSessionCache(uid)).toBeTrue();
     expect(revisit.mobileDiscoverPreviewBoards().map((item) => item.id)).toEqual(['board-4']);
     expect((revisit as any).mobileDiscoverCursor.id).toBe('property-cursor');
   });
 
   it('does not start concurrent pagination while the initial feed is loading', async () => {
-    const component = createComponent(false, true);
+    const component = createComponent('properties');
     component.mobileDiscoverLoading.set(true);
     component.mobileDiscoverHasMore.set(true);
     const fetchPage = spyOn<any>(component, 'fetchNextMobileDiscoverPage');
@@ -390,7 +388,7 @@ describe('PublicWikisComponent home pagination', () => {
   });
 
   it('retries a failed page without discarding visible properties or its cursor', async () => {
-    const component = createComponent(false, true);
+    const component = createComponent('properties');
     component.mobileDiscoverBoards.set([{ ...board(1), isProperty: true }]);
     component.mobileDiscoverError.set(true);
     component.mobileDiscoverHasMore.set(false);
@@ -411,7 +409,7 @@ describe('PublicWikisComponent home pagination', () => {
   });
 
   it('searches discover boards across titles, places, creators, and card details', () => {
-    const component = createComponent(true);
+    const component = createComponent('discover');
     component.mobileDiscoverBoards.set([
       {
         ...board(1),
@@ -454,7 +452,7 @@ describe('PublicWikisComponent home pagination', () => {
   });
 
   it('ranks a board-title match ahead of a match found only inside a card', () => {
-    const component = createComponent(true);
+    const component = createComponent('discover');
     component.mobileDiscoverBoards.set([
       {
         ...board(1),
@@ -471,7 +469,7 @@ describe('PublicWikisComponent home pagination', () => {
   });
 
   it('keeps Firestore place and tour metadata available to discover search', () => {
-    const component = createComponent(true);
+    const component = createComponent('discover');
     const parsedBoard = (component as any).mobileBoardFromRecord('tour-board', {
       title: 'Hidden corners',
       visibility: 'public',
@@ -501,7 +499,7 @@ describe('PublicWikisComponent home pagination', () => {
   });
 
   it('paginates filtered discover results and restores the full list when cleared', async () => {
-    const component = createComponent(true);
+    const component = createComponent('discover');
     component.mobileDiscoverBoards.set(Array.from({ length: 25 }, (_, index) => ({
       ...board(index),
       title: index < 15 ? `Garden board ${index}` : `City board ${index}`,
@@ -519,7 +517,7 @@ describe('PublicWikisComponent home pagination', () => {
   });
 
   it('automatically reveals the next discover batch when its sentinel enters view', async () => {
-    const component = createComponent(true);
+    const component = createComponent('discover');
     component.mobileDiscoverBoards.set(Array.from({ length: 25 }, (_, index) => board(index)));
 
     await component.onDiscoverLoadSentinelIntersection(false);
@@ -693,8 +691,15 @@ describe('PublicWikisComponent home pagination', () => {
     expect(component.mobileDirectoryPreferenceName()).toBe('Choose a university');
   });
 
+  for (const path of ['', 'public-wikis'] as const) {
+    it(`uses the public landing page at /${path}`, () => {
+      expect(routes.find(route => route.path === path)?.component).toBe(PublicWikisComponent);
+      expect(createComponent(path).isFrontPage).toBeTrue();
+    });
+  }
+
   it('finds campuses from the public city view without changing home preferences', () => {
-    const component = createComponent(false, false, true);
+    const component = createComponent('public-wikis');
     component.liveWikis.set([
       {
         title: 'Drexel University', subtitle: 'Pennsylvania', description: '', category: 'Universities',
@@ -711,7 +716,7 @@ describe('PublicWikisComponent home pagination', () => {
   });
 
   it('supports keyboard exploration and dismissal on the public landing page', () => {
-    const component = createComponent(false, false, true);
+    const component = createComponent('');
     component.liveWikis.set([
       {
         title: 'Tokyo', subtitle: 'Japan', description: '', category: 'Cities & Regions',

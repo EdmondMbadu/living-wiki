@@ -7333,6 +7333,8 @@
     "boardTranslationProgress": "{$INTERPOLATION} sections de texte traduites sur {$INTERPOLATION_1}.",
     "cardNotesSpokenLabel": "Notes / texte lu à voix haute",
     "duplicateBoardMenu": "Dupliquer le tableau",
+    "signInIntro": "Connectez-vous pour reprendre là où vous en étiez.",
+    "signInWelcome": "Heureux de vous {$START_EMPHASISED_TEXT}revoir.{$CLOSE_EMPHASISED_TEXT}",
     "languageSwitcher.menuLabel": "Langues",
     "listingPhotoUploadRights": "En important des photos, vous confirmez en être propriétaire ou avoir l’autorisation de les importer, de les traiter et de les partager publiquement dans votre TalkThru, sans porter atteinte aux droits ou à la vie privée d’autrui.",
     "listingPhotoUploadRightsTitle": "Avant d’importer vos photos",

@@ -687,13 +687,14 @@
   </div>
   } @else {
 
-  <div class="legacy-public-page" [class.front-page]="isFrontPage" [class.public-with-workspace]="isSignedIn()">
-  <div class="relative flex min-h-screen flex-col" [class.md:h-screen]="isSignedIn()" [class.md:flex-row]="isSignedIn()" [class.md:overflow-hidden]="isSignedIn()">
-  @if (isSignedIn()) {
+  @let showWorkspace = isSignedIn() && !isFrontPage;
+  <div class="legacy-public-page" [class.front-page]="isFrontPage" [class.public-with-workspace]="showWorkspace">
+  <div class="relative flex min-h-screen flex-col" [class.md:h-screen]="showWorkspace" [class.md:flex-row]="showWorkspace" [class.md:overflow-hidden]="showWorkspace">
+  @if (showWorkspace) {
     <app-workspace-sidebar active="home" [rail]="true"></app-workspace-sidebar>
   }
 
-  <div class="min-w-0 flex-1" [class.overflow-y-auto]="isSignedIn()">
+  <div class="min-w-0 flex-1" [class.overflow-y-auto]="showWorkspace">
   @if (isFrontPage) {
   <nav class="welcome-nav" aria-label="Primary navigation" i18n-aria-label (keydown.escape)="menuOpen() && menuTrigger.focus(); menuOpen.set(false)">
     <div class="welcome-width">
@@ -706,13 +707,21 @@
         <a routerLink="/dymaxion" i18n>Map</a>
         <a routerLink="/business" i18n>For business</a>
         <a routerLink="/pricing" i18n>Pricing</a>
-        <a routerLink="/create-account" class="welcome-small-create" i18n>Create a LivingWiki</a>
+        @if (isSignedIn()) {
+          <a routerLink="/home" class="welcome-small-create" i18n>Home</a>
+        } @else {
+          <a routerLink="/create-account" class="welcome-small-create" i18n>Create a LivingWiki</a>
+        }
       </div>
       <div class="welcome-tools">
         <app-language-switcher />
         <app-theme-toggle />
         <app-account-menu signInClass="inline-flex items-center font-semibold text-sm px-2 py-2 whitespace-nowrap hover:underline" />
-        <a routerLink="/create-account" class="welcome-create"><span i18n>Create a LivingWiki</span><span aria-hidden="true">↗</span></a>
+        @if (isSignedIn()) {
+          <a routerLink="/home" class="welcome-create"><span i18n>Home</span><span aria-hidden="true">↗</span></a>
+        } @else {
+          <a routerLink="/create-account" class="welcome-create"><span i18n>Create a LivingWiki</span><span aria-hidden="true">↗</span></a>
+        }
         <button #menuTrigger type="button" class="welcome-trigger" (click)="menuOpen.set(!menuOpen())" aria-controls="welcome-links" [attr.aria-expanded]="menuOpen()" aria-label="Open menu" i18n-aria-label>
           <span class="material-symbols-outlined" aria-hidden="true">{{menuOpen() ? 'close' : 'menu'}}</span>
         </button>
@@ -762,10 +771,7 @@
       </picture>
       <div class="welcome-copy">
         <div class="welcome-crest" aria-hidden="true">
-          <svg width="86" height="34" viewBox="0 0 86 34" stroke="currentColor" fill="none" stroke-width="1.4" stroke-linecap="round">
-            <path d="M2 25h82m-63 4h44m-30 4h16M30 25a13 13 0 0 1 26 0"/>
-            <path d="M43 2v6m-9-4 2 5m-9-1 4 5m-9 2 6 3m-11 2 9 2M52 4l-2 5m9-1-4 5m9 2-6 3m11 2-9 2"/>
-          </svg>
+          <span></span>
         </div>
         <h1 id="welcome-heading"><span i18n>Find what </span><em i18n>lights you up.</em></h1>
         <p class="welcome-deck" i18n>

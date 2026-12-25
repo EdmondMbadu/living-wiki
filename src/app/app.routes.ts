@@ -12,6 +12,12 @@ const loadLegalComponent = () => import('./legal/legal').then((m) => m.LegalComp
 const loadLibraryComponent = () => import('./library/library').then((m) => m.LibraryComponent);
 const loadWikiComponent = () => import('./wiki/wiki').then((m) => m.WikiComponent);
 
+const publicLandingPage = {
+  component: PublicWikisComponent,
+  title: $localize`Public Wikis | LivingWiki`,
+  data: { frontPage: true },
+};
+
 export const routes: Routes = [
   {path:'mastermind-review/:sessionId',loadComponent:()=>import('./mastermind/mastermind-workspace').then(m=>m.MastermindWorkspace),title:'Your private Mastermind review | LivingWiki'},
   {path:'my-reviews',loadComponent:()=>import('./mastermind/mastermind-workspace').then(m=>m.MastermindWorkspace),title:'My private reviews | LivingWiki'},
@@ -41,7 +47,8 @@ export const routes: Routes = [
   { path: 'teams/:teamId', loadComponent: () => import('./teams/teams').then(m => m.TeamsComponent), canActivate: [authGuard], title: $localize`Team workspace | LivingWiki` },
   { path: 'teams', loadComponent: () => import('./teams/teams').then(m => m.TeamsComponent), canActivate: [authGuard], title: $localize`My teams | LivingWiki` },
   { path: 'team/:slug', loadComponent: () => import('./teams/teams').then(m => m.TeamsComponent), title: $localize`Real estate team | LivingWiki` },
-  { path: '', component: PublicWikisComponent, title: $localize`Public Wikis | LivingWiki` },
+  { path: '', ...publicLandingPage },
+  { path: 'public-wikis', ...publicLandingPage },
   { path: 'all-cities', component: PublicWikisComponent, title: $localize`All Cities | LivingWiki`, data: { directoryPage: true } },
   {
     path: 'mastermind/pricing',
@@ -248,7 +255,6 @@ export const routes: Routes = [
   },
   { path: 'wiki/:slug', loadComponent: loadWikiComponent, title: $localize`Public Wiki | LivingWiki` },
   { path: 'wiki', loadComponent: loadWikiComponent, title: $localize`Wiki | LivingWiki`, canActivate: [authGuard] },
-  { path: 'public-wikis', component: PublicWikisComponent, title: $localize`Public Wikis | LivingWiki` },
   {
     path: 'profile',
     loadComponent: () => import('./profile/profile').then((m) => m.ProfileComponent),

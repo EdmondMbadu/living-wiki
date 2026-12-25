@@ -7333,6 +7333,8 @@
     "boardTranslationProgress": "{$INTERPOLATION} अनुभागों का अनुवाद पूरा (कुल {$INTERPOLATION_1} अनुभाग)।",
     "cardNotesSpokenLabel": "नोट्स / पढ़कर सुनाया जाने वाला टेक्स्ट",
     "duplicateBoardMenu": "डुप्लिकेट बोर्ड",
+    "signInIntro": "जहाँ आपने छोड़ा था, वहीं से आगे बढ़ने के लिए साइन इन करें।",
+    "signInWelcome": "फिर से {$START_EMPHASISED_TEXT}स्वागत है।{$CLOSE_EMPHASISED_TEXT}",
     "languageSwitcher.menuLabel": "भाषाएँ",
     "listingPhotoUploadRights": "अपलोड करके, आप इन तस्वीरों की पुष्टि करते हैं या उन्हें अपलोड करने, प्रक्रिया करने और सार्वजनिक रूप से साझा करने की अनुमति देते हैं। TalkThru किसी के अधिकारों या गोपनीयता का उल्लंघन किए बिना।",
     "listingPhotoUploadRightsTitle": "अपलोड करने से पहले",

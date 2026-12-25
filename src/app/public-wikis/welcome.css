@@ -1,72 +1,7 @@
-.front-page {
-  --ink: #133d31;
-  --leaf: #22644c;
-  --paper: #fcfaf4;
-  --page-card: #fffefb;
-  --rule: #dbe0d5;
-  --hint: #55695f;
-  --serif: WelcomeReader, Georgia, serif;
-  background: var(--paper);
-  color: var(--ink);
-  font:
-    400 16px/1.5 Inter,
-    Arial,
-    sans-serif;
-}
-:host-context([data-theme='dark']) .front-page {
-  --ink: #eff6ee;
-  --leaf: #a6ddc0;
-  --paper: #10231f;
-  --page-card: #19342c;
-  --rule: #365248;
-  --hint: #b2c6be;
-}
-.front-page :is(button, a, select) {
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.front-page :is(button, a, select):focus-visible {
-  outline: 3px solid #ca943a;
-  outline-offset: 3px;
-}
-.welcome-nav {
-  position: sticky;
-  top: 0;
-  z-index: 60;
-  background: var(--page-card);
-  border-bottom: 1px solid #3c594221;
-  font-size: 14px;
-  font-weight: 500;
-}
-.welcome-width,
 .welcome-links,
-.welcome-tools,
-.welcome-brand,
 .welcome-create {
   display: flex;
   align-items: center;
-}
-.welcome-width {
-  margin: auto;
-  width: min(92%, 1420px);
-  min-height: 78px;
-  gap: clamp(28px, 5vw, 86px);
-}
-.welcome-brand {
-  gap: 9px;
-  font: 600 27px/1 var(--serif);
-  letter-spacing: -1.1px;
-}
-.welcome-brand img {
-  object-fit: contain;
-  width: 47px;
-  height: 47px;
-}
-.welcome-brand span {
-  padding-top: 6px;
-}
-.welcome-brand b {
-  color: var(--leaf);
 }
 .welcome-links {
   gap: clamp(20px, 2.45vw, 40px);
@@ -78,10 +13,6 @@
   text-decoration: underline;
   text-decoration-color: #bc974b;
   text-underline-offset: 7px;
-}
-.welcome-tools {
-  margin-inline-start: auto;
-  gap: 12px;
 }
 .welcome-create {
   gap: 12px;
@@ -141,23 +72,6 @@
 .welcome-copy {
   max-width: 1100px;
   margin: auto;
-}
-.welcome-crest {
-  color: #b17f2f;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 14px;
-}
-.welcome-crest:before,
-.welcome-crest:after {
-  content: '';
-  height: 1px;
-  width: 46px;
-  background: linear-gradient(90deg, transparent, #c89c50);
-}
-.welcome-crest:after {
-  transform: scaleX(-1);
 }
 .welcome-hero h1 {
   font: 400 clamp(60px, 6.1vw, 104px) / 1.02 var(--serif);
@@ -602,17 +516,6 @@
   }
 }
 @media (max-width: 1240px) {
-  .welcome-width {
-    gap: 25px;
-  }
-  .welcome-brand {
-    font-size: 24px;
-    gap: 6px;
-  }
-  .welcome-brand img {
-    width: 40px;
-    height: 40px;
-  }
   .welcome-links {
     gap: 22px;
   }
@@ -645,14 +548,6 @@
   }
 }
 @media (max-width: 1010px) {
-  .welcome-width {
-    width: 92%;
-    min-height: 68px;
-    flex-wrap: nowrap;
-  }
-  .welcome-tools {
-    gap: 10px;
-  }
   .welcome-trigger {
     display: grid;
     place-items: center;
@@ -755,13 +650,10 @@
     display: block;
     color: var(--leaf);
   }
-  .welcome-width {
-    gap: 5px;
-  }
   .welcome-hero {
     padding: 26px 4% 140px;
   }
-  .welcome-crest svg {
+  .welcome-crest > span {
     height: 28px;
   }
   .welcome-hero h1 {
@@ -810,21 +702,6 @@
   }
 }
 @media (max-width: 620px) {
-  .welcome-width {
-    width: 94%;
-    min-height: 64px;
-  }
-  .welcome-brand {
-    font-size: 22px;
-    gap: 4px;
-  }
-  .welcome-brand img {
-    width: 35px;
-    height: 35px;
-  }
-  .welcome-tools {
-    gap: 4px;
-  }
   .welcome-trigger {
     min-width: 30px;
   }
@@ -961,16 +838,6 @@
   }
 }
 @media (max-width: 360px) {
-  .welcome-brand img {
-    width: 28px;
-  }
-  .welcome-brand {
-    font-size: 19px;
-    gap: 2px;
-  }
-  .welcome-tools {
-    gap: 0;
-  }
   .welcome-sort span:first-child {
     display: none;
   }
@@ -994,9 +861,6 @@
   }
 }
 
-.welcome-brand img {
-  mix-blend-mode: multiply;
-}
 .welcome-picamo img {
   display: block;
   width: 100%;
@@ -1033,12 +897,6 @@
 .front-page .public-custom-wikis p a {
   font-weight: 600;
 }
-:host-context([data-theme='dark']) .welcome-brand img {
-  mix-blend-mode: normal;
-  border-radius: 50%;
-  background: #fffef5;
-  padding: 3px;
-}
 :host-context([data-theme='dark']) .welcome-hero {
   background: #01282c;
   color: #fff9e8;
@@ -1049,7 +907,7 @@
 :host-context([data-theme='dark']) .welcome-deck {
   color: #e6f0e8;
 }
-:host-context([data-theme='dark']) :is(.welcome-crest, .welcome-hero em) {
+:host-context([data-theme='dark']) .welcome-hero em {
   color: #ffd790;
 }
 :host-context([data-theme='dark']) .welcome-create {

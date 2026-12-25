@@ -7333,6 +7333,8 @@
     "boardTranslationProgress": "已翻译 {$INTERPOLATION} / {$INTERPOLATION_1} 个文本部分。",
     "cardNotesSpokenLabel": "备注／朗读文本",
     "duplicateBoardMenu": "复制板",
+    "signInIntro": "登录后，继续上次的探索。",
+    "signInWelcome": "欢迎{$START_EMPHASISED_TEXT}回来。{$CLOSE_EMPHASISED_TEXT}",
     "languageSwitcher.menuLabel": "语言",
     "listingPhotoUploadRights": "通过上传,您确认您拥有这些照片,或者有上传、处理和公开分享这些照片的许可,而不会侵犯任何人的权利或隐私。",
     "listingPhotoUploadRightsTitle": "在上传前",

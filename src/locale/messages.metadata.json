@@ -29327,6 +29327,14 @@
     "source": "Duplicate board",
     "file": "src/app/boards/boards.html"
   },
+  "signInIntro": {
+    "source": "Sign in to pick up where you left off.",
+    "file": "src/app/sign-in/sign-in.html"
+  },
+  "signInWelcome": {
+    "source": "Welcome {$START_EMPHASISED_TEXT}back.{$CLOSE_EMPHASISED_TEXT}",
+    "file": "src/app/sign-in/sign-in.html"
+  },
   "languageSwitcher.menuLabel": {
     "source": "Languages",
     "file": "src/app/language-switcher/language-switcher.html"

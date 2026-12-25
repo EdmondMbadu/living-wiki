@@ -7333,6 +7333,8 @@
     "boardTranslationProgress": "{$INTERPOLATION} 件を翻訳済み（全 {$INTERPOLATION_1} 件）。",
     "cardNotesSpokenLabel": "メモ／読み上げテキスト",
     "duplicateBoardMenu": "ボードを複製",
+    "signInIntro": "ログインして前回の続きから始めましょう。",
+    "signInWelcome": "{$START_EMPHASISED_TEXT}おかえりなさい。{$CLOSE_EMPHASISED_TEXT}",
     "languageSwitcher.menuLabel": "言語",
     "listingPhotoUploadRights": "写真をアップロードすることで、写真を所有しているか、他者の権利やプライバシーを侵害せずにTalkThruでアップロード、処理、公開する許可を得ていることを確認します。",
     "listingPhotoUploadRightsTitle": "アップロードする前に",

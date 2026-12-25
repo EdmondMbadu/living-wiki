@@ -7333,6 +7333,8 @@
     "boardTranslationProgress": "Переведено {$INTERPOLATION} из {$INTERPOLATION_1} разделов текста.",
     "cardNotesSpokenLabel": "Заметки / текст для озвучивания",
     "duplicateBoardMenu": "Дублирующая доска",
+    "signInIntro": "Войдите, чтобы продолжить с того места, где остановились.",
+    "signInWelcome": "С {$START_EMPHASISED_TEXT}возвращением!{$CLOSE_EMPHASISED_TEXT}",
     "languageSwitcher.menuLabel": "Языки",
     "listingPhotoUploadRights": "Загружая, вы подтверждаете, что владеете этими фотографиями или имеете разрешение на загрузку, обработку и публичное распространение их в вашей сети. TalkThru Не нарушая ничьих прав или приватности.",
     "listingPhotoUploadRightsTitle": "Прежде чем загружать",
