@@ -7403,6 +7403,10 @@
     "6634231960955145278": "楽曲",
     "4830155644263940201": "{$START_TAG_SPAN}assignment{$CLOSE_TAG_SPAN} インタビューカード",
     "includeCommunitySummaryCard": "コミュニティの声をまとめた会話カードを追加",
-    "communitySummaryCardHint": "もう1枚のカードがテキストや音声で質問に答えます。参加者が回答を確定するたびに内容が更新されます。"
+    "communitySummaryCardHint": "もう1枚のカードがテキストや音声で質問に答えます。参加者が回答を確定するたびに内容が更新されます。",
+    "chooseCharacter": "誰に会いたいですか？",
+    "characterCallHint": "AIキャラクターと音声やテキストで会話できます。",
+    "aiCharacter": "AIキャラクター",
+    "switchCharacter": "キャラクターを変更"
   }
 }

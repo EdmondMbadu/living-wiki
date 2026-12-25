@@ -3,7 +3,7 @@ import { publishAlterEgo, removeAlterEgoPublication, publicationRemovalUrl } fro
 import { readAlterEgoDesignReference, generateAlterEgoArtwork } from './alter-ego-design';
 import { alterEgoPalette, type AlterEgoPalette } from './alter-ego-design-model';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { Timestamp, FieldValue } from 'firebase-admin/firestore';
+import { Timestamp, FieldValue, type DocumentSnapshot } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
@@ -15,7 +15,7 @@ import Attachment from '@sendgrid/helpers/classes/attachment';
 import * as logger from 'firebase-functions/logger';
 import { db, storage } from './firebase';
 import { geminiApiKey, generateBoardCardImageAsset } from './gemini';
-import { loadTalkingCardAtlas, boardGrantsTalkingCardAccess } from './talking-card-access';
+import { loadTalkingCardAtlas, boardGrantsTalkingCardAccess, talkingCardBoard } from './talking-card-access';
 import { sendApplicationEmail } from './email-config';
 import { safeRecapHttpsUrl } from './real-estate-talking-card-recap';
 import {
@@ -291,9 +291,9 @@ export const saveAlterEgoInterview = onCall(
   },
 );
 /** Called by the existing voice session factory; validates the private photo gate server-side. */
-export async function alterEgoVoiceContext(data: Data, uid: string | null): Promise<string | null> {
+export async function alterEgoVoiceContext(data: Data, uid: string | null, placement?: DocumentSnapshot): Promise<string | null> {
   if (!data || !id(data.boardId) || !id(data.cardId)) return null;
-  const board = (await db.collection('boards').doc(data.boardId).get()).data();
+  const board = await talkingCardBoard(data.boardId, placement);
   const c = findCard(board?.cards, data.cardId);
   if (!c?.conversation?.alterEgo) return null;
   const t = await target(data, uid);

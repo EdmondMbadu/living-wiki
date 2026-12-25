@@ -17,7 +17,9 @@ import {
         (click)="open.set(!open())"
         [disabled]="busy()"
       >
-        ↔ Change guide on this board
+        @if (characterCall()) {
+          <span aria-hidden="true">↔&nbsp;</span><span i18n="@@switchCharacter">Switch character</span>
+        } @else { ↔ Change guide on this board }
       </button>
       @if (open()) {
         <section aria-label="Guides on this board">
@@ -194,6 +196,7 @@ import {
   ],
 })
 export class TalkingCardSwitcher {
+  readonly characterCall = input(false);
   readonly peers = input<TalkingCardPeer[]>([]);
   readonly proposal = input<TalkingCardTransferProposal | null>(null);
   readonly busy = input(false);

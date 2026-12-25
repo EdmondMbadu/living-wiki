@@ -7403,6 +7403,10 @@
     "6634231960955145278": "歌曲",
     "4830155644263940201": "{$START_TAG_SPAN}assignment{$CLOSE_TAG_SPAN} 访谈卡",
     "includeCommunitySummaryCard": "添加社区意见汇总对话卡",
-    "communitySummaryCardHint": "第二张卡片可通过文字或语音回答问题，并在参与者确认答复后自动更新。"
+    "communitySummaryCardHint": "第二张卡片可通过文字或语音回答问题，并在参与者确认答复后自动更新。",
+    "chooseCharacter": "你想见谁？",
+    "characterCallHint": "通过语音或文字与 AI 角色交谈。",
+    "aiCharacter": "AI 角色",
+    "switchCharacter": "切换角色"
   }
 }

@@ -7403,6 +7403,10 @@
     "6634231960955145278": "Brano",
     "4830155644263940201": "{$START_TAG_SPAN}assignment{$CLOSE_TAG_SPAN} Scheda intervista",
     "includeCommunitySummaryCard": "Includi una scheda parlante con la sintesi della comunità",
-    "communitySummaryCardHint": "Una seconda scheda risponde alle domande per iscritto o a voce e si aggiorna quando le persone confermano le risposte."
+    "communitySummaryCardHint": "Una seconda scheda risponde alle domande per iscritto o a voce e si aggiorna quando le persone confermano le risposte.",
+    "chooseCharacter": "Chi vorresti incontrare?",
+    "characterCallHint": "Parla o scrivi a un personaggio IA.",
+    "aiCharacter": "Personaggio IA",
+    "switchCharacter": "Cambia personaggio"
   }
 }

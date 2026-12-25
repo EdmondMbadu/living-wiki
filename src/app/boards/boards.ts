@@ -18,6 +18,8 @@ import { VoiceCreditsService } from '../voice-credits.service';
 import { normalizeSponsorship, resolveSponsorship, type Sponsorship } from '../../../functions/src/talking-card-sponsorship';
 import { BoardTranslationCache, boardTranslationSourceSignature, mergeBoardTranslationProgress } from './board-translation-cache';
 import { contentLanguageDetails, contentLanguageForLocale } from '../../../functions/src/content-language';
+import { CharacterShowcase } from './character-showcase';
+import { VEGAS_SHOWCASE_ID, vegasOpening } from './vegas-showcase';
 import { LiveLanguageDialogComponent } from './live-language-dialog';
 import { LiveTranslationQueue } from './live-translation-queue';
 import { LIVE_LANGUAGE_STORAGE_KEY, liveLanguageEntry } from './live-language';
@@ -1772,7 +1774,7 @@ type BoardLoadContext = {
 @Component({
   selector: 'app-boards',
   providers: [BoardSoulStore],
-  imports: [BoardSoul, PanelRoom, MastermindBuilder, MastermindDrafts, MastermindEntry, MastermindWorkspace, AlterEgoBoardCollection, StudioVoiceDesigner, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, InterviewGuest, CommunitySetup, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
+  imports: [BoardSoul, PanelRoom, MastermindBuilder, MastermindDrafts, MastermindEntry, MastermindWorkspace, AlterEgoBoardCollection, StudioVoiceDesigner, CharacterShowcase, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, InterviewGuest, CommunitySetup, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
   templateUrl: './boards.html',
   styleUrls: ['../teams/team-board-context.css', './boards.css', './boards-mobile-create.css', './tour-experience.css', './board-wizard-drafts.css', './board-wizard-media-mode.css', './board-narration-style.css', './board-wizard-redesign.css', './real-estate-wizard-modal.css', './card-image-tools.css', './card-editor.css', './wizard-card-editor.css', './youtube-video.css', './board-live-entry.css', './board-learning.css', './tour-order.css', './tour-stop-editor.css', './stack-audio.css', './stack-voice.css', './stack-script.css', './stack-listing-groups.css', './listing-contact-card.css', './listing-talking-card.css', './card-type-chooser.css', './stack-cover-final.css', './stack-doc-export.css', './stack-studio-redesign.css', './board-city-tag.css', './board-custom-link.css', './nearby-gems-gallery.css', './talking-card.css', './board-settings.css', './live-language.css', './talk-drop/board-talk-drop.css', '../library-page.css', './board-profile.css'],
 })
@@ -2463,6 +2465,21 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   readonly selectedBoardId = signal<string | null>(null);
   readonly requestedCardId = signal<string | null>(null);
   private cardLiveRouteKey = '';
+  protected readonly fullBoardView = signal(false);
+  protected readonly showcaseCharacters = computed(() => {
+    const board = this.selectedBoard();
+    if (board?.id !== VEGAS_SHOWCASE_ID || this.fullBoardView() || this.requestedCardId()
+      || !isLinkReadableVisibility(board.visibility) || board.teamDraft) return [];
+    return board.cards.filter(card => !card.authorOnly && !card.tags.includes('author-only') && this.isTalkingCard(card));
+  });
+  protected prepareCharacter(card: Pick<BoardCard, 'id'>): void {
+    void import('@elevenlabs/client').catch(() => undefined);
+    const board = this.selectedBoard();
+    const avatar = board?.cards.find(item => item.id === card.id)?.conversation?.atlasId;
+    if (!board || !avatar || !isLinkReadableVisibility(board.visibility)) return;
+    this.atlasService.prepareGuestAvatar(avatar, board.id, card.id);
+  }
+  private pendingConversationRoute = '';
   readonly stackNarrationNeedsGesture = signal(false);
   readonly cardShareTarget = signal<{ boardId: string; cardId?: string } | null>(null);
   readonly publicOwnerKey = signal<string | null>(null);
@@ -2692,6 +2709,14 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   readonly talkingConversationLanguage = computed(() => this.talkingConversationCard()?.conversation?.event
     ? this.requestedEventLanguage() || this.boardSpeechLanguage()
     : this.boardSpeechLanguage());
+  protected readonly talkingConversationOpening = computed(() => {
+    const card = this.talkingConversationCard();
+    const opening = card?.conversation?.openingMessage ?? '';
+    const board = this.originalSelectedBoard();
+    if (board?.id !== VEGAS_SHOWCASE_ID || !card) return opening;
+    const source = board.cards.find(item => item.id === card.id)?.conversation?.openingMessage;
+    return source ? vegasOpening(source, this.talkingConversationLanguage(), opening) : opening;
+  });
   readonly talkingConversationContact = computed(() => {
     const card = this.talkingConversationCard();
     const board = this.talkingConversationBoard();
@@ -4360,6 +4385,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       this.requestedCardId.set(params.get('card'));
       const view = params.get('view') ?? params.get('stack');
       const wantsFriends = params.get('friends') === '1';
+      this.fullBoardView.set(view === 'cards' || wantsFriends || !!params.get('community') || !!params.get('studio'));
       const wantsStack = view === 'stack' || view === 'reel'
         || (!!this.requestedCardId() && this.cardLiveRouteKey === `${this.selectedBoard()?.id}:${this.requestedCardId()}`);
       if (params.get('create') === 'gems' && !this.nearbyGemsQueryConsumed) {
@@ -4373,7 +4399,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
           this.openRequestedPersonalWizard(requestedCreate!);
         });
       }
-      this.stackAutoplayRequested.set(params.get('autoplay') === '1');
+      this.stackAutoplayRequested.set(!this.requestedCardId() && params.get('autoplay') === '1');
       this.stackStudioDirectRequested = params.get('studio') === 'video';
       if (!this.stackStudioDirectRequested) {
         this.stackStudioDirectOpenedFor = '';
@@ -15342,9 +15368,9 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       : frame.kind === 'handoff' ? [frame.card.id, frame.nextCard.id] : [''];
   }
 
-  private initializeLiveLanguage(): void {
+  private initializeLiveLanguage(directConversation = false): void {
     const board = this.originalSelectedBoard();
-    if (!board || !this.isBrowser || this.liveLanguageBoardId === board.id) return;
+    if (!board || !this.isBrowser || (!directConversation && this.liveLanguageBoardId === board.id)) return;
     this.liveLanguageBoardId = board.id;
     this.boardTranslationRun += 1;
     this.boardTranslationRequestKey = '';
@@ -15352,10 +15378,11 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     try { saved = window.localStorage.getItem(LIVE_LANGUAGE_STORAGE_KEY) ?? saved; } catch { /* Private browsing may disable storage. */ }
     const routeLanguage = supportedLocale(this.localeId).language;
     const explicit = this.route.snapshot.queryParamMap.get('contentLang') ?? (routeLanguage === 'en' ? null : routeLanguage);
-    const entry = liveLanguageEntry({ saved, explicit, ask: board.askVisitorLanguage === true });
+    const entry = liveLanguageEntry({ saved, explicit, ask: directConversation || board.askVisitorLanguage === true });
     this.syncBoardTranslationLanguage(entry.translate ? entry.language : 'original');
     this.liveLanguageFirstVisit.set(entry.prompt);
-    this.liveLanguageInitial.set(entry.prompt ? contentLanguageForLocale(navigator.language) ?? 'en' : entry.language);
+    this.liveLanguageInitial.set(entry.prompt && !isBoardTranslationLanguage(explicit)
+      ? contentLanguageForLocale(navigator.language) ?? 'en' : entry.language);
     if (entry.prompt) {
       this.stopStackPlayback();
       this.liveLanguageOpen.set(true);
@@ -15388,6 +15415,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   }
 
   dismissLiveLanguage(): void {
+    this.pendingConversationRoute = '';
     const resume = this.liveLanguageWasPlaying;
     this.liveLanguageOpen.set(false);
     this.liveLanguageWasPlaying = false;
@@ -15396,14 +15424,14 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   }
 
   selectLiveLanguage(language: BoardTranslationLanguage): void {
-    const resume = this.liveLanguageFirstVisit() || this.liveLanguageWasPlaying;
+    const resume = !this.pendingConversationRoute && (this.liveLanguageFirstVisit() || this.liveLanguageWasPlaying);
     this.liveConfirmedLanguage = language;
     try {
       window.localStorage.setItem(LIVE_LANGUAGE_STORAGE_KEY, language);
       const siteLocale = SUPPORTED_LOCALES.find((locale) => locale.language === language);
       if (siteLocale) window.localStorage.setItem(LOCALE_STORAGE_KEY, siteLocale.id);
     } catch { /* The choice still applies for this visit. */ }
-    void this.unlockStackNarrationAudio();
+    if (!this.pendingConversationRoute) void this.unlockStackNarrationAudio();
     this.syncBoardTranslationLanguage(language);
     this.liveLanguageOpen.set(false);
     this.liveLanguageWasPlaying = false;
@@ -15495,15 +15523,19 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     this.boardTranslationError.set(null);
     this.boardTranslationLoading.set(!!language && !this.boardTranslationReady());
     try {
+      // A reviewed opening can be spoken while the remaining captions load.
+      this.openPendingConversation();
       if (language) await Promise.all(ids.map((id) => this.prepareLiveCard(id)));
       if (!current()) return;
       this.boardTranslationLoading.set(false);
       if (this.selectedBoard()) this.applyStackCoverState(this.selectedBoard()!);
+      this.openPendingConversation();
       if (this.liveResumePlayback) {
         this.liveResumePlayback = false;
         if (this.stackPlaying()) this.syncStackNarrationAfterFrameChange({ autoAdvance: true });
         else this.startStackPlayback();
       }
+      if (this.requestedCardId() && this.requestedCardId() === this.talkingConversationCardId()) return;
       // Warm audio without playing it; existing audio authorization and dedupe remain in place.
       this.warmLiveFrameAudio(this.stackCurrentFrame());
       const next = this.stackFrameAtIndex(Math.min(this.stackFrameIndex() + 1, this.stackFrameCount() - 1));
@@ -15522,6 +15554,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   }
 
   private warmLiveFrameAudio(frame: StackFrame): void {
+    if (frame.kind === 'card' && this.isTalkingCard(frame.card)) return;
     if (this.boardTranslationTarget() && !this.liveFrameTranslationIds(frame).every((id) => !!this.liveCardTranslations()[id])) return;
     const tour = this.stackTourFrameFromStackFrame(frame);
     if (!tour) return;
@@ -15611,12 +15644,19 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     });
   }
 
+  private hasReviewedOpening(language: BoardTranslationLanguage): boolean {
+    const board = this.originalSelectedBoard();
+    if (board?.id !== VEGAS_SHOWCASE_ID) return false;
+    const source = board.cards.find(card => card.id === this.requestedCardId())?.conversation?.openingMessage;
+    return !!source && !!vegasOpening(source, language, '');
+  }
+
   private syncBoardTranslationLanguage(contentLanguage: string | null): void {
     // Team working copies must remain editable in their authored language.
     const requested = boardTranslationLanguageForRoute(
       contentLanguage, this.teamContextId() ? 'en-US' : this.localeId,
     );
-    const target = requested === 'en' && this.originalBoardIsEnglish() ? null : requested;
+    const target = requested === 'en' && (this.originalBoardIsEnglish() || this.hasReviewedOpening('en')) ? null : requested;
     if (target === this.boardTranslationTarget()
       && (target || (!this.boardTranslationError() && !this.boardTranslationLoading() && !this.boardTranslationResult()))) return;
     this.boardTranslationAbort?.abort();
@@ -20289,6 +20329,10 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   private syncRequestedCardRoute(): void {
     const cardId = this.requestedCardId();
     const board = this.selectedBoard();
+    if (this.cardLiveRouteKey && this.cardLiveRouteKey !== `${board?.id}:${cardId}`) {
+      this.pendingConversationRoute = '';
+      if (this.talkingConversationSurface() === 'live') this.closeTalkingCardConversation();
+    }
     if (!cardId) {
       this.cardLiveRouteKey = '';
       this.stackNarrationNeedsGesture.set(false);
@@ -20323,7 +20367,16 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     if (this.isTalkingCard(card)) {
       this.stackTourNarrationConsent.set(false);
       this.stackNarrationNeedsGesture.set(false);
-      if (card.conversation?.event || card.conversation?.interview || card.conversation?.communitySummary) untracked(() => this.openTalkingCardConversation(card, undefined, 'live'));
+      if (card.conversation?.event || card.conversation?.interview || card.conversation?.communitySummary) {
+        untracked(() => this.openTalkingCardConversation(card, undefined, 'live'));
+      } else if (this.isBrowser && !card.conversation?.alterEgo) {
+        // Install the SDK's iOS audio unlock listener before the language/terms
+        // gesture. Importing the client does not request microphone access.
+        this.prepareCharacter(card);
+        this.pendingConversationRoute = routeKey;
+        this.initializeLiveLanguage(true);
+        this.openPendingConversation();
+      }
       return;
     }
     this.stackTourNarrationConsent.set(true);
@@ -20331,6 +20384,23 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     // audio really starts; tapping it unlocks the narrator on this same card.
     this.stackNarrationNeedsGesture.set(true);
     this.startStackPlayback();
+  }
+
+  // Consume a link once, only on its own frame and with its translated greeting.
+  // Dismissing the chooser or leaving the frame cancels the automatic call.
+  private openPendingConversation(): void {
+    if (!this.pendingConversationRoute) return;
+    const frame = this.stackCurrentFrame();
+    if (!this.stackDirectView() || frame.kind !== 'card'
+      || this.pendingConversationRoute !== `${this.selectedBoard()?.id}:${frame.card.id}`
+      || this.requestedCardId() !== frame.card.id) {
+      this.pendingConversationRoute = '';
+      return;
+    }
+    const language = this.boardTranslationTarget();
+    if (this.liveLanguageOpen() || (language && !this.boardTranslationReady() && !this.hasReviewedOpening(language))) return;
+    this.pendingConversationRoute = '';
+    untracked(() => this.openTalkingCardConversation(frame.card, undefined, 'live'));
   }
 
   private syncStackDirectView(options: { deferPlayback?: boolean } = {}): void {
@@ -20355,7 +20425,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       }
     }
     this.stackStudioOpen.set(false);
-    if (options.deferPlayback) return;
+    if (options.deferPlayback || this.requestedCardId()) return;
     if (this.boardTranslationTarget() && !this.boardTranslationReady()) return;
     if (this.stackAutoplayRequested() || this.stackNarrationSession.isUnlocked()) {
       this.stackTourNarrationConsent.set(true);
@@ -23569,7 +23639,15 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     }
 
     try {
-      await this.loadNextBoardPage(loadSequence, true);
+      // A scanned character link needs just its board. Keep gallery pagination
+      // for gallery navigation, or as a fallback if the direct lookup misses.
+      const linkedCardId = !publicOwnerRouteActive && boardId && this.route.snapshot.queryParamMap.get('card');
+      const directBoard = linkedCardId && priorityRouteLookup ? (await priorityRouteLookup).board : null;
+      if (loadSequence !== this.boardLoadSequence) return;
+      if (!directBoard || !linkedCardId || !isLinkReadableVisibility(directBoard.visibility)
+        || !this.isTalkingCard(directLiveCard(directBoard.cards, linkedCardId))) {
+        await this.loadNextBoardPage(loadSequence, true);
+      }
       if (loadSequence !== this.boardLoadSequence) return;
 
       let loaded = this.boards();

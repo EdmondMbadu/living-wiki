@@ -545,3 +545,42 @@
 }
 .has-discussion:has(> app-card-progress) { grid-template-rows: auto auto auto auto auto minmax(0, 1fr); }
 .has-discussion .talking-chat__text-experience { overflow-y: auto; }
+
+.is-character-call .talking-chat__header { gap: .4rem .75rem; padding-block: max(.85rem, env(safe-area-inset-top)) .5rem; }
+.is-character-call .talking-chat__heading { gap: .55rem; flex-basis: calc(100% - 4rem); }
+.is-character-call .talking-chat__eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .65rem;
+  color: var(--text);
+  font: 400 1.55rem/1.15 WelcomeReader, Georgia, serif;
+  letter-spacing: -.025em;
+  text-transform: none;
+}
+.is-character-call .talking-chat__eyebrow span {
+  color: var(--muted);
+  font: 700 .67rem/1.3 system-ui, sans-serif;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.is-character-call .talking-chat__memory { flex: 1 1 auto; margin-top: 0; align-self: center; }
+.is-character-call .talking-chat__memory-panel { width: min(24rem, 85vw); }
+.is-character-call .talking-chat__header > app-talking-card-switcher { flex: 0 1 auto; margin-top: 0; }
+.is-character-call .has-transcript .talking-chat__call-actions { justify-content: flex-start; }
+.is-character-call .talking-chat__voice-stage { padding-block: .65rem; }
+@media (min-height: 700px) {
+  .is-character-call .has-transcript .talking-chat__presence { width: 8rem; height: 8rem; }
+  .is-character-call .has-transcript .talking-chat__portrait-frame { width: 6.6rem; height: 6.6rem; }
+  .is-character-call .has-transcript .talking-chat__voice-stage { gap: 1rem; }
+}
+@media (max-width: 380px), (max-height: 700px) {
+  .is-character-call .talking-chat__eyebrow { font-size: 1.2rem; }
+  .is-character-call .talking-chat__header { row-gap: 0; }
+}
+@media (max-height: 640px) {
+  .is-character-call .talking-chat__header { padding-block: .35rem; }
+  .is-character-call .talking-chat__heading { gap: .15rem; }
+  .is-character-call .talking-chat__voice-stage { padding-block: .25rem; }
+  .is-character-call .talking-chat__mode-switch { margin-bottom: .25rem; }
+}

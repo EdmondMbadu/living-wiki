@@ -7403,6 +7403,10 @@
     "6634231960955145278": "Canción",
     "4830155644263940201": "{$START_TAG_SPAN}assignment{$CLOSE_TAG_SPAN} Tarjeta de entrevista",
     "includeCommunitySummaryCard": "Incluir una tarjeta parlante con el resumen de la comunidad",
-    "communitySummaryCardHint": "Una segunda tarjeta responde preguntas por texto o voz y se actualiza cuando las personas confirman sus respuestas."
+    "communitySummaryCardHint": "Una segunda tarjeta responde preguntas por texto o voz y se actualiza cuando las personas confirman sus respuestas.",
+    "chooseCharacter": "¿A quién te gustaría conocer?",
+    "characterCallHint": "Habla con un personaje de IA por voz o texto.",
+    "aiCharacter": "Personaje de IA",
+    "switchCharacter": "Cambiar de personaje"
   }
 }

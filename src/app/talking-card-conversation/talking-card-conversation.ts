@@ -510,6 +510,9 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly contactPhoneHref = input('');
   readonly contactEmailHref = input('');
   readonly publicVoiceCredits = input(false);
+  readonly directEntry = input(false);
+  readonly preparingDirectVoice = signal(false);
+  private entryConsent: Promise<boolean> | null = null;
   readonly surface = input<'board' | 'live'>('board');
   readonly closed = output<void>();
   readonly activity = output<'message' | 'voice_start' | 'voice_end'>();
@@ -1011,6 +1014,11 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.messages.update(rows => [...rows, { id: this.id(), role: 'agent', text: opening }]);
       if (this.guidedSession()) this.recapTranscript.set([{ role: 'agent', text: opening }]);
     }
+    // The policy lookup only needs the visitor identity, not the avatar.
+    // Keep it read-only until the profile, consent and any quote are ready.
+    const earlyPolicy = this.directEntry() && this.publicVoiceCredits() && !arrival
+      && !this.eventGuide() && !this.guidedSession() && !this.communitySummary()
+      ? this.voiceCredits.refresh().catch(() => null) : null;
     let atlas: AtlasItem | null;
     try {
       atlas = await this.atlasService.getTalkingCardAvatar(this.atlasId(), this.boardId(), this.cardId());
@@ -1034,7 +1042,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       return;
     }
     if(this.reviewSession() && this.reviewAutoVoice()){this.conversationMode.set('voice');await this.startVoice();return;}
-    const creditStatus = this.publicVoiceCredits() ? this.voiceCredits.refresh().catch(() => null) : null;
+    const creditStatus = earlyPolicy ?? (this.publicVoiceCredits() ? this.voiceCredits.refresh().catch(() => null) : null);
     if(this.conversationMode() !== 'voice'){
       if(arrival?.handoff?.question){this.lastTransferQuestion=arrival.handoff.question;this.draft.set(arrival.handoff.question);await this.send();}
       return;
@@ -1048,14 +1056,30 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     }
     // Fresh event calls and private experiences keep their existing consent gates.
     if (this.eventGuide() || this.guidedSession()) return;
-    const credits = creditStatus ? await creditStatus : null;
-    if (this.destroyed || this.conversationMode() !== 'voice') return;
-    if (!credits?.enabled || credits.admin) { await this.startVoice(); return; }
+    this.preparingDirectVoice.set(this.directEntry());
     try {
-      const quote = await this.voiceCredits.quote(this.boardId(), this.cardId(), this.anonymousVisitorId());
-      if (!this.destroyed && this.voiceStatus() === 'idle') this.sponsoredQuote.set(quote?.seconds ?? null);
-    } catch (error) {
-      if (!this.destroyed && this.voiceStatus() === 'idle') this.showCreditLimit(error);
+      // Let the guest read the terms while the read-only allowance check runs.
+      // Both checks must finish before requesting voice credentials.
+      if (this.directEntry()) this.entryConsent = this.guestTerms.requestConversation();
+      const credits = creditStatus ? await creditStatus : null;
+      if (this.destroyed || this.conversationMode() !== 'voice' || this.voiceStatus() !== 'idle') return;
+      if (credits?.enabled && !credits.admin) {
+        try {
+          const quote = await this.voiceCredits.quote(this.boardId(), this.cardId(), this.anonymousVisitorId());
+          if (this.destroyed || this.conversationMode() !== 'voice' || this.voiceStatus() !== 'idle') return;
+          this.sponsoredQuote.set(quote?.seconds ?? null);
+          // A shared character link can start sponsored time only. Spending the
+          // visitor's own credits always requires the explicit continuation button.
+          if (!this.directEntry() || !quote || quote.seconds <= 0) return;
+        } catch (error) {
+          if (!this.destroyed && this.voiceStatus() === 'idle') this.showCreditLimit(error);
+          return;
+        }
+      }
+      await this.startVoice();
+    } finally {
+      this.entryConsent = null;
+      this.preparingDirectVoice.set(false);
     }
   }
 
@@ -1366,8 +1390,9 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     if (!atlas || this.transferChecking() || this.transferring() || this.conversationStage() !== 'conversation'
       || this.voiceStatus() === 'connecting' || this.voiceStatus() === 'connected') return;
     if (this.eventGuide() && !this.eventVoiceConsent()) return;
-    if (!await this.guestTerms.requestConversation() || this.destroyed
-      || (this.eventGuide() && this.conversationMode() !== 'voice')
+    const requestedAttempt = this.voiceAttempt;
+    if (!await (this.entryConsent ?? this.guestTerms.requestConversation()) || this.destroyed || requestedAttempt !== this.voiceAttempt
+      || this.conversationMode() !== 'voice' || this.conversationStage() !== 'conversation'
       || this.voiceStatus() === 'connecting' || this.voiceStatus() === 'connected') return;
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       this.voiceStatus.set('error');
@@ -1707,7 +1732,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.errorMessage.set(errorCode === 'functions/failed-precondition' && language !== 'en' && !voiceUnavailable
         ? unavailableByLanguage[language]
         : voiceUnavailable && error instanceof Error ? error.message
-        : this.eventGuide()
+        : this.eventGuide() || this.directEntry()
           ? this.eventVoiceError(error)
           : error instanceof Error ? error.message : $localize`Voice mode could not start.`);
     }

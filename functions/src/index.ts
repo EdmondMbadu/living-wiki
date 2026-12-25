@@ -16496,16 +16496,6 @@ export const createElevenLabsVoiceSession = onCall(
 
     const atlasId = normalizeAtlasId(request.data?.atlasId);
     const anonymousVisitorId = normalizeAnonymousVisitorId(request.data?.anonymousVisitorId);
-    const reviewInstruction = await mastermindVoiceContext(request.data, request.auth?.uid ?? null);
-    const interviewInstruction = await interviewVoiceContext(request.data, request.auth?.uid ?? null);
-    const community = request.data?.experience === 'community-summary'
-      ? await readCommunity(request.data, request.auth?.uid) : null;
-    if (community && !community.instruction)
-      throw new HttpsError('failed-precondition', 'No shareable findings are ready yet.');
-    const alterEgoInstruction = community?.instruction || reviewInstruction || interviewInstruction || await alterEgoVoiceContext(request.data, request.auth?.uid ?? null);
-    const boardSoulPromise = alterEgoInstruction || request.data?.experience !== 'talking-card'
-      ? Promise.resolve('') : placementSoul(request.data, request.auth?.uid, atlasId);
-    const boardMemoryPromise = alterEgoInstruction ? Promise.resolve(null) : tryBoardMemory(request, atlasId || undefined);
     const uid = request.auth?.uid ?? null;
     if (!uid && !anonymousVisitorId) {
       throw new HttpsError('unauthenticated', 'Authentication or anonymousVisitorId is required.');
@@ -16514,26 +16504,44 @@ export const createElevenLabsVoiceSession = onCall(
     const voiceBoardId = requestedTeamBoardId;
     const voiceCardId = textValue(request.data?.cardId, 180) || '';
     const boardVoiceRequest = !!(voiceBoardId || voiceCardId || request.data?.experience === 'talking-card');
-    const managedBoardVoice = boardVoiceRequest && await voiceCreditsEnabled();
+
+    // Check the same board revision for interview, private character and avatar
+    // access. This snapshot lives only for this request. Billing rechecks below
+    // still use fresh reads, including after provider setup.
+    const reviewInstruction = await mastermindVoiceContext(request.data, uid);
+    const placement = request.data?.experience === 'talking-card'
+      && request.data?.cardId && /^[A-Za-z0-9_-]{1,180}$/.test(voiceBoardId)
+      ? await db.collection('boards').doc(voiceBoardId).get() : undefined;
+    const interviewInstruction = await interviewVoiceContext(request.data, uid, placement);
+    const community = request.data?.experience === 'community-summary'
+      ? await readCommunity(request.data, request.auth?.uid) : null;
+    if (community && !community.instruction)
+      throw new HttpsError('failed-precondition', 'No shareable findings are ready yet.');
+    const alterEgoInstruction = community?.instruction || reviewInstruction || interviewInstruction || await alterEgoVoiceContext(request.data, uid, placement);
+    const boardSoulPromise = alterEgoInstruction || request.data?.experience !== 'talking-card'
+      ? Promise.resolve('') : placementSoul(request.data, request.auth?.uid, atlasId);
+    const boardMemoryPromise = alterEgoInstruction ? Promise.resolve(null) : tryBoardMemory(request, atlasId || undefined);
+    let checkpoint = markTiming('contextMs', startedAt);
+    const [managedBoardVoice, listingVoice, atlas] = await Promise.all([
+      boardVoiceRequest && voiceCreditsEnabled(),
+      requestedTeamBoardId ? teamVoiceBinding(requestedTeamBoardId, uid, !!reviewInstruction) : null,
+      atlasId ? loadTalkingCardAtlas(atlasId, uid, request.data, placement).then(record => {
+        markTiming('atlasLoadMs', checkpoint);
+        return record;
+      }) : null,
+    ]);
     if (managedBoardVoice && (!atlasId || !/^[A-Za-z0-9_-]{1,180}$/.test(voiceBoardId) || !/^[A-Za-z0-9_-]{1,180}$/.test(voiceCardId))) {
       throw new HttpsError('invalid-argument', 'Choose a valid board and avatar to start voice.');
     }
-    const listingVoice = requestedTeamBoardId ? await teamVoiceBinding(requestedTeamBoardId, uid, !!reviewInstruction) : null;
     if (listingVoice) {
       const hasAvatar = (cards: Array<Record<string, any>>): boolean => cards.some(card =>
         card['authorOnly'] !== true && (card['conversation']?.['atlasId'] === atlasId || hasAvatar(card['relatedCards'] || [])));
       if (!atlasId || !hasAvatar(listingVoice.board['cards'] || [])) throw new HttpsError('permission-denied', 'This avatar is not part of the selected team listing.');
     }
 
-    let atlasName = textValue(request.data?.atlasName, 120) || null;
-    let atlasRecord: Record<string, unknown> | null = null;
-    let checkpoint = Date.now();
-    if (atlasId) {
-      const atlas = await loadTalkingCardAtlas(atlasId, uid, request.data);
-      atlasRecord = atlas;
-      atlasName = textValue(atlas.name, 120) || atlasName;
-    }
-    checkpoint = markTiming('atlasLoadMs', checkpoint);
+    const atlasRecord: Record<string, unknown> | null = atlas;
+    const atlasName = textValue(atlasRecord?.name, 120) || textValue(request.data?.atlasName, 120) || null;
+    checkpoint = markTiming('accessMs', checkpoint);
 
     const apiKey = elevenLabsApiKey.value();
     if (!apiKey) {
@@ -16655,7 +16663,7 @@ export const createElevenLabsVoiceSession = onCall(
         'xi-api-key': apiKey,
       },
     }, elevenLabsTokenRequestTimeoutMs);
-    markTiming('credentialRequestMs', checkpoint);
+    checkpoint = markTiming('credentialRequestMs', checkpoint);
 
     if (!response.ok) {
       const errorText = await response.text().catch(() => '');
@@ -16709,23 +16717,7 @@ export const createElevenLabsVoiceSession = onCall(
 
     if (reviewInstruction) await registerMastermindVoice(request.data, visitorId, agentId, uid || undefined);
     if (interviewInstruction) await registerInterviewVoice(request.data, visitorId, agentId);
-    timings.totalMs = Date.now() - startedAt;
-    logger.info('ElevenLabs voice session prepared.', {
-      atlasId,
-      uidPresent: Boolean(uid),
-      anonymousVisitorIdPresent: Boolean(anonymousVisitorId),
-      voiceOverrideEnabled,
-      firstMessageOverrideEnabled,
-      languageOverrideEnabled,
-      selectedVoiceId: selectedVoice?.voiceId ?? null,
-      selectedVoiceName: selectedVoice?.name ?? null,
-      selectedVoiceSource: selectedVoice?.source ?? 'agent-default',
-      atlasVoiceSource: atlasVoice?.source ?? 'default',
-      configuredVoiceAvailable,
-      globalDefaultVoiceAvailable,
-      connectionType: requestedConnectionType,
-      timings,
-    });
+    checkpoint = markTiming('sessionSetupMs', checkpoint);
 
     const runtimeIdentity = atlasRecord ? atlasRuntimeIdentity(atlasRecord) : null;
     const runtimePersonaInstruction = alterEgoInstruction || [(atlasRecord ? atlasRuntimePersonaInstruction(atlasRecord) : ''),await boardSoulPromise,transferContext].filter(Boolean).join('\n');
@@ -16772,6 +16764,25 @@ export const createElevenLabsVoiceSession = onCall(
         });
       }
     }
+    markTiming('contextAndCreditsMs', checkpoint);
+    timings.totalMs = Date.now() - startedAt;
+    logger.info('ElevenLabs voice session prepared.', {
+      atlasId,
+      uidPresent: Boolean(uid),
+      anonymousVisitorIdPresent: Boolean(anonymousVisitorId),
+      voiceOverrideEnabled,
+      firstMessageOverrideEnabled,
+      languageOverrideEnabled,
+      selectedVoiceId: selectedVoice?.voiceId ?? null,
+      selectedVoiceName: selectedVoice?.name ?? null,
+      selectedVoiceSource: selectedVoice?.source ?? 'agent-default',
+      atlasVoiceSource: atlasVoice?.source ?? 'default',
+      configuredVoiceAvailable,
+      globalDefaultVoiceAvailable,
+      connectionType: requestedConnectionType,
+      timings,
+    });
+
     return {
       boardMemory: boardMemory?.view ?? null,
       conversationToken: reservation ? null : conversationToken || null,

@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { BoardsComponent } from './boards';
+import { VEGAS_SHOWCASE_ID, vegasOpening } from './vegas-showcase';
 
 describe('shared card Live route', () => {
   function harness(cardId: string, cards: any[]) {
@@ -11,9 +12,18 @@ describe('shared card Live route', () => {
       { kind: 'closing' },
     ];
     Object.assign(component, {
+      isBrowser: true,
+      initializeLiveLanguage: jasmine.createSpy('initializeLiveLanguage'),
+      liveLanguageOpen: signal(false),
+      boardTranslationTarget: signal(null),
+      boardTranslationReady: signal(false),
+      openTalkingCardConversation: jasmine.createSpy('openTalkingCardConversation'),
+      talkingConversationSurface: signal('live'),
+      closeTalkingCardConversation: jasmine.createSpy('closeTalkingCardConversation'),
       boardAnalytics: {trackCardOpen:jasmine.createSpy('trackCardOpen')},
       requestedCardId: signal(cardId),
       selectedBoard: () => board,
+      originalSelectedBoard: () => board,
       boardRouteLoadState: signal({ requestId: 1, routeKey: 'board', complete: true }),
       cardLiveRouteKey: '',
       stackDirectView: signal(false),
@@ -85,7 +95,7 @@ describe('shared card Live route', () => {
     expect(component.stackNarrationNeedsGesture()).toBeFalse();
   });
 
-  it('opens the talking card in Live view ready for the visitor to start a conversation', () => {
+  it('opens the linked character exactly once without starting stack narration', () => {
     const component = harness('talking', [
       { id: 'first', title: 'First' },
       { id: 'talking', title: 'Ask me', conversation: { atlasId: 'agent' } },
@@ -93,7 +103,10 @@ describe('shared card Live route', () => {
     component.isTalkingCard = (card: any) => !!card?.conversation?.atlasId;
 
     component.syncRequestedCardRoute();
+    component.syncRequestedCardRoute();
 
+    expect(component.initializeLiveLanguage).toHaveBeenCalledOnceWith(true);
+    expect(component.openTalkingCardConversation).toHaveBeenCalledOnceWith(component.stackCurrentFrame().card, undefined, 'live');
     expect(component.stackDirectView()).toBeTrue();
     expect(component.stackFrameIndex()).toBe(2);
     expect(component.stackTourNarrationConsent()).toBeFalse();
@@ -102,6 +115,62 @@ describe('shared card Live route', () => {
     expect(component.boardAnalytics.trackCardOpen).toHaveBeenCalledOnceWith('talking');
   });
 
+  it('warms the guest profile during language selection and can speak a reviewed opening before captions arrive', () => {
+    const card = { id: 'talking', conversation: {
+      atlasId: 'agent', openingMessage: "Give me one word for how you want to feel. We'll turn it into a pose.",
+    } };
+    const component = harness(card.id, [card]);
+    Object.assign(component.selectedBoard(), { id: VEGAS_SHOWCASE_ID, visibility: 'public' });
+    component.atlasService = { prepareGuestAvatar: jasmine.createSpy('prepareGuestAvatar') };
+    component.liveLanguageOpen.set(true);
+    component.boardTranslationTarget.set('es');
+    component.syncRequestedCardRoute();
+    expect(component.atlasService.prepareGuestAvatar).toHaveBeenCalledOnceWith('agent', VEGAS_SHOWCASE_ID, card.id);
+    expect(component.openTalkingCardConversation).not.toHaveBeenCalled();
+    component.liveLanguageOpen.set(false);
+    component.openPendingConversation();
+    expect(component.openTalkingCardConversation).toHaveBeenCalledOnceWith(card, undefined, 'live');
+    component.boardTranslationReady.set(true);
+    component.openPendingConversation();
+    expect(component.openTalkingCardConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for language choice and the translated greeting, even across route refreshes', () => {
+    const card = { id: 'talking', conversation: { atlasId: 'agent', openingMessage: 'Hello!' } };
+    const component = harness(card.id, [card]);
+    component.liveLanguageOpen.set(true);
+    component.syncRequestedCardRoute();
+    component.boardTranslationTarget.set('es');
+    component.liveLanguageOpen.set(false);
+    component.syncRequestedCardRoute();
+    component.openPendingConversation();
+    expect(component.openTalkingCardConversation).not.toHaveBeenCalled();
+    card.conversation.openingMessage = '¡Hola!';
+    component.boardTranslationReady.set(true);
+    component.openPendingConversation();
+    component.openPendingConversation();
+    expect(component.openTalkingCardConversation).toHaveBeenCalledOnceWith(card, undefined, 'live');
+    expect(component.startStackPlayback).not.toHaveBeenCalled();
+  });
+
+  for (const action of ['dismiss', 'leave', 'swipe']) {
+    it(`cancels the pending automatic call on ${action}`, () => {
+      const component = harness('talking', [{ id: 'talking', conversation: { atlasId: 'agent' } }]);
+      component.liveLanguageOpen.set(true);
+      component.syncRequestedCardRoute();
+      if (action === 'dismiss') component.dismissLiveLanguage();
+      else if (action === 'leave') {
+        component.requestedCardId.set(null);
+        component.syncRequestedCardRoute();
+      } else component.stackFrameIndex.set(0);
+      component.liveLanguageOpen.set(false);
+      component.openPendingConversation();
+      component.stackFrameIndex.set(1);
+      component.openPendingConversation();
+      expect(component.openTalkingCardConversation).not.toHaveBeenCalled();
+    });
+  }
+
   it('leaves cards without Live narration in the focused card view', () => {
     const component = harness('silent', [{ id: 'silent', title: '' }]);
 
@@ -109,5 +178,12 @@ describe('shared card Live route', () => {
 
     expect(component.stackDirectView()).toBeFalse();
     expect(component.startStackPlayback).not.toHaveBeenCalled();
+  });
+
+  it('keeps the Vegas boxing reference in Spanish and respects edits and other translations', () => {
+    const source = "You've got a corner now. Tell me one thing you're proud of, and I'll give you a ring name.";
+    expect(vegasOpening(source, 'es', '')).toContain('apodo para el ring');
+    expect(vegasOpening(source, 'fr', 'Bonjour')).toBe('Bonjour');
+    expect(vegasOpening('Edited opening', 'es', 'Hola')).toBe('Hola');
   });
 });

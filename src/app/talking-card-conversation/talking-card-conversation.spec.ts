@@ -1760,6 +1760,79 @@ describe('TalkingCardConversationComponent', () => {
     fixture.destroy();
   });
 
+  it('overlaps the linked profile and policy reads without requesting voice before both resolve', async () => {
+    let release!: (value: typeof atlas) => void;
+    atlasService.getTalkingCardAvatar.and.returnValue(new Promise<typeof atlas>(resolve => release = resolve));
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', atlas.id);
+    fixture.componentRef.setInput('directEntry', true);
+    fixture.componentRef.setInput('publicVoiceCredits', true);
+    const start = spyOn(fixture.componentInstance, 'startVoice').and.resolveTo();
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(voiceCredits.refresh).toHaveBeenCalledTimes(1);
+    expect(atlasService.getTalkingCardAvatar).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
+    release(atlas);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(voiceCredits.refresh).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledOnceWith();
+    fixture.destroy();
+  });
+
+  it('starts a linked character with sponsored time only after checking the allowance', async () => {
+    voiceCredits.status.set({ enabled: true, admin: false });
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', atlas.id);
+    fixture.componentRef.setInput('boardId', 'board-1');
+    fixture.componentRef.setInput('cardId', 'card-1');
+    fixture.componentRef.setInput('publicVoiceCredits', true);
+    fixture.componentRef.setInput('directEntry', true);
+    const start = spyOn(fixture.componentInstance, 'startVoice').and.resolveTo();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(voiceCredits.quote).toHaveBeenCalledBefore(start);
+    expect(start).toHaveBeenCalledOnceWith();
+  });
+
+  it('does not start a linked call when consent is declined or the visitor switches to text', async () => {
+    const consent = spyOn(TestBed.inject(GuestTermsService), 'requestConversation').and.resolveTo(false);
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', atlas.id);
+    fixture.componentRef.setInput('directEntry', true);
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(consent).toHaveBeenCalledTimes(1);
+    expect(chatService.createElevenLabsVoiceSession).not.toHaveBeenCalled();
+    consent.and.callFake(async () => {
+      await fixture.componentInstance.setConversationMode('text');
+      return true;
+    });
+    await fixture.componentInstance.startVoice();
+    expect(chatService.createElevenLabsVoiceSession).not.toHaveBeenCalled();
+  });
+
+  it('continues after the guest agrees once and offers text if the microphone is blocked', async () => {
+    let answer!: (allowed: boolean) => void;
+    const consent = spyOn(TestBed.inject(GuestTermsService), 'requestConversation')
+      .and.returnValue(new Promise<boolean>(resolve => answer = resolve));
+    chatService.createElevenLabsVoiceSession.and.rejectWith(new DOMException('Permission denied', 'NotAllowedError'));
+    const fixture = TestBed.createComponent(TalkingCardConversationComponent);
+    fixture.componentRef.setInput('atlasId', atlas.id);
+    fixture.componentRef.setInput('directEntry', true);
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(chatService.createElevenLabsVoiceSession).not.toHaveBeenCalled();
+    answer(true);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    expect(consent).toHaveBeenCalledTimes(1);
+    expect(chatService.createElevenLabsVoiceSession).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.textContent).toContain('Allow microphone access');
+    fixture.nativeElement.querySelector('.talking-chat__voice-text-fallback').click();
+    expect(fixture.componentInstance.conversationMode()).toBe('text');
+  });
+
   it('shows the sponsored allowance before starting a public voice session', async () => {
     voiceCredits.status.set({ enabled: true, admin: false });
     const fixture = TestBed.createComponent(TalkingCardConversationComponent);
@@ -1787,11 +1860,13 @@ describe('TalkingCardConversationComponent', () => {
     fixture.componentRef.setInput('boardId', 'board-1');
     fixture.componentRef.setInput('cardId', 'card-1');
     fixture.componentRef.setInput('publicVoiceCredits', true);
+    fixture.componentRef.setInput('directEntry', true);
     const start = spyOn(fixture.componentInstance, 'startVoice').and.resolveTo();
     fixture.detectChanges();
     await new Promise((resolve) => setTimeout(resolve, 0));
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Continue in text');
+    expect(start).not.toHaveBeenCalled();
     const button = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .find((element) => element.textContent?.includes('Continue with my credits'));
     expect(button).toBeDefined();

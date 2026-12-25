@@ -51,6 +51,28 @@ describe('Live visitor language', () => {
       segments: [{ key: `cardsById.${cardId}.notes`, text: 'Übersetzt' }], changed: true, cached: false } };
   }
 
+  it('asks once for a linked conversation even on boards with optional language selection', () => {
+    spyOn(Storage.prototype, 'getItem').and.returnValues(null, 'es');
+    const first = harness();
+    first.initializeLiveLanguage(true);
+    expect(first.liveLanguageOpen()).toBeTrue();
+    const returning = harness();
+    returning.initializeLiveLanguage(true);
+    expect(returning.liveLanguageOpen()).toBeFalse();
+    expect(returning.boardTranslationTarget()).toBe('es');
+  });
+
+  it('continues a character link without resuming the slide timer or narration', () => {
+    spyOn(Storage.prototype, 'setItem');
+    const c = harness();
+    c.pendingConversationRoute = 'board-123:one';
+    c.liveLanguageFirstVisit.set(true);
+    c.selectLiveLanguage('fr');
+    expect(c.liveResumePlayback).toBeFalse();
+    expect(c.unlockStackNarrationAudio).not.toHaveBeenCalled();
+    expect(c.syncLiveFrameTranslation).toHaveBeenCalled();
+  });
+
   it('initializes the first-visit chooser before any playback', () => {
     const old = localStorage.getItem(LIVE_LANGUAGE_STORAGE_KEY);
     try {

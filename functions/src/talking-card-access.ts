@@ -1,9 +1,16 @@
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import type { DocumentSnapshot } from 'firebase-admin/firestore';
 import { db } from './firebase';
 import { isLinkReadableVisibility } from './board-visibility';
 
 type RecordData = Record<string, unknown>;
 export type TalkingCardTarget = { boardId?: unknown; cardId?: unknown };
+
+/** Share one server snapshot across a single request's placement checks. */
+export async function talkingCardBoard(boardId: string, snapshot?: DocumentSnapshot) {
+  const ref = db.collection('boards').doc(boardId);
+  return (snapshot?.ref.isEqual(ref) ? snapshot : await ref.get()).data();
+}
 
 /** A board may expose its owner's avatar through a visible card, without publishing the wiki. */
 export function boardGrantsTalkingCardAccess(
@@ -30,6 +37,7 @@ export function boardGrantsTalkingCardAccess(
 
 export async function loadTalkingCardAtlas(
   atlasId: string, uid: string | null, target: TalkingCardTarget = {},
+  placement?: DocumentSnapshot,
 ): Promise<RecordData & { id: string; user_id: string; is_public: boolean }> {
   const snapshot = await db.collection('atlases').doc(atlasId).get();
   if (!snapshot.exists) throw new HttpsError('not-found', 'This avatar is no longer available.');
@@ -41,7 +49,7 @@ export async function loadTalkingCardAtlas(
     const boardId = typeof target.boardId === 'string' ? target.boardId.trim() : '';
     const cardId = typeof target.cardId === 'string' ? target.cardId.trim() : '';
     if (/^[A-Za-z0-9_-]{1,180}$/.test(boardId) && /^[A-Za-z0-9_-]{1,180}$/.test(cardId)) {
-      const board = (await db.collection('boards').doc(boardId).get()).data();
+      const board = await talkingCardBoard(boardId, placement);
       accessible = !!board && boardGrantsTalkingCardAccess(board, atlas, atlasId, cardId, uid);
     }
   }

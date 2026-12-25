@@ -10,6 +10,10 @@ import { GuestTermsService, GUEST_TERMS_STORAGE } from './guest-terms.service';
 import { GuestTermsTestStorage, guestTermsAuthStub } from './guest-terms.testing';
 
 describe('avatar conversation action boundaries', () => {
+  const ordinaryCard = {
+    communityWaiting: () => false, discussionWrappingUp: () => false, savingDiscussionVoice: () => false,
+    transferChecking: () => false, transferring: () => false, interviewSession: () => null, eventGuide: () => null,
+  };
   it('keeps a public chat question intact and sends nothing when consent is declined', async () => {
     const requestConversation = jasmine.createSpy('requestConversation').and.resolveTo(false);
     const activeThreadId = jasmine.createSpy('activeThreadId');
@@ -35,6 +39,7 @@ describe('avatar conversation action boundaries', () => {
   it('does not send a Talking Card question or create analytics before consent', async () => {
     const requestConversation = jasmine.createSpy('requestConversation').and.resolveTo(false);
     const page = {
+      ...ordinaryCard,
       draft: signal('Tell me about this person'), atlas: () => ({ id: 'avatar' }),
       submitting: () => false, guestTerms: { requestConversation }, analyticsSessionId: '',
     } as unknown as TalkingCardConversationComponent;
@@ -47,7 +52,10 @@ describe('avatar conversation action boundaries', () => {
     const requestConversation = jasmine.createSpy('requestConversation').and.resolveTo(false);
     const set = jasmine.createSpy('voice status');
     const status = Object.assign(() => 'idle', { set });
-    const page = { atlas: () => ({ id: 'avatar' }), conversationStage: () => 'conversation', voiceStatus: status, guestTerms: { requestConversation } } as unknown as TalkingCardConversationComponent;
+    const page = {
+      ...ordinaryCard, atlas: () => ({ id: 'avatar' }), conversationStage: () => 'conversation',
+      voiceStatus: status, guestTerms: { requestConversation },
+    } as unknown as TalkingCardConversationComponent;
     await TalkingCardConversationComponent.prototype.startVoice.call(page);
     expect(requestConversation).toHaveBeenCalledTimes(1);
     expect(set).not.toHaveBeenCalled();

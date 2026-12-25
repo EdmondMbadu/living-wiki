@@ -4,6 +4,7 @@
     [class.is-voice-mode]="conversationStage() === 'conversation' && conversationMode() === 'voice'"
     [class.has-discussion]="!!discussion()"
     [class.has-event-guide]="!!eventGuide()"
+    [class.is-character-call]="directEntry() && !eventGuide() && !communitySummary() && conversationStage() === 'conversation'"
     [class.has-recap]="conversationStage() !== 'conversation'"
     role="dialog"
     aria-modal="true"
@@ -14,7 +15,9 @@
     <header class="talking-chat__header">
       <div class="talking-chat__heading">
         <span class="talking-chat__brand"><img src="/assets/image/livingwiki-brand.svg" alt="LivingWiki" width="156" height="32" i18n-alt /></span>
-        <h2 id="talking-chat-title" class="talking-chat__eyebrow" dir="auto">{{ eventGuide()?.name || avatarName() }}</h2>
+        <h2 id="talking-chat-title" class="talking-chat__eyebrow" dir="auto">{{ eventGuide()?.name || avatarName() }}@if (directEntry() && !eventGuide() && !communitySummary()) {
+          <span i18n="@@aiCharacter">AI character</span>
+        }</h2>
       </div>
       <button
         type="button"
@@ -72,7 +75,7 @@
         </div>
       }
       @if(conversationStage() === 'conversation' && !communitySummary()) {
-        <app-talking-card-switcher [peers]="transferPeers()" [proposal]="transferProposal()" [voice]="conversationMode() === 'voice'" [busy]="transferProgress() || submitting() || voiceStatus() === 'connecting'" [error]="transferError()"
+        <app-talking-card-switcher [characterCall]="directEntry() && !eventGuide()" [peers]="transferPeers()" [proposal]="transferProposal()" [voice]="conversationMode() === 'voice'" [busy]="transferProgress() || submitting() || voiceStatus() === 'connecting'" [error]="transferError()"
           (selected)="continueWithPeer($event)" (dismissed)="dismissTransfer()" (retry)="retryTransfer()">
           @if(!guidedSession() && transferService.earlier(boardId()).length){
             <details class="talking-chat__transfer-history"><summary>Earlier in this board conversation</summary>
@@ -458,17 +461,17 @@
                     <span class="material-symbols-outlined">{{ voiceMuted() ? 'mic_off' : 'mic' }}</span>
                   </button>
                   <button type="button" class="talking-chat__end-call" (click)="finishConversation('ended')" i18n><span class="material-symbols-outlined">call_end</span>End</button>
-                } @else if (voiceStatus() === 'connecting') {
+                } @else if (voiceStatus() === 'connecting' || (preparingDirectVoice() && voiceStatus() === 'idle')) {
                   <button type="button" class="talking-chat__retry-voice" disabled aria-busy="true"><span class="material-symbols-outlined talking-chat__spin" aria-hidden="true">progress_activity</span><span i18n>Connecting…</span></button>
                 } @else if (discussionWrappingUp()) {
                   <button type="button" class="talking-chat__retry-voice" (click)="setConversationMode('text')">Finish in text</button>
-                } @else if (voiceStatus() !== 'connecting' && (!eventGuide() || !creditPrompt())) {
+                } @else if (voiceStatus() !== 'connecting' && !creditPrompt()) {
                   @if (eventGuide()) {
                     <button type="button" class="talking-chat__retry-voice" [disabled]="eventLanguageChanging()" (click)="confirmEventRecording()"><span class="material-symbols-outlined" aria-hidden="true">mic</span><span i18n>Talk to me</span></button>
                   } @else {
                     <button type="button" class="talking-chat__retry-voice" (click)="startVoice()"><span class="material-symbols-outlined">mic</span>{{ voiceStatus() === 'error' ? templateText.message10 : templateText.message11 }}</button>
                   }
-                  @if (eventGuide() && voiceStatus() === 'error') {
+                  @if ((eventGuide() || directEntry()) && voiceStatus() === 'error') {
                     <button type="button" class="talking-chat__voice-text-fallback" [disabled]="transferChecking() || transferring()" (click)="setConversationMode('text')" i18n>Continue in text</button>
                   }
                 }

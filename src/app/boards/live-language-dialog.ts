@@ -11,6 +11,7 @@ import { BOARD_TRANSLATION_LANGUAGES, type BoardTranslationLanguage } from './bo
     form { display:flex; flex-direction:column; gap:12px; max-height:calc(100dvh - 82px); min-height:0; }
     form > :not(fieldset) { flex-shrink:0; }
     header { display:flex; align-items:center; justify-content:space-between; }
+    header strong { margin-inline: .6rem auto; color: #185c45; }
     header button { width:44px; height:44px; border:0; border-radius:50%; background:transparent; font-size:28px; color:inherit; cursor:pointer; }
     h2 { margin:0; font-size:28px; line-height:1.15; }
     p { margin:0; line-height:1.5; color:#446458; }
@@ -39,6 +40,7 @@ import { BOARD_TRANSLATION_LANGUAGES, type BoardTranslationLanguage } from './bo
   `],
 })
 export class LiveLanguageDialogComponent implements AfterViewInit, OnDestroy {
+  readonly character = input('');
   readonly firstVisit = input(false);
   readonly initialLanguage = input<BoardTranslationLanguage>('en');
   readonly selected = output<BoardTranslationLanguage>();

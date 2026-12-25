@@ -9,6 +9,7 @@
   @if (stackDirectView() && liveLanguageOpen()) {
     @defer (on immediate) {
     <app-live-language-dialog [firstVisit]="liveLanguageFirstVisit()" [initialLanguage]="liveLanguageInitial()"
+      [character]="liveLanguageFirstVisit() && requestedCardId() && stackCurrentCard()?.conversation ? stackCurrentCard()?.title || '' : ''"
       (selected)="selectLiveLanguage($event)" (dismissed)="dismissLiveLanguage()" />
     }
   }
@@ -1565,6 +1566,11 @@
             </div>
           }
 
+          @if (showcaseCharacters().length) {
+            <app-character-showcase [title]="board.title" [description]="board.description"
+              [cover]="board.imageUrl" [characters]="showcaseCharacters()" (prepare)="prepareCharacter($event)"
+              (share)="openCardShare($event, board)" />
+          } @else {
           <nav class="board-editorial-back" aria-label="Board navigation" i18n-aria-label>
             <button type="button" (click)="closeBoardDetail()">
               <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
@@ -4037,6 +4043,7 @@
             @if (!exploredRelatedCardParent() && !board.teamDraft && (isSongBoard(board) || (isTourBoard(board) && tourBoardView() === 'route'))) {
               <div class="detail-cards-grid"><app-alter-ego-board-collection [boardId]="board.id" [canEdit]="canEditBoard(board)" [search]="cardSearch()" (changed)="souvenirCounts.set($event)" /></div>
             }
+          }
           }
         </section>
         }
@@ -11739,7 +11746,7 @@
   }
 }
 
-@defer (when !!talkingConversationCard(); prefetch when !!stackCurrentCard()?.conversation) {
+@defer (when !!talkingConversationCard(); prefetch when !!stackCurrentCard()?.conversation || showcaseCharacters().length > 0) {
 @if (talkingConversationCard(); as talkingCard) {
   @if (talkingCard.conversation; as conversation) {
     @if (conversation.interview; as settings) {
@@ -11760,7 +11767,7 @@
       [cardTitle]="talkingCard.title"
       [cardSubtitle]="talkingCard.subtitle"
       [imageUrl]="talkingCard.imageUrl"
-      [openingMessage]="conversation.openingMessage"
+      [openingMessage]="talkingConversationOpening()"
       [sponsorship]="resolveSponsorship(talkingConversationBoard()?.sponsorship, conversation.sponsorship)"
       [actions]="talkingCardActionLinks(talkingCard)"
       [starterQuestions]="talkingCardStarterQuestions(talkingCard)"
@@ -11773,6 +11780,7 @@
       [contactPhoneHref]="talkingConversationContact()?.phoneHref || ''"
       [contactEmailHref]="talkingConversationContact()?.emailHref || ''"
       [surface]="talkingConversationSurface()"
+      [directEntry]="talkingConversationSurface() === 'live' && requestedCardId() === talkingCard.id"
       (activity)="trackTalkingCardActivity(talkingCard, $event)"
       (peerRequested)="continueTalkingCardWithPeer($event)"
       (closed)="closeTalkingCardConversation()"

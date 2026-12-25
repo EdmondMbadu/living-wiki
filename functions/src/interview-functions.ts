@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { FieldValue, Timestamp, type DocumentReference } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp, type DocumentReference, type DocumentSnapshot } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
@@ -20,7 +20,7 @@ import {
 import { db } from './firebase';
 import { interviewRecording } from './interview-audio';
 import { geminiApiKey } from './gemini';
-import { loadTalkingCardAtlas, boardGrantsTalkingCardAccess } from './talking-card-access';
+import { loadTalkingCardAtlas, boardGrantsTalkingCardAccess, talkingCardBoard } from './talking-card-access';
 import { recapTranscriptAttachments, sendApplicationEmail } from './email-config';
 import { recapEmailTranscript } from './recap-email-transcript';
 import { contentLanguageDetails, isContentLanguage } from './content-language';
@@ -903,10 +903,11 @@ async function deleteInterview(ref: DocumentReference, record: Data) {
 export async function interviewVoiceContext(
   data: Data,
   uid: string | null,
+  placement?: DocumentSnapshot,
 ): Promise<string | null> {
   if (data?.experience !== 'interview') {
     if (data?.boardId && data?.cardId) {
-      const board = (await db.doc(`boards/${id(data.boardId) || '_invalid'}`).get()).data();
+      const board = await talkingCardBoard(id(data.boardId) || '_invalid', placement);
       const c = findCard(board?.cards, id(data.cardId), true)?.conversation;
       if (c?.communitySummary && data.experience !== 'community-summary')
         throw new HttpsError('failed-precondition', 'Open the Community Summary to speak.');

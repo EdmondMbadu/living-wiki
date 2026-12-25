@@ -1,0 +1,44 @@
+<section aria-labelledby="showcase-title">
+  <header>
+    @if (cover()) { <img class="cover" [src]="cover()" alt="" fetchpriority="high" /> }
+    <div class="intro">
+      <div class="marquee" aria-hidden="true">✦ <span>✦</span> ✦</div>
+      <h1 id="showcase-title" dir="auto">{{ title() }}</h1>
+      <p dir="auto">{{ description() }}</p>
+    </div>
+  </header>
+  <div class="invitation">
+    <h2 i18n="@@chooseCharacter">Who would you like to meet?</h2>
+    <p i18n="@@characterCallHint">Talk with an AI character by voice or text.</p>
+  </div>
+  <ul>
+    @for (person of characters(); track person.id) {
+      <li>
+        <a class="portrait" [routerLink]="[]" [queryParams]="{card: person.id}" queryParamsHandling="merge"
+           (pointerenter)="prepare.emit(person)" (focus)="prepare.emit(person)">
+          <img [src]="person.imageUrl" alt="" />
+          <div class="caption">
+            <h3 dir="auto">{{ person.title }}</h3>
+            <p dir="auto">{{ person.subtitle }}</p>
+            <span class="talk">
+              <span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span>
+              <span i18n>Talk to me</span>
+              <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+            </span>
+          </div>
+        </a>
+        <button type="button" (click)="share.emit(person)" aria-haspopup="dialog" title="Share card" i18n-title>
+          <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+          <span class="sr-only" i18n>Share card</span>
+          <span class="sr-only"> {{ person.title }}</span>
+        </button>
+      </li>
+    }
+  </ul>
+  <footer>
+    <a [routerLink]="[]" [queryParams]="{view:'cards'}" queryParamsHandling="merge">
+      <span class="material-symbols-outlined" aria-hidden="true">dashboard</span>
+      <span i18n>View board</span>
+    </a>
+  </footer>
+</section>

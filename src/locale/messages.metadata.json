@@ -29602,5 +29602,21 @@
   "communitySummaryCardHint": {
     "source": "A second card answers questions by text or voice and updates as people confirm their responses.",
     "file": "src/app/interview/community-setup.html"
+  },
+  "chooseCharacter": {
+    "source": "Who would you like to meet?",
+    "file": "src/app/boards/character-showcase.html"
+  },
+  "characterCallHint": {
+    "source": "Talk with an AI character by voice or text.",
+    "file": "src/app/boards/character-showcase.html"
+  },
+  "aiCharacter": {
+    "source": "AI character",
+    "file": "src/app/talking-card-conversation/talking-card-conversation.html"
+  },
+  "switchCharacter": {
+    "source": "Switch character",
+    "file": "src/app/talking-card-conversation/talking-card-switcher.ts"
   }
 }

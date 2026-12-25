@@ -678,16 +678,45 @@ export class AtlasService {
     return ref.id;
   }
 
+  private preparedAvatar?: { key: string; until: number; profile: Promise<AtlasItem | null> };
+
+  // Only warm the public profile for the current guest's intended destination.
+  // Never pre-create a session or retain credentials across visits.
+  prepareGuestAvatar(atlasId: string, boardId: string, cardId: string): void {
+    if (this.authService.uid() || !atlasId || !boardId || !cardId) return;
+    const key = JSON.stringify([atlasId, boardId, cardId]);
+    if (this.preparedAvatar?.key === key && this.preparedAvatar.until > Date.now()) return;
+    const profile = this.loadTalkingCardAvatar(atlasId, boardId, cardId).catch(() => null);
+    this.preparedAvatar = { key, until: Date.now() + 15000, profile };
+    void profile.then(result => {
+      if (!result && this.preparedAvatar?.profile === profile) this.preparedAvatar = undefined;
+    });
+  }
+
   async getTalkingCardAvatar(atlasId: string, boardId: string, cardId: string): Promise<AtlasItem | null> {
-    const directlyAccessible = await this.getAccessibleAtlasById(atlasId);
-    if (directlyAccessible || !this.functions || !boardId || !cardId) return directlyAccessible;
+    const prepared = this.preparedAvatar;
+    this.preparedAvatar = undefined;
+    if (prepared && prepared.until > Date.now() && !this.authService.uid()
+      && prepared.key === JSON.stringify([atlasId, boardId, cardId])) return prepared.profile;
+    return this.loadTalkingCardAvatar(atlasId, boardId, cardId);
+  }
+
+  private async loadTalkingCardAvatar(atlasId: string, boardId: string, cardId: string): Promise<AtlasItem | null> {
+    if (!this.functions || !boardId || !cardId) return this.getAccessibleAtlasById(atlasId);
+    // Guests often only have access through the shared card. Avoid a serial
+    // denied Firestore read before using the board-scoped callable.
+    const signedIn = !!this.authService.uid();
+    if (signedIn) {
+      const direct = await this.getAccessibleAtlasById(atlasId);
+      if (direct) return direct;
+    }
     try {
       const getAvatar = httpsCallable<{ atlasId: string; boardId: string; cardId: string },
         { atlas: Record<string, unknown> }>(this.functions, 'getTalkingCardAvatar');
       const { data } = await getAvatar({ atlasId, boardId, cardId });
       return this.hydrateAtlas(data.atlas);
     } catch {
-      return null;
+      return signedIn ? null : this.getAccessibleAtlasById(atlasId);
     }
   }
 
