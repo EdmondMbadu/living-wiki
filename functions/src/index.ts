@@ -72,6 +72,7 @@ import { allowedCheckoutOrigins, getStripeClient, stripeSecretKey, stripeWebhook
 import stackNarratorVoiceCatalog from './stack-narrator-voices.json';
 import stackLibraryVoiceCatalog from './stack-library-voices.json';
 import stackLibraryVoicePreviews from './stack-library-voice-previews.json';
+import { checkSampleSpeakers, licensedAvatarVoice, personalSpeechQuality, voiceGrantValid } from './voice-sample';
 import { selectAtlasRealtimeVoice } from './atlas-realtime-voice';
 import { VoiceActivationError, VoiceAvailability } from './voice-availability';
 import { selectNativeVoice, tryNativeVoice, voiceGender } from './native-voice';
@@ -1545,6 +1546,7 @@ type AtlasSpeechVoiceConfig = {
   catalog_voice_id: string | null;
   personal_voice_id: string | null;
   personal_voice_owner_id: string | null;
+  speech_quality?: 'fast' | 'quality';
   name: string | null;
   description: string | null;
   preview_url: string | null;
@@ -15874,6 +15876,7 @@ function atlasSpeechVoiceFromStored(value: unknown): AtlasSpeechVoiceConfig {
     provider_voice_id: source === 'default' ? null : providerVoiceId,
     catalog_voice_id: source === 'catalog' ? catalogVoiceId : null,
     personal_voice_id: source === 'personal' ? textValue(data['personal_voice_id'], 120) : null,
+    speech_quality: source === 'personal' && data['speech_quality'] === 'quality' ? 'quality' : 'fast',
     personal_voice_owner_id: source === 'personal' ? textValue(data['personal_voice_owner_id'], 128) : null,
     name: textValue(data['name'], 120),
     description: textValue(data['description'], atlasSpeechVoiceDescriptionMaxLength),
@@ -15891,6 +15894,7 @@ function serializeAtlasSpeechVoiceConfig(config: AtlasSpeechVoiceConfig): Record
     provider: config.provider,
     catalogVoiceId: config.catalog_voice_id,
     personalVoiceId: config.personal_voice_id,
+    speechQuality: config.speech_quality ?? 'fast',
     name: config.name ?? (config.source === 'default' ? 'Default voice' : 'ElevenLabs voice'),
     description: config.description,
     previewUrl: config.preview_url,
@@ -15902,6 +15906,9 @@ function serializeAtlasSpeechVoiceConfig(config: AtlasSpeechVoiceConfig): Record
 
 async function loadAtlasSpeechVoiceConfig(atlasId: string): Promise<AtlasSpeechVoiceConfig> {
   const integrationSnapshot = await db.collection('atlas_integrations').doc(atlasId).get();
+  if (!voiceGrantValid(integrationSnapshot.data())) {
+    throw new HttpsError('failed-precondition', 'This licensed voice is unavailable. Select a new voice in the card editor.');
+  }
   return atlasSpeechVoiceFromStored(integrationSnapshot.data()?.speech_voice);
 }
 
@@ -16085,7 +16092,12 @@ export const getAtlasSpeechVoiceConfig = onCall({ region: callableRegion, cors: 
     throw new HttpsError('invalid-argument', 'atlasId is required.');
   }
   await loadAtlasForAdminAccess(atlasId, request.auth.uid);
-  return { config: serializeAtlasSpeechVoiceConfig(await loadAtlasSpeechVoiceConfig(atlasId)) };
+  const data = (await db.collection('atlas_integrations').doc(atlasId).get()).data();
+  const grant = licensedAvatarVoice(data?.licensed_voice);
+  return { config: {
+    ...serializeAtlasSpeechVoiceConfig(atlasSpeechVoiceFromStored(data?.speech_voice)),
+    licensedVoice: grant ? { id: grant.id, name: grant.name } : null,
+  } };
 });
 
 export const designAtlasSpeechVoice = onCall(
@@ -16280,11 +16292,15 @@ export const selectAtlasCatalogVoice = onCall(
     await loadAtlasForAdminAccess(atlasId, request.auth.uid);
     const includedVoice = stackNarratorVoices.get(catalogVoiceId);
     const sharedVoice = stackLibraryVoices.get(catalogVoiceId);
-    const catalogVoice = includedVoice ?? sharedVoice;
+    const grant = catalogVoiceId.startsWith('licensed-')
+      ? licensedAvatarVoice((await db.collection('atlas_integrations').doc(atlasId).get()).data()?.licensed_voice)
+      : null;
+    const catalogVoice = includedVoice ?? sharedVoice ?? (grant?.id === catalogVoiceId ? grant : null);
     if (!catalogVoice) {
       throw new HttpsError('not-found', 'That included voice is not available.');
     }
-    const providerVoiceId = await requireCatalogVoice(catalogVoice.providerVoiceId, catalogVoice.name);
+    if (grant) await requireAvailableAtlasVoice(grant.providerVoiceId, grant.name);
+    const providerVoiceId = grant?.providerVoiceId ?? await requireCatalogVoice(catalogVoice.providerVoiceId, catalogVoice.name);
     const saved = await replaceAtlasSpeechVoiceConfig(atlasId, request.auth.uid, {
       source: 'catalog',
       provider: 'elevenlabs',
@@ -16330,6 +16346,7 @@ export const selectAtlasPersonalVoice = onCall(
       provider_voice_id: providerVoiceId,
       catalog_voice_id: null,
       personal_voice_id: personalVoiceId,
+      speech_quality: request.data?.speechQuality === 'quality' ? 'quality' : 'fast',
       personal_voice_owner_id: userId,
       name: typeof voice.name === 'string' ? voice.name.slice(0, 48) : 'My voice',
       description: 'Personal LivingWiki voice',
@@ -21832,14 +21849,23 @@ export const createPersonalNarratorVoice = onCall(
     const form = new FormData();
     form.append('name', name);
     form.append('description', 'Personal LivingWiki narrator');
-    form.append('remove_background_noise', 'true');
+    form.append('remove_background_noise', request.data?.removeBackgroundNoise === false ? 'false' : 'true');
     const filename = sampleStoragePath.split('/').pop() || 'voice-sample.webm';
     const sampleBytes = new Uint8Array(
       sampleBuffer.buffer as ArrayBuffer,
       sampleBuffer.byteOffset,
       sampleBuffer.byteLength,
     );
-    form.append('files', new Blob([sampleBytes], { type: contentType }), filename);
+    const sample = new Blob([sampleBytes], { type: contentType });
+    if (request.data?.checkSpeakers === true) {
+      try {
+        await checkSampleSpeakers(sample, filename, apiKey);
+      } catch (error) {
+        await releaseReservedSlot();
+        throw error;
+      }
+    }
+    form.append('files', sample, filename);
 
     let providerResponse: Response;
     try {
@@ -22340,10 +22366,21 @@ export const synthesizeChatAnswerSpeech = onCall(
         }
       }
     }
+    let licensedPreview: ReturnType<typeof licensedAvatarVoice> = null;
+    if (requestedNarratorId.startsWith('licensed-')) {
+      if (requestedMode !== 'voice-preview' || !request.auth?.uid || !requestedAtlasId) {
+        throw new HttpsError('permission-denied', 'An editable avatar is required to preview this voice.');
+      }
+      await loadAtlasForAdminAccess(requestedAtlasId, request.auth.uid);
+      const data = (await db.collection('atlas_integrations').doc(requestedAtlasId).get()).data();
+      licensedPreview = licensedAvatarVoice(data?.licensed_voice);
+      if (licensedPreview?.id !== requestedNarratorId) throw new HttpsError('permission-denied', 'This voice is unavailable.');
+    }
+    let savedVoice: AtlasSpeechVoiceConfig | undefined;
     const requestedPersonalNarrator = isPersonalNarratorSelection(requestedNarratorId);
     const requestedLibraryVoice = stackLibraryVoices.get(requestedNarratorId);
     let requestedNarratorVoiceId = requestedNarratorId && !requestedPersonalNarrator
-      ? requestedLibraryVoice?.providerVoiceId ?? stackNarratorVoices.get(requestedNarratorId)?.providerVoiceId ?? ''
+      ? licensedPreview?.providerVoiceId ?? requestedLibraryVoice?.providerVoiceId ?? stackNarratorVoices.get(requestedNarratorId)?.providerVoiceId ?? ''
       : '';
     if (requestedNarratorId
       && !requestedPersonalNarrator
@@ -22352,8 +22389,8 @@ export const synthesizeChatAnswerSpeech = onCall(
     }
     if (!requestedNarratorId && requestedAtlasId) {
       if (requestedMode !== 'sponsorship') await loadAtlasForVoiceAccess(requestedAtlasId, request.auth?.uid ?? null);
-      const atlasVoice = await loadAtlasSpeechVoiceConfig(requestedAtlasId);
-      requestedNarratorVoiceId = atlasVoice.provider_voice_id ?? (requestedMode === 'sponsorship' ? defaultAtlasRealtimeVoice?.providerVoiceId ?? '' : '');
+      savedVoice = await loadAtlasSpeechVoiceConfig(requestedAtlasId);
+      requestedNarratorVoiceId = savedVoice.provider_voice_id ?? (requestedMode === 'sponsorship' ? defaultAtlasRealtimeVoice?.providerVoiceId ?? '' : '');
     }
     if (requestedMode === 'sponsorship' && requestedNarratorId) throw new HttpsError('invalid-argument', 'The avatar voice is selected automatically.');
     const text = sponsorText ?? (requestedMode === 'stack-video' && requestedStackVideoCard
@@ -22463,7 +22500,7 @@ export const synthesizeChatAnswerSpeech = onCall(
     }
     // Premade voices expose a provider-hosted preview_url. Instant voice clones
     // often do not, so personal previews must use the normal TTS path below.
-    if (shouldUseProviderVoicePreviewUrl(requestedMode, isPersonalNarrator)) {
+    if (!licensedPreview && shouldUseProviderVoicePreviewUrl(requestedMode, isPersonalNarrator)) {
       let previewUrl = requestedLibraryVoice ? stackLibraryPreviewUrls[primaryVoiceId] ?? '' : '';
       if (!requestedLibraryVoice) {
         const previewResponse = await fetch(
@@ -22500,9 +22537,13 @@ export const synthesizeChatAnswerSpeech = onCall(
       };
     }
 
-    const speechModel = isDesignedNarrator || requestedMode === 'tour' || requestedMode === 'stack-video'
+    const customSpeech = requestedMode === 'voice-preview' && isPersonalNarrator && request.data?.speechQuality
+      ? personalSpeechQuality(request.data.speechQuality)
+      : savedVoice?.source === 'personal' && requestedMode !== 'tour' && requestedMode !== 'stack-video'
+        ? personalSpeechQuality(savedVoice.speech_quality) : null;
+    const speechModel = customSpeech?.model ?? (isDesignedNarrator || requestedMode === 'tour' || requestedMode === 'stack-video'
       ? tourGuideSpeechModel
-      : chatAnswerSpeechModel;
+      : chatAnswerSpeechModel);
     const voiceSettings = requestedMode === 'tour' || requestedMode === 'stack-video'
       ? isPersonalNarrator && !isDesignedNarrator
         ? {
@@ -22517,7 +22558,7 @@ export const synthesizeChatAnswerSpeech = onCall(
             style: 0.72,
             use_speaker_boost: true,
           }
-      : {
+      : customSpeech?.settings ?? {
           stability: 0.5,
           similarity_boost: 0.75,
           style: 0,
@@ -22535,7 +22576,7 @@ export const synthesizeChatAnswerSpeech = onCall(
       : '';
     const voiceIds = requiresNativeNarration
       ? Array.from(new Set([primaryVoiceId, originalNarratorVoiceId]))
-      : isPersonalNarrator || requestedLibraryVoice || requestedMode === 'sponsorship'
+      : isPersonalNarrator || requestedLibraryVoice || licensedPreview || savedVoice?.provider_voice_id || requestedMode === 'sponsorship'
         ? [primaryVoiceId]
       : Array.from(new Set([
           primaryVoiceId,
@@ -22719,7 +22760,7 @@ export const synthesizeChatAnswerSpeech = onCall(
         }
 
         const response = await fetch(
-          `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128&optimize_streaming_latency=3`,
+          `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128${customSpeech?.model === tourGuideSpeechModel ? '' : '&optimize_streaming_latency=3'}`,
           {
             method: 'POST',
             headers: {

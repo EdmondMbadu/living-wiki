@@ -485,8 +485,9 @@ export class AtlasPersonaComponent {
   }
 
   private applyConfigToDraft(config: AtlasSpeechVoiceConfig): void {
-    this.voiceMode.set(config.source === 'catalog'
-      ? 'catalog'
+    this.voiceMode.set(config.source === 'catalog' && config.catalogVoiceId?.startsWith('licensed-')
+      ? 'saved'
+      : config.source === 'catalog' ? 'catalog'
       : config.source === 'designed'
         ? 'design'
         : config.source === 'personal'

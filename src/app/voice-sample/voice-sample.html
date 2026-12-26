@@ -1,0 +1,85 @@
+@let recording = phase() === 'recording';
+@let take = clip();
+<div class="mode">
+  <label>
+    <input type="checkbox" [checked]="!reduceNoise()" [disabled]="busy() || phase() !== 'idle' || !!take?.recorded"
+      (change)="reduceNoise.set(!$any($event.target).checked)" />
+    <strong i18n>High fidelity</strong>
+  </label>
+  @if (!take?.recorded) {
+    <small i18n>Use a quiet room. Turn this off for noise reduction.</small>
+  }
+</div>
+<div class="actions">
+  @if (phase() === 'requesting') {
+    <button type="button" (click)="reset()" i18n>Cancel</button>
+  } @else {
+    <button type="button" class="record" [class.live]="recording" [disabled]="busy() || (!recording && phase() !== 'idle')"
+      (click)="recording ? stop() : record()">
+      <span class="material-symbols-outlined" aria-hidden="true">{{ recording ? 'stop_circle' : 'mic' }}</span>
+      @if (recording) {
+        <span i18n>Stop recording</span>
+        <span class="time">{{ seconds() }}s / 120s</span>
+      } @else if (take) {
+        <span i18n>Record again</span>
+      } @else {
+        <span i18n>Record my voice</span>
+      }
+    </button>
+    @if (!recording) {
+      <input #upload hidden type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm" (change)="choose(upload)" />
+      <button type="button" [disabled]="busy() || phase() !== 'idle'" (click)="upload.click()">
+        <span class="material-symbols-outlined" aria-hidden="true">upload_file</span>
+        <span i18n>Upload audio</span>
+      </button>
+    }
+  }
+</div>
+@if (recording && meter() !== null) {
+  <div role="meter" aria-label="Mic level" i18n-aria-label aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="meter()">
+    <span [style.width.%]="meter()" [class.hot]="meter()! >= 98"></span>
+  </div>
+}
+@if (take) {
+  <section class="review">
+    <header>
+      <div>
+        <strong i18n>Listen to your recording</strong>
+        <small>{{ take.file.name }}</small>
+      </div>
+      <button class="discard" type="button" [disabled]="busy()" (click)="reset()" i18n>Discard</button>
+    </header>
+    <audio controls #player preload="metadata" [src]="take.url" aria-label="Listen to your recording" i18n-aria-label
+      (play)="started.emit()" (loadedmetadata)="inspect(player)" (error)="playbackError()"></audio>
+    <div role="status" class="result" [class.good]="level() === 'good'" [class.warning]="level() && level() !== 'good'">
+      @if (phase() === 'checking') {
+        <span i18n>Checking audio…</span>
+      } @else if (!error()) {
+        <strong class="time">{{ take.duration.toFixed(1) }}s</strong>
+        <span>
+          @switch (level()) {
+            @case ('silent') { <span i18n>No sound detected. Check your microphone.</span> }
+            @case ('quiet') { <span i18n>Low volume. Move closer to the microphone.</span> }
+            @case ('clipped') { <span i18n>Possible distortion. Lower the input volume.</span> }
+            @case ('sparse') { <span i18n>Long pauses. Try more continuous speech.</span> }
+            @case ('noise') { <span i18n>Possible background noise. Try a quieter room.</span> }
+            @case ('good') { <span i18n>Good audio levels</span> }
+            @default { <span i18n>Listen for noise and distortion.</span> }
+          }
+        </span>
+      }
+    </div>
+    @if (sample()) {
+      <label>
+        <input type="checkbox" [checked]="checkSpeakers()" [disabled]="busy()" (change)="checkSpeakers.set($any($event.target).checked)" />
+        <span i18n>Check for other speakers with ElevenLabs transcription before creating the voice.</span>
+      </label>
+    }
+  </section>
+}
+@if (error()) {
+  <span role="alert">{{ error() }}</span>
+} @else if (!take || (phase() === 'idle' && (take.duration < 20 || take.duration > 180))) {
+  <small [class.warning]="!!take" role="status" i18n>Use 20 seconds to 3 minutes of clear speech. Around 60–90 seconds works best.</small>
+}
+@if (!recording && !take) { <small i18n>Audio only · 20–180 seconds · up to 60 MB</small> }

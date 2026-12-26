@@ -501,7 +501,7 @@
               [canAddVoice]="!personalVoiceLoading() && personalVoiceCanAdd()"
               (voiceSaved)="applyPersonalVoiceLibrary($event)"
               (useVoice)="selectPersonalVoice($event)"
-              (previewStarted)="stopVoicePreview(false)"
+              (previewStarted)="stopVoicePreview('designer')"
             />
 
             @if (!voiceConfigLoading()) {
@@ -555,6 +555,16 @@
                 </header>
 
                 @if (!personalVoiceLoading() && personalVoices().length) {
+                  <div class="talking-editor__quality">
+                    <label>
+                      <span i18n>Generated speech</span>
+                      <select [value]="speechQuality()" (change)="stopVoicePreview(); speechQuality.set($any($event.target).value)">
+                        <option value="quality" i18n>Higher quality</option>
+                        <option value="fast" i18n>Faster response</option>
+                      </select>
+                    </label>
+                    <small i18n>Applies to personal voice previews and generated replies. Live calls use their own settings.</small>
+                  </div>
                   <div class="talking-editor__personal-list" role="radiogroup" aria-label="Your personal conversation voices" i18n-aria-label>
                     @for (voice of personalVoices(); track voice.id) {
                       <article class="talking-editor__personal-voice" [class.is-selected]="voiceChoice() === 'personal' && personalVoiceId() === voice.id">
@@ -563,13 +573,22 @@
                           <span><strong>{{ voice.name }}</strong><small i18n>Private · available to your agents and boards</small></span>
                           <span class="material-symbols-outlined">{{ voiceChoice() === 'personal' && personalVoiceId() === voice.id ? 'check_circle' : 'radio_button_unchecked' }}</span>
                         </button>
+                        @if (originalRecording(); as original) {
+                          @if (original.id === voice.id) {
+                            <div class="talking-editor__original">
+                              <strong i18n>Listen to your recording</strong>
+                              <audio #comparisonPlayer controls preload="metadata" [src]="original.url"
+                                aria-label="Listen to your recording" i18n-aria-label (play)="stopVoicePreview('original')"></audio>
+                            </div>
+                          }
+                        }
                         <div class="talking-editor__personal-actions">
                           <button type="button" [disabled]="!!voicePreviewLoadingKey() && voicePreviewLoadingKey() !== 'personal:' + voice.id + ':' + voice.voiceRevision" (click)="toggleVoicePreview('personal:' + voice.id + ':' + voice.voiceRevision, undefined, voice.narratorVoiceId)">
                             <span class="material-symbols-outlined" [class.talking-editor__spin]="voicePreviewLoadingKey() === 'personal:' + voice.id + ':' + voice.voiceRevision">{{ voicePreviewLoadingKey() === 'personal:' + voice.id + ':' + voice.voiceRevision ? 'progress_activity' : voicePreviewPlayingKey() === 'personal:' + voice.id + ':' + voice.voiceRevision ? 'stop' : 'play_arrow' }}</span>
                             {{ voicePreviewPlayingKey() === 'personal:' + voice.id + ':' + voice.voiceRevision ? templateText.message11 : templateText.message12 }}
                           </button>
                           <button type="button" (click)="renamePersonalVoice(voice)" i18n>Rename</button>
-                          <button type="button" (click)="openPersonalVoiceSetup(voice)" i18n>Replace</button>
+                          @if (voice.source !== 'designed') { <button type="button" (click)="openPersonalVoiceSetup(voice)" i18n>Replace</button> }
                           <button type="button" class="is-danger" [disabled]="!!personalVoiceDeletingId()" (click)="deletePersonalVoice(voice)">{{ personalVoiceDeletingId() === voice.id ? templateText.message24 : templateText.message25 }}</button>
                         </div>
                       </article>
@@ -598,22 +617,12 @@
                     <p i18n>Hello, and welcome to my LivingWiki. I enjoy sharing the people, places, and ideas that make every story memorable. As we explore these cards together, I will point out the details, connections, and moments that matter most.</p>
                   </div>
                   <label><span i18n>Voice name</span><input type="text" maxlength="48" [ngModel]="personalVoiceName()" (ngModelChange)="personalVoiceName.set($event)" /></label>
-                  <div class="talking-editor__voice-capture">
-                    <button type="button" [class.is-recording]="personalVoiceRecording()" [disabled]="personalVoiceCreating()" (click)="personalVoiceRecording() ? stopPersonalVoiceRecording() : startPersonalVoiceRecording()">
-                      <span class="material-symbols-outlined">{{ personalVoiceRecording() ? 'stop_circle' : 'mic' }}</span>
-                      {{ personalVoiceRecording() ? templateText.message28 : templateText.message29 }}
-                      @if (personalVoiceRecording()) { <small>{{ personalVoiceRecordingSeconds() }}s / 120s</small> }
-                    </button>
-                    <span i18n>or</span>
-                    <label class="talking-editor__voice-upload" i18n><span class="material-symbols-outlined">upload_file</span>Upload audio<input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm" [disabled]="personalVoiceCreating()" (change)="choosePersonalVoiceFile($event)" /></label>
-                  </div>
-                  <div class="talking-editor__voice-file" [class.is-ready]="!!personalVoiceFile()">
-                    <span class="material-symbols-outlined">{{ personalVoiceFile() ? 'check_circle' : 'audio_file' }}</span>
-                    <span><strong>{{ personalVoiceFileLabel() }}</strong><small i18n>Audio only · 20–180 seconds · up to 60 MB</small></span>
-                  </div>
+                  <app-voice-sample #capture [busy]="personalVoiceCreating()"
+                    (changed)="resetVoiceConsent()" (started)="stopVoicePreview('sample')" />
                   <label class="talking-editor__voice-consent"><input type="checkbox" [ngModel]="personalVoiceOwnVoiceConfirmed()" (ngModelChange)="personalVoiceOwnVoiceConfirmed.set($event)" /><span i18n>I confirm this recording contains only my own voice.</span></label>
                   <label class="talking-editor__voice-consent"><input type="checkbox" [ngModel]="personalVoiceConsentConfirmed()" (ngModelChange)="personalVoiceConsentConfirmed.set($event)" /><span i18n>I consent to LivingWiki and ElevenLabs processing it to create my reusable voice.</span></label>
-                  <button type="button" class="talking-editor__voice-create" [disabled]="personalVoiceCreating() || !personalVoiceFile() || !personalVoiceOwnVoiceConfirmed() || !personalVoiceConsentConfirmed()" (click)="createPersonalVoice()">
+                  @if (voiceErrorMessage()) { <p class="talking-editor__error" role="alert">{{ voiceErrorMessage() }}</p> }
+                  <button type="button" class="talking-editor__voice-create" [disabled]="personalVoiceCreating() || !capture.sample() || !personalVoiceOwnVoiceConfirmed() || !personalVoiceConsentConfirmed()" (click)="createPersonalVoice(capture.sample())">
                     <span class="material-symbols-outlined" [class.talking-editor__spin]="personalVoiceCreating()">{{ personalVoiceCreating() ? 'progress_activity' : 'auto_awesome' }}</span>
                     {{ personalVoiceCreating()
                       ? personalVoiceUploadProgress() !== null && personalVoiceUploadProgress()! < 100
@@ -627,7 +636,7 @@
               @if (selectedCatalogVoice(); as selectedVoice) {
                 <div class="talking-editor__selected-voice">
                   <span class="material-symbols-outlined">check_circle</span>
-                  <span><small i18n>Selected included voice</small><strong>{{ selectedVoice.name }}</strong><em>{{ selectedVoice.accent }} · {{ selectedVoice.style }}</em></span>
+                  <span><small i18n>Selected included voice</small><strong>{{ selectedVoice.name }}</strong><em>{{ selectedVoice.accent ? selectedVoice.accent + ' · ' + selectedVoice.style : selectedVoice.style }}</em></span>
                   <button type="button" [disabled]="selectedCatalogVoiceUnavailable() || (!!voicePreviewLoadingKey() && voicePreviewLoadingKey() !== 'catalog:' + selectedVoice.id)" (click)="toggleVoicePreview('catalog:' + selectedVoice.id, selectedVoice)">
                     <span class="material-symbols-outlined" [class.talking-editor__spin]="voicePreviewLoadingKey() === 'catalog:' + selectedVoice.id">{{ voicePreviewLoadingKey() === 'catalog:' + selectedVoice.id ? 'progress_activity' : voicePreviewPlayingKey() === 'catalog:' + selectedVoice.id ? 'stop' : 'play_arrow' }}</span>
                     {{ voicePreviewLoadingKey() === 'catalog:' + selectedVoice.id ? templateText.message20 : voicePreviewPlayingKey() === 'catalog:' + selectedVoice.id ? templateText.message11 : templateText.message12 }}
@@ -653,7 +662,7 @@
                     <div class="talking-editor__voice-option" [class.is-selected]="voiceChoice() === 'catalog' && catalogVoiceId() === voice.id">
                       <button type="button" class="talking-editor__voice-select" role="radio" [attr.aria-checked]="voiceChoice() === 'catalog' && catalogVoiceId() === voice.id" (click)="selectCatalogVoice(voice)">
                         <span class="talking-editor__voice-icon material-symbols-outlined">{{ voice.icon }}</span>
-                        <span><strong>{{ voice.name }}</strong><small>{{ voice.presentation }} · {{ voice.accent }} · {{ voice.style }}</small></span>
+                        <span><strong>{{ voice.name }}</strong><small>{{ voice.id === licensedVoice()?.id ? voice.style : voice.presentation + ' · ' + voice.accent + ' · ' + voice.style }}</small></span>
                         <span class="material-symbols-outlined">{{ voiceChoice() === 'catalog' && catalogVoiceId() === voice.id ? 'check_circle' : 'radio_button_unchecked' }}</span>
                       </button>
                       <button
@@ -673,7 +682,7 @@
               </div>
               <small class="talking-editor__voice-note">{{ mode() === 'existing' ? templateText.message36 : templateText.message37 }}</small>
             }
-            @if (voiceErrorMessage()) { <p class="talking-editor__error" role="alert">{{ voiceErrorMessage() }}</p> }
+            @if (voiceErrorMessage() && !personalVoiceSetupOpen()) { <p class="talking-editor__error" role="alert">{{ voiceErrorMessage() }}</p> }
           </section>
         </details>
       }

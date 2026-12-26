@@ -1,3 +1,4 @@
+import { voiceGrantValid } from './voice-sample';
 import { createHash, randomUUID } from 'node:crypto';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { db } from './firebase';
@@ -15,7 +16,11 @@ export async function interviewRecording(
   text: string,
   apiKey: string,
 ): Promise<string> {
-  const voice = (await db.doc('atlas_integrations/' + atlasId).get()).get('speech_voice');
+  const integration = await db.doc('atlas_integrations/' + atlasId).get();
+  const voice = integration.get('speech_voice');
+  if (!voiceGrantValid({ speech_voice: voice, licensed_voice: integration.get('licensed_voice') })) {
+    throw new HttpsError('failed-precondition', 'This licensed voice is unavailable.');
+  }
   const voiceId =
     (['personal', 'designed', 'catalog'].includes(voice?.source) && voice.provider_voice_id) ||
     defaultVoice;

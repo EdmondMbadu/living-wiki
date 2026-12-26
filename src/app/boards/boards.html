@@ -8050,7 +8050,6 @@
                               <span class="material-symbols-outlined">close</span>
                             </button>
                           </header>
-                          <p i18n>Use one speaker, a quiet room, and a natural, consistent delivery. Read for at least 20 seconds; 60–90 seconds gives a stronger result.</p>
                           <div class="stack-personal-voice-setup__script">
                             <span class="material-symbols-outlined">article</span>
                             <p i18n>Hello, and welcome to my LivingWiki. I enjoy sharing the people, places, and ideas that make every story memorable. As we explore these cards together, I will point out the details, connections, and moments that matter most.</p>
@@ -8059,31 +8058,8 @@
                             <span i18n>Voice name</span>
                             <input type="text" maxlength="48" [value]="personalVoiceName()" (input)="personalVoiceName.set($any($event.target).value)" />
                           </label>
-                          <div class="stack-personal-voice-setup__capture">
-                            <button
-                              type="button"
-                              [class.stack-personal-voice-setup__record--active]="personalVoiceRecording()"
-                              [disabled]="personalVoiceCreating()"
-                              (click)="personalVoiceRecording() ? stopPersonalVoiceRecording() : startPersonalVoiceRecording()"
-                            >
-                              <span class="material-symbols-outlined">{{ personalVoiceRecording() ? 'stop_circle' : 'mic' }}</span>
-                              {{ personalVoiceRecording() ? templateText.message244 : templateText.message245 }}
-                              @if (personalVoiceRecording()) { <small>{{ personalVoiceRecordingSeconds() }}s / 120s</small> }
-                            </button>
-                            <span i18n>or</span>
-                            <label class="stack-personal-voice-setup__upload">
-                              <span class="material-symbols-outlined">upload_file</span>
-                              <span i18n>Upload audio</span>
-                              <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm" [disabled]="personalVoiceCreating()" (change)="choosePersonalVoiceFile($event)" />
-                            </label>
-                          </div>
-                          <div class="stack-personal-voice-setup__file" [class.stack-personal-voice-setup__file--ready]="!!personalVoiceFile()">
-                            <span class="material-symbols-outlined">{{ personalVoiceFile() ? 'check_circle' : 'audio_file' }}</span>
-                            <span>
-                              <strong>{{ personalVoiceFileLabel() }}</strong>
-                              <small i18n>Audio only · 20–180 seconds · up to 60 MB</small>
-                            </span>
-                          </div>
+                          <app-voice-sample #capture [busy]="personalVoiceCreating()"
+                            (changed)="resetVoiceConsent()" (started)="studioVoicePreviewStarted(true)" />
                           <label class="stack-personal-voice-setup__consent">
                             <input type="checkbox" [checked]="personalVoiceOwnVoiceConfirmed()" (change)="personalVoiceOwnVoiceConfirmed.set($any($event.target).checked)" />
                             <span i18n>I confirm this recording contains only my own voice.</span>
@@ -8092,11 +8068,14 @@
                             <input type="checkbox" [checked]="personalVoiceConsentConfirmed()" (change)="personalVoiceConsentConfirmed.set($any($event.target).checked)" />
                             <span i18n>I consent to LivingWiki and ElevenLabs processing this recording to create my reusable narrator voice.</span>
                           </label>
+                          @if (personalVoiceError()) {
+                            <small class="stack-voice-picker__error" role="alert">{{ personalVoiceError() }}</small>
+                          }
                           <button
                             type="button"
                             class="stack-personal-voice-setup__submit"
-                            [disabled]="personalVoiceCreating() || !personalVoiceFile() || !personalVoiceOwnVoiceConfirmed() || !personalVoiceConsentConfirmed()"
-                            (click)="createPersonalNarratorVoice(board)"
+                            [disabled]="personalVoiceCreating() || !capture.sample() || !personalVoiceOwnVoiceConfirmed() || !personalVoiceConsentConfirmed()"
+                            (click)="createPersonalNarratorVoice(board, capture.sample())"
                           >
                             <span class="material-symbols-outlined">{{ personalVoiceCreating() ? 'progress_activity' : 'auto_awesome' }}</span>
                             {{ personalVoiceCreating()
@@ -8287,7 +8266,7 @@
                         </div>
                       }
                       }
-                      @if (stackVoiceError() || personalVoiceError()) {
+                      @if (stackVoiceError() || (!personalVoiceSetupOpen() && personalVoiceError())) {
                         <small class="stack-voice-picker__error">
                           <span class="material-symbols-outlined">error</span>
                           {{ personalVoiceError() || stackVoiceError() }}

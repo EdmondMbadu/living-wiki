@@ -1,0 +1,26 @@
+:host, .review { display: grid; gap: .65rem; min-width: 0; grid-template-columns: minmax(0, 1fr); color: var(--text); font-size: .8rem; line-height: 1.45; }
+small { display: block; font-size: .74rem; color: var(--muted); }
+.mode, .actions, header, label, .result { display: flex; align-items: center; gap: .55rem; }
+.mode, .actions { flex-wrap: wrap; }
+.mode, header { justify-content: space-between; }
+label { cursor: pointer; align-items: flex-start; }
+input { margin: .15rem 0 0; accent-color: var(--accent); }
+button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-height: 42px; border-radius: .7rem; padding: .55rem .85rem; border: 1px solid var(--line); font: inherit; font-weight: 650; background: var(--surface); color: var(--text); cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: .6; cursor: default; }
+.actions button { flex: 1 1 auto; }
+.record { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.live, .warning, [role=alert], .result.warning { color: var(--danger-text, #b42318); }
+.live { border-color: currentColor; background: var(--surface); }
+.material-symbols-outlined { font-size: 1.25rem; }
+.time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+[role=meter] { background: var(--line); height: .55rem; border-radius: 1rem; overflow: hidden; }
+[role=meter] span { display: block; height: 100%; background: var(--accent); }
+[role=meter] span.hot { background: var(--danger-text, #b42318); }
+.review { padding: .8rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--soft-fill); }
+header div { min-width: 0; }
+header small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.discard { padding: .25rem .5rem; min-height: 36px; font-size: .75rem; }
+audio { display: block; width: 100%; min-width: 0; height: 42px; }
+.good { color: var(--success-text, var(--accent)); }
+.review label { font-size: .74rem; color: var(--muted); }

@@ -1000,7 +1000,7 @@ describe('TalkingCardEditorComponent', () => {
     });
     expect(atlasService.updateAtlas).not.toHaveBeenCalled();
     expect(atlasService.updateChatGuideConfig).not.toHaveBeenCalled();
-    expect(atlasService.selectAtlasPersonalVoice).toHaveBeenCalledWith('new-avatar', 'voice-1');
+    expect(atlasService.selectAtlasPersonalVoice).toHaveBeenCalledWith('new-avatar', 'voice-1', 'quality');
     expect(saved).toHaveBeenCalledWith(jasmine.objectContaining({
       atlasId: 'new-avatar',
       title: 'Jenny Morgan',
@@ -1444,7 +1444,7 @@ describe('TalkingCardEditorComponent', () => {
         expect(page.personalVoiceId()).toBe(designed.id);
         expect(page.voiceChoice()).toBe('personal');
         await page.save();
-        expect(atlasService.selectAtlasPersonalVoice).toHaveBeenCalledWith(editing ? 'george' : 'new-avatar', designed.id);
+        expect(atlasService.selectAtlasPersonalVoice).toHaveBeenCalledWith(editing ? 'george' : 'new-avatar', designed.id, 'quality');
       } finally {
         personalVoiceService.loadLibrary.and.resolveTo(personalLibrary);
       }
@@ -1469,7 +1469,85 @@ describe('TalkingCardEditorComponent', () => {
       '',
       jasmine.stringContaining('LivingWiki guide'),
       'personal-voice:voice-1',
+      'quality',
     );
+  });
+
+  it('compares quality modes with the card greeting and saves a change on the same voice', async () => {
+    spyOn(HTMLMediaElement.prototype, 'play').and.resolveTo();
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent);
+    fixture.componentRef.setInput('editingCard', {
+      id: 'guide-card', title: 'George Washington', subtitle: '', imageUrl: '', placement: 'keep',
+      conversation: { version: 1, provider: 'atlas', atlasId: 'george', openingMessage: 'Ask me about history.' },
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    await new Promise(resolve => setTimeout(resolve, 0));
+    page.setEditorSection('voice');
+    expect(page.personalVoices()).toEqual(personalLibrary.voices);
+    page.initialVoiceConfig.set({ ...page.initialVoiceConfig()!, source: 'personal', personalVoiceId: 'voice-1', speechQuality: 'quality' });
+    page.selectPersonalVoice(personalLibrary.voices[0]);
+    fixture.detectChanges();
+    const preview = () => page.toggleVoicePreview('personal:voice-1:1', undefined, 'personal-voice:voice-1');
+    await preview();
+    const select = fixture.nativeElement.querySelector('.talking-editor__quality select') as HTMLSelectElement;
+    select.value = 'fast';
+    select.dispatchEvent(new Event('change'));
+    await preview();
+    expect(atlasService.previewAtlasSpeechVoice.calls.allArgs()).toEqual([
+      ['', 'Ask me about history.', 'personal-voice:voice-1', 'quality'],
+      ['', 'Ask me about history.', 'personal-voice:voice-1', 'fast'],
+    ]);
+    await page.save();
+    expect(atlasService.selectAtlasPersonalVoice).toHaveBeenCalledWith('george', 'voice-1', 'fast');
+  });
+
+  it('previews a licensed catalog entry only in the context of its avatar', async () => {
+    spyOn(HTMLMediaElement.prototype, 'play').and.resolveTo();
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    page.selectExistingAtlas('george');
+    await fixture.whenStable();
+    page.initialVoiceConfig.set({ ...page.initialVoiceConfig()!, licensedVoice: { id: 'licensed-guide', name: 'Guide' } });
+    const voice = page.displayedVoices()[0];
+    expect(voice.id).toBe('licensed-guide');
+    page.selectCatalogVoice(voice);
+    expect(page.selectedCatalogVoiceUnavailable()).toBeFalse();
+    await page.toggleVoicePreview('catalog:' + voice.id, voice);
+    expect(atlasService.previewAtlasSpeechVoice).toHaveBeenCalledWith('george', voice.sampleText, voice.id);
+    await page.save();
+    expect(atlasService.selectAtlasCatalogVoice).toHaveBeenCalledWith('george', voice.id);
+    page.selectExistingAtlas('james');
+    await fixture.whenStable();
+    expect(page.licensedVoice()).toBeNull();
+  });
+
+  it('requires fresh consent and offers the original recording beside the generated preview until close', async () => {
+    const fixture = TestBed.createComponent(TalkingCardEditorComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    page.setMode('new');
+    page.openPersonalVoiceSetup(personalLibrary.voices[0]);
+    fixture.detectChanges();
+    const file = new File(['mock'], 'voice.wav', { type: 'audio/wav' });
+    const sample = { file, durationSeconds: 60, removeBackgroundNoise: false, checkSpeakers: false };
+    await page.createPersonalVoice(sample);
+    expect(personalVoiceService.createVoice).not.toHaveBeenCalled();
+    page.personalVoiceOwnVoiceConfirmed.set(true);
+    page.personalVoiceConsentConfirmed.set(true);
+    await page.createPersonalVoice(sample);
+    fixture.detectChanges();
+    const original = fixture.nativeElement.querySelector('.talking-editor__original audio') as HTMLAudioElement;
+    expect(original.controls).toBeTrue();
+    const url = original.src;
+    expect(url.startsWith('blob:')).toBeTrue();
+    const revoke = spyOn(URL, 'revokeObjectURL').and.callThrough();
+    fixture.destroy();
+    expect(revoke).toHaveBeenCalledWith(url);
   });
 
   it('saves a personal voice to an existing editable avatar', async () => {
@@ -1482,7 +1560,7 @@ describe('TalkingCardEditorComponent', () => {
 
     await fixture.componentInstance.save();
 
-    expect(atlasService.selectAtlasPersonalVoice).toHaveBeenCalledWith('george', 'voice-1');
+    expect(atlasService.selectAtlasPersonalVoice).toHaveBeenCalledWith('george', 'voice-1', 'quality');
   });
 
   it('saves a personal voice after creating a new avatar', async () => {
@@ -1497,7 +1575,7 @@ describe('TalkingCardEditorComponent', () => {
     await fixture.componentInstance.save();
 
     expect(atlasService.createTalkingCardAtlas).toHaveBeenCalled();
-    expect(atlasService.selectAtlasPersonalVoice).toHaveBeenCalledWith('new-avatar', 'voice-1');
+    expect(atlasService.selectAtlasPersonalVoice).toHaveBeenCalledWith('new-avatar', 'voice-1', 'quality');
   });
 
   it('routes a full free voice library to upgrade while replacement remains available', async () => {
@@ -1520,16 +1598,14 @@ describe('TalkingCardEditorComponent', () => {
     const voice = personalLibrary.voices[0];
     const recording = new File(['recording'], 'voice.webm', { type: 'audio/webm' });
     fixture.componentInstance.openPersonalVoiceSetup(voice);
-    fixture.componentInstance.personalVoiceFile.set(recording);
-    fixture.componentInstance.personalVoiceDurationSeconds.set(72);
     fixture.componentInstance.personalVoiceOwnVoiceConfirmed.set(true);
     fixture.componentInstance.personalVoiceConsentConfirmed.set(true);
 
-    await fixture.componentInstance.createPersonalVoice();
+    const sample = { file: recording, durationSeconds: 72, removeBackgroundNoise: false, checkSpeakers: true };
+    await fixture.componentInstance.createPersonalVoice(sample);
 
     expect(personalVoiceService.createVoice).toHaveBeenCalledWith({
-      file: recording,
-      durationSeconds: 72,
+      ...sample,
       name: 'Edmond',
       replacingVoiceId: 'voice-1',
       onUploadProgress: jasmine.any(Function),

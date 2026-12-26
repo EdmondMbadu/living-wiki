@@ -7407,6 +7407,25 @@
     "chooseCharacter": "Qui aimeriez-vous rencontrer ?",
     "characterCallHint": "Discutez avec un personnage IA à l’oral ou par écrit.",
     "aiCharacter": "Personnage IA",
-    "switchCharacter": "Changer de personnage"
+    "switchCharacter": "Changer de personnage",
+    "2209209611995361795": "Bon niveau sonore",
+    "2255711526862829087": "Vérification du son…",
+    "2725431597588837710": "Bruit de fond possible. Essayez un endroit plus calme.",
+    "3046378323289429845": "Détecter les autres voix avec la transcription ElevenLabs avant de créer la voix.",
+    "3988873176796261055": "Voix générée",
+    "4324474453535466616": "Volume faible. Rapprochez-vous du micro.",
+    "4333970877867700306": "Niveau du micro",
+    "4861095195124963823": "Voix sous licence",
+    "4974769933056148331": "Haute fidélité",
+    "4982835888835322952": "Ce réglage concerne les aperçus des voix personnelles et les réponses générées. Les appels en direct ont leurs propres réglages.",
+    "5194927921915803658": "Écoutez pour repérer les bruits et les distorsions.",
+    "5907916272984663166": "Choisissez un endroit calme. Désactivez cette option pour réduire le bruit.",
+    "7063951763422903284": "Réponse plus rapide",
+    "7220744951043743903": "Meilleure qualité",
+    "8124169726088112527": "Aucun son détecté. Vérifiez votre micro.",
+    "8217538237998216536": "Distorsion possible. Baissez le volume d’entrée.",
+    "8422503080317178574": "Réenregistrer",
+    "8702282714056626011": "Longues pauses. Essayez de parler de façon plus continue.",
+    "8757076950442798165": "Écouter votre enregistrement"
   }
 }

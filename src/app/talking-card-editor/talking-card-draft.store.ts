@@ -30,6 +30,7 @@ export interface TalkingCardDraftRecord {
   sponsorDraft?: { mode: 'inherit' | 'custom' | 'off'; name: string; message: string; banner?: Omit<SponsorBanner, 'url'> | null; url?: string; boardEdited?: boolean; boardEnabled: boolean; boardName: string; boardMessage: string };
   catalogVoiceId: string;
   personalVoiceId?: string;
+  speechQuality?: 'quality' | 'fast';
   voiceChoice: TalkingCardDraftVoiceChoice;
   publishAvatar: boolean;
   imageFile: File | null;
@@ -209,6 +210,7 @@ export class TalkingCardDraftStore {
       catalogVoiceId: this.stringValue(record.catalogVoiceId),
       personalVoiceId: this.stringValue(record.personalVoiceId),
       voiceChoice,
+      speechQuality: record.speechQuality === 'quality' || record.speechQuality === 'fast' ? record.speechQuality : undefined,
       publishAvatar: record.publishAvatar === true,
       imageFile,
       uploadedImageUrl: this.stringValue(record.uploadedImageUrl).slice(0, 2000),

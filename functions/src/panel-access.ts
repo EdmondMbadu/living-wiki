@@ -1,3 +1,4 @@
+import { voiceGrantValid } from './voice-sample';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DocumentData } from 'firebase-admin/firestore';
 import { sessionSoul } from './board-soul-runtime';
@@ -56,6 +57,7 @@ export function permittedAvatar(atlas: DocumentData | undefined, owner: string) 
   );
 }
 function voiceKey(integration?: DocumentData) {
+  if (!voiceGrantValid(integration)) return '';
   const v = integration?.speech_voice;
   if (!v || v.source === 'default')
     return catalog.find((c) => c.id === 'warm-storyteller')!.providerVoiceId;
@@ -96,6 +98,7 @@ export async function participants(board: BoardData) {
         'name',
         'logo_url',
         'speech_voice',
+        'licensed_voice',
       ],
     },
   );

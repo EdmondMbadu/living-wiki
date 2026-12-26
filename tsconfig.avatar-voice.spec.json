@@ -1,6 +1,9 @@
 {
   "extends": "./tsconfig.spec.json",
   "files": [
+    "src/app/voice-sample/voice-sample.spec.ts",
+    "src/app/personal-voice.service.spec.ts",
+    "src/app/boards/studio-voice-designer.spec.ts",
     "src/app/talking-card-editor/talking-card-editor.spec.ts",
     "src/app/talking-card-conversation/talking-card-conversation.spec.ts",
     "src/app/atlas-persona/atlas-persona.spec.ts"

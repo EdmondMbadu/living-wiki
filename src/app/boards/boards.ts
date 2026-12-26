@@ -79,7 +79,7 @@ import { MobileMenuComponent } from '../mobile-menu/mobile-menu';
 import type { AtlasItem } from '../atlas.models';
 import { PlaceReviewsService, type CityPlaceCandidate } from '../place-reviews.service';
 import {
-  personalVoiceFileValidationError,
+  type VoiceSample,
   PersonalVoiceService,
   type PersonalVoice as PersonalNarratorVoice,
   type PersonalVoiceLibrary as PersonalNarratorVoiceResponse,
@@ -91,6 +91,7 @@ import { prepareShareLink, shareLinkUrl } from '../share-links';
 import { publicBoardQrUrl } from '../board-qr-code';
 import { CardShareDialogComponent } from './card-share-dialog';
 import { CardFocusDialogComponent } from './card-focus-dialog';
+import { VoiceSampleComponent } from '../voice-sample/voice-sample';
 import { StudioVoiceDesigner } from './studio-voice-designer';
 import { directLiveCard } from './card-share';
 import { ThemeToggleComponent } from '../theme-toggle/theme-toggle';
@@ -1774,7 +1775,7 @@ type BoardLoadContext = {
 @Component({
   selector: 'app-boards',
   providers: [BoardSoulStore],
-  imports: [BoardSoul, PanelRoom, MastermindBuilder, MastermindDrafts, MastermindEntry, MastermindWorkspace, AlterEgoBoardCollection, StudioVoiceDesigner, CharacterShowcase, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, InterviewGuest, CommunitySetup, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
+  imports: [BoardSoul, PanelRoom, MastermindBuilder, MastermindDrafts, MastermindEntry, MastermindWorkspace, AlterEgoBoardCollection, StudioVoiceDesigner, VoiceSampleComponent, CharacterShowcase, LiveLanguageDialogComponent, BoardVisibilityControlComponent, ListingLiveClosingComponent, PlacePhotoDirective, RealEstateWizardSourceComponent, ListingPhotoSourceComponent, TeamContactComponent, TalkDropComponent, WorkspaceSidebarComponent, MobileMenuComponent, ThemeToggleComponent, AccountMenuComponent, RouterLink, BoardCollectionCreateComponent, BoardCollectionListComponent, CustomPublicUrlDialogComponent, BoardPromoImageDialogComponent, NearbyGemsBoardComponent, TalkingCardEditorComponent, TalkingCardConversationComponent, AlterEgoGuest, InterviewGuest, CommunitySetup, BackdropDismissDirective, CardShareDialogComponent, CardFocusDialogComponent],
   templateUrl: './boards.html',
   styleUrls: ['../teams/team-board-context.css', './boards.css', './boards-mobile-create.css', './tour-experience.css', './board-wizard-drafts.css', './board-wizard-media-mode.css', './board-narration-style.css', './board-wizard-redesign.css', './real-estate-wizard-modal.css', './card-image-tools.css', './card-editor.css', './wizard-card-editor.css', './youtube-video.css', './board-live-entry.css', './board-learning.css', './tour-order.css', './tour-stop-editor.css', './stack-audio.css', './stack-voice.css', './stack-script.css', './stack-listing-groups.css', './listing-contact-card.css', './listing-talking-card.css', './card-type-chooser.css', './stack-cover-final.css', './stack-doc-export.css', './stack-studio-redesign.css', './board-city-tag.css', './board-custom-link.css', './nearby-gems-gallery.css', './talking-card.css', './board-settings.css', './live-language.css', './talk-drop/board-talk-drop.css', '../library-page.css', './board-profile.css'],
 })
@@ -2023,8 +2024,6 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     message241: $localize`Upgrade to add more`,
     message242: $localize`Replace this voice`,
     message243: $localize`Create a new voice`,
-    message244: $localize`Stop recording`,
-    message245: $localize`Record my voice`,
     message246: $localize`Uploading… `,
     message247: $localize`Creating your voice…`,
     message248: $localize`Create this voice`,
@@ -2329,12 +2328,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   private stackTourNarrationSwitchToken = 0;
   private stackAudioPreviewRun = 0;
   private stackVoicePreviewRun = 0;
-  private personalVoiceRecorder: MediaRecorder | null = null;
-  private personalVoiceRecordingStream: MediaStream | null = null;
-  private personalVoiceRecordingChunks: Blob[] = [];
-  private personalVoiceRecordingStartedAt = 0;
-  private personalVoiceRecordingTimer: ReturnType<typeof setInterval> | null = null;
-  private discardPersonalVoiceRecording = false;
+  @ViewChild(VoiceSampleComponent) private capture?: VoiceSampleComponent;
   private wizardPhotoImportRun = 0;
   private wizardOffGridLocationRun = 0;
   private boardLearnStartedAt = 0;
@@ -3152,10 +3146,6 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   readonly personalVoiceSetupOpen = signal(false);
   readonly personalVoiceSetupVoiceId = signal<string | null>(null);
   readonly personalVoiceName = signal('My voice');
-  readonly personalVoiceFile = signal<File | null>(null);
-  readonly personalVoiceDurationSeconds = signal(0);
-  readonly personalVoiceRecording = signal(false);
-  readonly personalVoiceRecordingSeconds = signal(0);
   readonly personalVoiceOwnVoiceConfirmed = signal(false);
   readonly personalVoiceConsentConfirmed = signal(false);
   readonly personalVoiceCreating = signal(false);
@@ -4064,12 +4054,6 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       ? `${count} · Admin unlimited`
       : `${count} of ${limit}`;
   });
-  readonly personalVoiceFileLabel = computed(() => {
-    const file = this.personalVoiceFile();
-    if (!file) return $localize`No recording selected`;
-    const duration = this.personalVoiceDurationSeconds();
-    return duration > 0 ? `${file.name} · ${Math.round(duration)}s` : file.name;
-  });
   readonly stackHasTourNarration = computed(() => this.stackSelectedCards().some((card) => !!card.tour));
   readonly stackSelectedCount = computed(() => this.stackSelectedCards().length);
   readonly stackFrames = computed<StackFrame[]>(() => {
@@ -4633,7 +4617,6 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     this.stopSongPreview();
     this.stopStackAudioPreview();
     this.stopStackVoicePreview();
-    this.stopPersonalVoiceRecording(true);
     this.stopTourSpeech();
     this.stopStackPlayback();
     this.boardAnalytics.stopBoardSession();
@@ -16831,7 +16814,6 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     this.stopSongPreview();
     this.stopStackAudioPreview();
     this.stopStackVoicePreview();
-    this.stopPersonalVoiceRecording(true);
     this.stopStackPlayback();
     this.stackVoiceLibraryOpen.set(false);
     this.stackScriptShortenMenuOpen.set(false);
@@ -16996,8 +16978,9 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     this.applyPersonalNarratorVoiceResponse(response);
   }
 
-  studioVoicePreviewStarted(): void {
-    this.stopStackVoicePreview();
+  studioVoicePreviewStarted(sample = false): void {
+    if (sample) this.studioVoiceDesigner?.pausePreviews();
+    this.stopStackVoicePreview(sample);
     this.stopStackAudioPreview();
     this.stopStackPlayback();
   }
@@ -17972,7 +17955,11 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  stopStackVoicePreview(): void {
+  stopStackVoicePreview(keepSample = false): void {
+    if (!keepSample) {
+      this.capture?.pause();
+      this.capture?.stop();
+    }
     this.stackVoicePreviewRun += 1;
     if (this.stackVoicePreview) {
       this.stackVoicePreview.pause();
@@ -17998,9 +17985,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       this.requestPersonalVoiceUpgrade();
       return;
     }
-    this.stopPersonalVoiceRecording(true);
-    this.personalVoiceFile.set(null);
-    this.personalVoiceDurationSeconds.set(0);
+    this.capture?.reset();
     this.personalVoiceSetupVoiceId.set(voice?.id ?? null);
     this.personalVoiceName.set(voice?.name || `My voice${this.personalNarratorVoices().length ? ` ${this.personalNarratorVoices().length + 1}` : ''}`);
     this.personalVoiceOwnVoiceConfirmed.set(false);
@@ -18011,7 +17996,6 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
 
   closePersonalVoiceSetup(): void {
     if (this.personalVoiceCreating()) return;
-    this.stopPersonalVoiceRecording(true);
     this.personalVoiceSetupOpen.set(false);
     this.personalVoiceSetupVoiceId.set(null);
     this.personalVoiceError.set(null);
@@ -18029,102 +18013,21 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  async choosePersonalVoiceFile(event: Event): Promise<void> {
-    const input = event.target instanceof HTMLInputElement ? event.target : null;
-    const file = input?.files?.[0] ?? null;
-    if (input) input.value = '';
-    if (!file) return;
-    this.stopPersonalVoiceRecording(true);
-    await this.setPersonalVoiceFile(file);
-  }
-
-  async startPersonalVoiceRecording(): Promise<void> {
-    if (!this.isBrowser || this.personalVoiceRecording() || this.personalVoiceCreating()) return;
-    if (!this.personalVoiceEligible()) {
-      void this.router.navigate(['/pricing'], { queryParams: { feature: 'personal-voice' } });
-      return;
-    }
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      this.personalVoiceError.set($localize`Voice recording is not supported in this browser. Upload an audio file instead.`);
-      return;
-    }
-
+  resetVoiceConsent(): void {
+    this.personalVoiceOwnVoiceConfirmed.set(false);
+    this.personalVoiceConsentConfirmed.set(false);
     this.personalVoiceError.set(null);
-    this.personalVoiceFile.set(null);
-    this.personalVoiceDurationSeconds.set(0);
-    this.discardPersonalVoiceRecording = false;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
-      const mimeType = [
-        'audio/webm;codecs=opus',
-        'audio/mp4',
-        'audio/webm',
-        'audio/ogg;codecs=opus',
-      ].find((candidate) => MediaRecorder.isTypeSupported(candidate)) ?? '';
-      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-      this.personalVoiceRecordingStream = stream;
-      this.personalVoiceRecorder = recorder;
-      this.personalVoiceRecordingChunks = [];
-      this.personalVoiceRecordingStartedAt = Date.now();
-      recorder.ondataavailable = (chunk) => {
-        if (chunk.data.size) this.personalVoiceRecordingChunks.push(chunk.data);
-      };
-      recorder.onerror = () => {
-        this.personalVoiceError.set($localize`The recording stopped unexpectedly. Please try again.`);
-        this.stopPersonalVoiceRecording(true);
-      };
-      recorder.onstop = () => {
-        const duration = Math.max(1, Math.round((Date.now() - this.personalVoiceRecordingStartedAt) / 1000));
-        const chunks = this.personalVoiceRecordingChunks;
-        const discard = this.discardPersonalVoiceRecording;
-        this.cleanupPersonalVoiceRecorder();
-        if (discard || !chunks.length) return;
-        const type = recorder.mimeType || chunks[0]?.type || 'audio/webm';
-        const extension = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
-        const file = new File([new Blob(chunks, { type })], `my-voice-${Date.now()}.${extension}`, { type });
-        void this.setPersonalVoiceFile(file, duration);
-      };
-      recorder.start(500);
-      this.personalVoiceRecording.set(true);
-      this.personalVoiceRecordingSeconds.set(0);
-      this.personalVoiceRecordingTimer = setInterval(() => {
-        const seconds = Math.floor((Date.now() - this.personalVoiceRecordingStartedAt) / 1000);
-        this.personalVoiceRecordingSeconds.set(seconds);
-        if (seconds >= 120) this.stopPersonalVoiceRecording();
-      }, 500);
-    } catch {
-      this.cleanupPersonalVoiceRecorder();
-      this.personalVoiceError.set($localize`Microphone access was not available. Allow microphone access or upload an audio file.`);
-    }
   }
 
-  stopPersonalVoiceRecording(discard = false): void {
-    this.discardPersonalVoiceRecording = discard;
-    const recorder = this.personalVoiceRecorder;
-    if (recorder && recorder.state !== 'inactive') {
-      recorder.stop();
-      return;
-    }
-    this.cleanupPersonalVoiceRecorder();
-  }
-
-  async createPersonalNarratorVoice(board: Board): Promise<void> {
+  async createPersonalNarratorVoice(board: Board, sample: VoiceSample | null): Promise<void> {
     if (!this.authService.uid() || this.personalVoiceCreating()) return;
     const replacingVoiceId = this.personalVoiceSetupVoiceId();
     if (!replacingVoiceId && !this.personalVoiceCanAdd()) {
       this.requestPersonalVoiceUpgrade();
       return;
     }
-    const file = this.personalVoiceFile();
-    const duration = this.personalVoiceDurationSeconds();
     const name = this.personalVoiceName().trim().slice(0, 48) || 'My voice';
-    if (!file || duration < 20 || duration > 180) {
+    if (!sample || !(sample.durationSeconds >= 20 && sample.durationSeconds <= 180)) {
       this.personalVoiceError.set($localize`Choose a clear recording between 20 seconds and 3 minutes. Around 60–90 seconds works best.`);
       return;
     }
@@ -18133,14 +18036,14 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
+    this.capture?.pause();
     this.personalVoiceCreating.set(true);
     this.personalVoiceUploadProgress.set(0);
     this.personalVoiceError.set(null);
     try {
       const response = await this.personalVoiceService.createVoice({
-        file,
+        ...sample,
         name,
-        durationSeconds: duration,
         replacingVoiceId,
         onUploadProgress: (percentage) => this.personalVoiceUploadProgress.set(percentage),
       });
@@ -18148,8 +18051,6 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
         throw new Error('The personal voice was not returned after processing.');
       }
       this.applyPersonalNarratorVoiceResponse(response);
-      this.personalVoiceFile.set(null);
-      this.personalVoiceDurationSeconds.set(0);
       this.personalVoiceSetupOpen.set(false);
       this.personalVoiceSetupVoiceId.set(null);
       const savedVoice = this.personalNarratorVoices().find((voice) => voice.id === response.voice?.id)
@@ -18280,67 +18181,6 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
     } finally {
       if (run === this.stackVoicePreviewRun) this.stackVoicePreviewLoadingId.set(null);
     }
-  }
-
-  private async setPersonalVoiceFile(file: File, knownDuration?: number): Promise<void> {
-    this.personalVoiceError.set(null);
-    const validationError = personalVoiceFileValidationError(file);
-    if (validationError) {
-      this.personalVoiceError.set(validationError);
-      return;
-    }
-    try {
-      const duration = knownDuration ?? await this.audioFileDuration(file);
-      if (!Number.isFinite(duration) || duration < 20 || duration > 180) {
-        this.personalVoiceError.set($localize`Use 20 seconds to 3 minutes of clear speech. Around 60–90 seconds works best.`);
-        return;
-      }
-      this.personalVoiceFile.set(file);
-      this.personalVoiceDurationSeconds.set(duration);
-    } catch {
-      this.personalVoiceError.set($localize`The recording duration could not be read. Try an MP3, WAV, M4A, OGG, or WebM file.`);
-    }
-  }
-
-  private audioFileDuration(file: File): Promise<number> {
-    return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file);
-      const audio = new Audio();
-      const cleanup = () => {
-        audio.onloadedmetadata = null;
-        audio.onerror = null;
-        URL.revokeObjectURL(url);
-      };
-      const timeout = window.setTimeout(() => {
-        cleanup();
-        reject(new Error('Audio metadata timed out.'));
-      }, 10_000);
-      audio.onloadedmetadata = () => {
-        window.clearTimeout(timeout);
-        const duration = audio.duration;
-        cleanup();
-        Number.isFinite(duration) && duration > 0 ? resolve(duration) : reject(new Error('Invalid audio duration.'));
-      };
-      audio.onerror = () => {
-        window.clearTimeout(timeout);
-        cleanup();
-        reject(new Error('Audio metadata failed.'));
-      };
-      audio.preload = 'metadata';
-      audio.src = url;
-    });
-  }
-
-  private cleanupPersonalVoiceRecorder(): void {
-    if (this.personalVoiceRecordingTimer) {
-      clearInterval(this.personalVoiceRecordingTimer);
-      this.personalVoiceRecordingTimer = null;
-    }
-    this.personalVoiceRecordingStream?.getTracks().forEach((track) => track.stop());
-    this.personalVoiceRecordingStream = null;
-    this.personalVoiceRecorder = null;
-    this.personalVoiceRecordingChunks = [];
-    this.personalVoiceRecording.set(false);
   }
 
   updateStackAudioVolume(value: string | number): void {

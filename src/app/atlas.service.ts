@@ -1437,13 +1437,13 @@ export class AtlasService {
     return data.config;
   }
 
-  async selectAtlasPersonalVoice(atlasId: string, personalVoiceId: string): Promise<AtlasSpeechVoiceConfig> {
+  async selectAtlasPersonalVoice(atlasId: string, personalVoiceId: string, speechQuality: 'quality' | 'fast'): Promise<AtlasSpeechVoiceConfig> {
     if (!this.functions) throw new Error('Functions unavailable.');
     const callable = httpsCallable<
-      { atlasId: string; personalVoiceId: string },
+      { atlasId: string; personalVoiceId: string; speechQuality: 'quality' | 'fast' },
       AtlasSpeechVoiceConfigResponse
     >(this.functions, 'selectAtlasPersonalVoice');
-    const { data } = await callable({ atlasId, personalVoiceId });
+    const { data } = await callable({ atlasId, personalVoiceId, speechQuality });
     return data.config;
   }
 
@@ -1467,16 +1467,18 @@ export class AtlasService {
     atlasId: string,
     text: string,
     narratorVoiceId?: string | null,
+    speechQuality?: 'quality' | 'fast',
   ): Promise<AtlasSpeechAudioResponse> {
     if (!this.functions) throw new Error('Functions unavailable.');
     const callable = httpsCallable<
-      { atlasId: string; text: string; mode: 'full' | 'voice-preview'; narratorVoiceId?: string | null },
+      { atlasId: string; text: string; mode: 'full' | 'voice-preview'; narratorVoiceId?: string | null; speechQuality?: 'fast' | 'quality' },
       AtlasSpeechAudioResponse
     >(this.functions, 'synthesizeChatAnswerSpeech', { timeout: 120_000 });
     const { data } = await callable({
       atlasId,
       text,
       mode: narratorVoiceId ? 'voice-preview' : 'full',
+      ...(speechQuality ? { speechQuality } : {}),
       narratorVoiceId: narratorVoiceId ?? null,
     });
     return data;

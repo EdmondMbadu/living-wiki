@@ -467,103 +467,6 @@
   padding: 0.58rem 0.65rem;
 }
 
-.stack-personal-voice-setup__capture {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.stack-personal-voice-setup__capture > span {
-  color: var(--muted);
-  font-size: 0.65rem;
-  font-weight: 850;
-}
-
-.stack-personal-voice-setup__capture button,
-.stack-personal-voice-setup__upload {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  min-height: 2.8rem;
-  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line));
-  border-radius: 0.7rem;
-  background: var(--surface);
-  color: var(--accent);
-  font-size: 0.7rem;
-  font-weight: 950;
-  padding: 0.5rem;
-  text-align: center;
-}
-
-.stack-personal-voice-setup__capture button {
-  flex-wrap: wrap;
-}
-
-.stack-personal-voice-setup__capture button small {
-  width: 100%;
-  font-size: 0.6rem;
-}
-
-.stack-personal-voice-setup__record--active {
-  border-color: #b42318 !important;
-  background: color-mix(in srgb, #b42318 9%, var(--surface)) !important;
-  color: #b42318 !important;
-}
-
-.stack-personal-voice-setup__upload {
-  cursor: pointer;
-}
-
-.stack-personal-voice-setup__upload input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  opacity: 0;
-}
-
-.stack-personal-voice-setup__file {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0.5rem;
-  border: 1px dashed var(--line);
-  border-radius: 0.7rem;
-  color: var(--muted);
-  padding: 0.55rem 0.65rem;
-}
-
-.stack-personal-voice-setup__file--ready {
-  border-color: color-mix(in srgb, #15803d 45%, var(--line));
-  color: #15803d;
-}
-
-.stack-personal-voice-setup__file > span:last-child {
-  display: grid;
-  min-width: 0;
-  gap: 0.1rem;
-}
-
-.stack-personal-voice-setup__file strong,
-.stack-personal-voice-setup__file small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.stack-personal-voice-setup__file strong {
-  font-size: 0.68rem;
-  font-weight: 900;
-}
-
-.stack-personal-voice-setup__file small {
-  color: var(--muted);
-  font-size: 0.6rem;
-  font-weight: 700;
-}
-
 .stack-personal-voice-setup__consent {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1187,11 +1090,4 @@
     text-align: left;
   }
 
-  .stack-personal-voice-setup__capture {
-    grid-template-columns: 1fr;
-  }
-
-  .stack-personal-voice-setup__capture > span {
-    text-align: center;
-  }
 }

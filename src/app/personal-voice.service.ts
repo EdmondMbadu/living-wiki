@@ -44,9 +44,14 @@ type PersonalVoiceLibraryWireResponse = Partial<PersonalVoiceLibrary> & {
   voices?: PersonalVoice[];
 };
 
-export interface CreatePersonalVoiceInput {
+export interface VoiceSample {
   file: File;
   durationSeconds: number;
+  removeBackgroundNoise: boolean;
+  checkSpeakers: boolean;
+}
+
+export interface CreatePersonalVoiceInput extends VoiceSample {
   name: string;
   replacingVoiceId?: string | null;
   onUploadProgress?: (percentage: number) => void;
@@ -190,6 +195,8 @@ export class PersonalVoiceService {
       name: string;
       sampleStoragePath: string;
       sampleDurationSeconds: number;
+      removeBackgroundNoise: boolean;
+      checkSpeakers: boolean;
       ownVoiceConfirmed: true;
       consentConfirmed: true;
       operation: 'create' | 'replace';
@@ -203,6 +210,8 @@ export class PersonalVoiceService {
       name: input.name.replace(/\s+/g, ' ').trim().slice(0, 48) || 'My voice',
       sampleStoragePath: path,
       sampleDurationSeconds: input.durationSeconds,
+      removeBackgroundNoise: input.removeBackgroundNoise,
+      checkSpeakers: input.checkSpeakers,
       ownVoiceConfirmed: true,
       consentConfirmed: true,
       operation: replacingVoiceId ? 'replace' : 'create',

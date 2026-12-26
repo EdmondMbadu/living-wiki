@@ -29618,5 +29618,81 @@
   "switchCharacter": {
     "source": "Switch character",
     "file": "src/app/talking-card-conversation/talking-card-switcher.ts"
+  },
+  "2209209611995361795": {
+    "source": "Good audio levels",
+    "file": "src/app/voice-sample/voice-sample.html"
+  },
+  "2255711526862829087": {
+    "source": "Checking audio…",
+    "file": "src/app/voice-sample/voice-sample.html"
+  },
+  "2725431597588837710": {
+    "source": "Possible background noise. Try a quieter room.",
+    "file": "src/app/voice-sample/voice-sample.html"
+  },
+  "3046378323289429845": {
+    "source": "Check for other speakers with ElevenLabs transcription before creating the voice.",
+    "file": "src/app/voice-sample/voice-sample.html"
+  },
+  "3988873176796261055": {
+    "source": "Generated speech",
+    "file": "src/app/talking-card-editor/talking-card-editor.html"
+  },
+  "4324474453535466616": {
+    "source": "Low volume. Move closer to the microphone.",
+    "file": "src/app/voice-sample/voice-sample.html"
+  },
+  "4333970877867700306": {
+    "source": "Mic level",
+    "file": "src/app/voice-sample/voice-sample.html"
+  },
+  "4861095195124963823": {
+    "source": "Licensed voice",
+    "file": "src/app/talking-card-editor/talking-card-editor.ts"
+  },
+  "4974769933056148331": {
+    "source": "High fidelity",
+    "file": "src/app/voice-sample/voice-sample.html"
+  },
+  "4982835888835322952": {
+    "source": "Applies to personal voice previews and generated replies. Live calls use their own settings.",
+    "file": "src/app/talking-card-editor/talking-card-editor.html"
+  },
+  "5194927921915803658": {
+    "source": "Listen for noise and distortion.",
+    "file": "src/app/voice-sample/voice-sample.html"
+  },
+  "5907916272984663166": {
+    "source": "Use a quiet room. Turn this off for noise reduction.",
+    "file": "src/app/voice-sample/voice-sample.html"
+  },
+  "7063951763422903284": {
+    "source": "Faster response",
+    "file": "src/app/talking-card-editor/talking-card-editor.html"
+  },
+  "7220744951043743903": {
+    "source": "Higher quality",
+    "file": "src/app/talking-card-editor/talking-card-editor.html"
+  },
+  "8124169726088112527": {
+    "source": "No sound detected. Check your microphone.",
+    "file": "src/app/voice-sample/voice-sample.html"
+  },
+  "8217538237998216536": {
+    "source": "Possible distortion. Lower the input volume.",
+    "file": "src/app/voice-sample/voice-sample.html"
+  },
+  "8422503080317178574": {
+    "source": "Record again",
+    "file": "src/app/voice-sample/voice-sample.html"
+  },
+  "8702282714056626011": {
+    "source": "Long pauses. Try more continuous speech.",
+    "file": "src/app/voice-sample/voice-sample.html"
+  },
+  "8757076950442798165": {
+    "source": "Listen to your recording",
+    "file": "src/app/voice-sample/voice-sample.html"
   }
 }

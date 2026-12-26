@@ -7407,6 +7407,25 @@
     "chooseCharacter": "Who would you like to meet?",
     "characterCallHint": "Talk with an AI character by voice or text.",
     "aiCharacter": "AI character",
-    "switchCharacter": "Switch character"
+    "switchCharacter": "Switch character",
+    "2209209611995361795": "Good audio levels",
+    "2255711526862829087": "Checking audio…",
+    "2725431597588837710": "Possible background noise. Try a quieter room.",
+    "3046378323289429845": "Check for other speakers with ElevenLabs transcription before creating the voice.",
+    "3988873176796261055": "Generated speech",
+    "4324474453535466616": "Low volume. Move closer to the microphone.",
+    "4333970877867700306": "Mic level",
+    "4861095195124963823": "Licensed voice",
+    "4974769933056148331": "High fidelity",
+    "4982835888835322952": "Applies to personal voice previews and generated replies. Live calls use their own settings.",
+    "5194927921915803658": "Listen for noise and distortion.",
+    "5907916272984663166": "Use a quiet room. Turn this off for noise reduction.",
+    "7063951763422903284": "Faster response",
+    "7220744951043743903": "Higher quality",
+    "8124169726088112527": "No sound detected. Check your microphone.",
+    "8217538237998216536": "Possible distortion. Lower the input volume.",
+    "8422503080317178574": "Record again",
+    "8702282714056626011": "Long pauses. Try more continuous speech.",
+    "8757076950442798165": "Listen to your recording"
   }
 }

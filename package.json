@@ -52,6 +52,7 @@
     "start:hi": "ng serve --configuration hi",
     "start:ru": "ng serve --configuration ru",
     "test:guest-terms": "ng test --ts-config=tsconfig.guest-terms.spec.json --include=src/app/guest-terms/*.spec.ts --watch=false --browsers=ChromeHeadless",
+    "test:avatar-voice": "ng test --ts-config=tsconfig.avatar-voice.spec.json --include=src/app/voice-sample/voice-sample.spec.ts --include=src/app/personal-voice.service.spec.ts --include=src/app/boards/studio-voice-designer.spec.ts --include=src/app/talking-card-editor/talking-card-editor.spec.ts --include=src/app/talking-card-conversation/talking-card-conversation.spec.ts --include=src/app/atlas-persona/atlas-persona.spec.ts --watch=false --karma-config=scripts/karma-voice.cjs",
     "test:avatar-qa": "ng test --ts-config=tsconfig.avatar-qa.spec.json --include=src/app/avatar-qa/*.spec.ts --watch=false --browsers=ChromeHeadless",
     "test:analytics": "ng test --configuration=analytics-support --watch=false --browsers=ChromeHeadless",
     "test:sponsorship": "ng test --ts-config=tsconfig.sponsorship.spec.json --include=src/app/talking-card-conversation/*.spec.ts --include=src/app/event-guide/event-guide-guest.spec.ts --include=src/app/talking-card-editor/talking-card-editor.spec.ts --include=src/app/sponsor-banner-image.spec.ts --include=src/app/boards/talking-card.spec.ts --include=src/app/boards/board-studio-persistence.spec.ts --include=src/app/boards/board-studio-save.spec.ts --watch=false --browsers=ChromeHeadless",

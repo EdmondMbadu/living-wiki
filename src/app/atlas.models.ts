@@ -248,6 +248,8 @@ export interface AtlasVoiceAgentConfig {
 export type AtlasSpeechVoiceSource = 'default' | 'catalog' | 'designed' | 'personal';
 
 export interface AtlasSpeechVoiceConfig {
+  speechQuality?: 'quality' | 'fast';
+  licensedVoice?: { id: string; name: string } | null;
   source: AtlasSpeechVoiceSource;
   provider: 'elevenlabs';
   catalogVoiceId: string | null;

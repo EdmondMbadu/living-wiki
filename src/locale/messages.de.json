@@ -7407,6 +7407,25 @@
     "chooseCharacter": "Wen möchtest du kennenlernen?",
     "characterCallHint": "Sprich oder schreibe mit einer KI-Figur.",
     "aiCharacter": "KI-Figur",
-    "switchCharacter": "Figur wechseln"
+    "switchCharacter": "Figur wechseln",
+    "2209209611995361795": "Guter Audiopegel",
+    "2255711526862829087": "Audio wird geprüft…",
+    "2725431597588837710": "Mögliche Hintergrundgeräusche. Suche einen ruhigeren Ort auf.",
+    "3046378323289429845": "Vor dem Erstellen der Stimme mit der Transkription von ElevenLabs auf weitere Sprecher prüfen.",
+    "3988873176796261055": "Sprachausgabe",
+    "4324474453535466616": "Zu leise. Geh näher ans Mikrofon.",
+    "4333970877867700306": "Mikrofonpegel",
+    "4861095195124963823": "Lizenzierte Stimme",
+    "4974769933056148331": "Hohe Klangtreue",
+    "4982835888835322952": "Gilt für Vorschauen persönlicher Stimmen und generierte Antworten. Für Live-Anrufe gelten eigene Einstellungen.",
+    "5194927921915803658": "Achte auf Störgeräusche und Verzerrungen.",
+    "5907916272984663166": "Wähle einen ruhigen Raum. Deaktiviere diese Option zur Rauschunterdrückung.",
+    "7063951763422903284": "Schnellere Antwort",
+    "7220744951043743903": "Höhere Qualität",
+    "8124169726088112527": "Kein Ton erkannt. Überprüfe dein Mikrofon.",
+    "8217538237998216536": "Mögliche Verzerrung. Verringere die Eingangslautstärke.",
+    "8422503080317178574": "Erneut aufnehmen",
+    "8702282714056626011": "Lange Pausen. Versuche, flüssiger zu sprechen.",
+    "8757076950442798165": "Aufnahme anhören"
   }
 }
