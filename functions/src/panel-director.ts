@@ -1,6 +1,7 @@
 import {
   allowed,
   asksAnother,
+  inPanel,
   PANEL_HISTORY,
   panelMode,
   rankSpeakers,
@@ -40,7 +41,7 @@ type Hooks = {
 // One per authenticated connection. All state transitions are synchronous.
 // Async work has to present the current grant before it can publish anything.
 export class PanelDirector {
-  readonly s: State;
+  readonly s: State & { members: string[] };
   private grant?: AbortController;
   private queue: Call[] = [];
   private current?: Call;
@@ -68,11 +69,13 @@ export class PanelDirector {
     auto = true,
   ) {
     this.now = hooks.now || Date.now;
-    if (seats.length < 2 || !this.person(setup.host) || setup.muted.includes(setup.host))
+    const members = seats.filter((p) => inPanel(setup, p.cardId)).map((p) => p.cardId);
+    if (seats.length < 2 || !members.includes(setup.host) || setup.muted.includes(setup.host))
       throw Error('Choose an available host.');
     this.s = {
       ...setup,
-      muted: seats.filter((p) => setup.muted.includes(p.cardId)).map((p) => p.cardId),
+      members,
+      muted: members.filter((id) => setup.muted.includes(id)),
       solo: '',
       allMuted: false,
       lines: [],
@@ -94,10 +97,8 @@ export class PanelDirector {
     if (resume) {
       this.s.paused = true;
       this.s.allMuted = !!resume.allMuted;
-      this.s.solo = this.person(resume.solo)?.cardId || '';
-      this.s.muted = this.seats
-        .filter((p) => resume.muted?.includes(p.cardId))
-        .map((p) => p.cardId);
+      this.s.solo = resume.solo && inPanel(this.s, resume.solo) ? resume.solo : '';
+      this.s.muted = this.s.members.filter((id) => resume.muted?.includes(id));
       this.s.lines = (resume.lines || [])
         .slice(-PANEL_HISTORY)
         .filter((l) => l && (l.id === '' || this.person(l.id)))
@@ -114,6 +115,9 @@ export class PanelDirector {
   }
   private person(id?: string) {
     return this.seats.find((p) => p.cardId === id);
+  }
+  private participants() {
+    return this.seats.filter((p) => inPanel(this.s, p.cardId));
   }
   private eligible() {
     return this.seats.filter((p) => allowed(this.s, p.cardId));
@@ -339,7 +343,8 @@ export class PanelDirector {
   private ask(raw: string, id = ''): void {
     const text = transferText(raw, 1200);
     if (!text && !id) return;
-    const last = this.s.lines.filter((l) => l.id).at(-1)?.id;
+    const participants = this.participants();
+    const last = this.s.lines.filter((l) => inPanel(this.s, l.id)).at(-1)?.id;
     // Speech recognition can commit "Richard" before the actual question.
     // Hold that address for one continuation, only until a reply is heard.
     const held =
@@ -349,13 +354,13 @@ export class PanelDirector {
     if (!id && this.pending) {
       const matches = transferChoice(
         text,
-        this.seats.filter((p) => this.s.choices.includes(p.cardId)),
+        participants.filter((p) => this.s.choices.includes(p.cardId)),
       );
       if (matches.length === 1) return this.command({ action: 'choose', id: matches[0].cardId });
       if (/^(?:yes|ok|okay|sure|please|go ahead|that one)$/.test(transferKey(text)))
         return this.publish('Please say a name or pick a panelist.');
     }
-    const result = id ? null : routeQuestion(text, this.seats, held?.id || last);
+    const result = id ? null : routeQuestion(text, participants, held?.id || last);
     this.address = undefined;
     if (result?.kind === 'control') return this.command(result.command);
     const another = asksAnother(text);
@@ -369,7 +374,7 @@ export class PanelDirector {
         result.only ||= held.only;
       } else if (
         result.ids.length === 1 &&
-        transferChoice(text, this.seats).some((p) => p.cardId === result.ids[0])
+        transferChoice(text, participants).some((p) => p.cardId === result.ids[0])
       ) {
         this.address = { id: result.ids[0], until: this.now() + 6500, only: result.only };
       }
@@ -399,7 +404,7 @@ export class PanelDirector {
         return;
       }
       return this.prompt(
-        this.seats.map((p) => p.cardId),
+        participants.map((p) => p.cardId),
         text,
       );
     }
@@ -433,9 +438,40 @@ export class PanelDirector {
       ranked[0]?.id;
     this.schedule(first ? [first] : [], false, result.round || this.s.mode === 'round');
   }
+  private changeMembership(action: 'add' | 'remove', id: string) {
+    const s = this.s;
+    if (!id || !this.person(id) || inPanel(s, id) === (action === 'add')) return;
+    if (action === 'remove' && s.members.length === 1)
+      return this.publish('Keep at least one AI panelist in the call.');
+
+    // Invalidate prompts tied to the previous roster, but keep delivered lines
+    // and their original speaker identities in the history.
+    if (s.confirm || this.pending || s.blocked === id || s.retry === id || s.read === id) {
+      this.forgetPrompt();
+      s.notice = '';
+    }
+    if (action === 'add') {
+      s.members = [...s.members, id];
+    } else {
+      s.members = s.members.filter((v) => v !== id);
+      s.muted = s.muted.filter((v) => v !== id);
+      if (s.solo === id) s.solo = '';
+      if (s.host === id) s.host = s.members.find((v) => allowed(s, v)) || s.members[0];
+      if (this.address?.id === id) this.address = undefined;
+      this.queue = this.queue.filter((q) => q.id !== id);
+      if (s.active === id) {
+        this.cut(true);
+        return this.advance();
+      }
+      if (s.waiting && !this.queue.length) this.cut();
+    }
+    this.publish(s.notice);
+  }
   command({ action, id = '', text = '' }: Command): void {
-    if (this.closed || (this.s.paused && action !== 'resume' && action !== 'text')) return;
-    if (id && !this.person(id)) return;
+    if (this.closed) return;
+    if (action === 'add' || action === 'remove') return this.changeMembership(action, id);
+    if (this.s.paused && action !== 'resume' && action !== 'text') return;
+    if (id && !inPanel(this.s, id)) return;
     if (action !== 'ask' && !(action === 'stop' && text === 'speech')) this.address = undefined;
     switch (action) {
       case 'ask':
@@ -533,7 +569,7 @@ export class PanelDirector {
             this.s.solo = id;
             this.s.allMuted = false;
           } else if (this.s.allMuted || (this.s.solo && this.s.solo !== id)) {
-            this.s.muted = this.seats
+            this.s.muted = this.participants()
               .filter((p) => !allowed(this.s, p.cardId))
               .map((p) => p.cardId);
             this.s.allMuted = false;

@@ -109,13 +109,20 @@ export function serveRoom(ws: WebSocket, api = services) {
     phase = 'ready';
     clearTimeout(timeout);
     timeout = setTimeout(() => end('Setup timed out. Reopen the panel.'), 300000);
-    send({ type: 'ready', ...quote });
+    send({ type: 'ready', ...quote, canEditRoster: true });
   }
   async function start(data: any) {
     if (data.type !== 'start' || !quote || !room) return end();
     phase = 'starting';
     const setup: Setup = {
       host: quote.seats.find((p) => p.cardId === data.host)?.cardId || '',
+      members: quote.seats
+        .map((p) => p.cardId)
+        .filter(
+          (id) =>
+            data.members === undefined ||
+            (Array.isArray(data.members) && data.members.includes(id)),
+        ),
       language: isContentLanguage(data.language) ? data.language : 'en',
       mode: panelMode(data.mode),
       topic: transferText(data.topic, 240),
@@ -128,7 +135,7 @@ export function serveRoom(ws: WebSocket, api = services) {
       data.resume && Array.isArray(data.resume.lines) && Array.isArray(data.resume.muted)
         ? (data.resume as Partial<State>)
         : undefined;
-    if (!setup.host || setup.muted.includes(setup.host))
+    if (!setup.host || !setup.members?.includes(setup.host) || setup.muted.includes(setup.host))
       throw new PanelError('Choose an unmuted host.');
     clearTimeout(timeout);
     timeout = setTimeout(() => end('Starting took too long. Try again.'), 20000);

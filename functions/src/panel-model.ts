@@ -15,6 +15,8 @@ export const PANEL_HISTORY = 32;
 export type Line = { id: string; text: string; to?: string; partial?: boolean; written?: boolean };
 export type Setup = {
   host: string;
+  /** Board card IDs included in this call. Older clients start with the whole board. */
+  members?: string[];
   topic: string;
   mode: PanelMode;
   muted: string[];
@@ -23,6 +25,8 @@ export type Setup = {
 };
 export type Action =
   | 'ask'
+  | 'add'
+  | 'remove'
   | 'next'
   | 'choose'
   | 'mute'
@@ -71,6 +75,7 @@ export type Packet = {
 export type PanelEvent =
   | {
       type: 'ready';
+      canEditRoster?: boolean;
       seats: Seat[];
       suggested: string;
       seconds: number;
@@ -90,8 +95,9 @@ export type PanelEvent =
 export const validPanelId = (v: unknown): v is string =>
   typeof v === 'string' && /^[A-Za-z0-9_-]{1,180}$/.test(v);
 export const panelMode = (v: unknown): PanelMode => (v === 'invite' || v === 'round' ? v : 'open');
+export const inPanel = (s: Setup, id: string) => !!id && (!s.members || s.members.includes(id));
 export const allowed = (s: State, id: string) =>
-  !!id && !s.allMuted && !s.muted.includes(id) && (!s.solo || s.solo === id);
+  inPanel(s, id) && !s.allMuted && !s.muted.includes(id) && (!s.solo || s.solo === id);
 
 // Limit specialist pronunciation variants to this person and to a name slot.
 // Never replace words across a question or change a board's authored settings.

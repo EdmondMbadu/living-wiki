@@ -1,7 +1,9 @@
 <dialog
   #dialog
   aria-labelledby="panel-title"
-  (cancel)="$event.preventDefault(); selected() ? selected.set('') : end()"
+  (cancel)="
+    $event.preventDefault(); selected() ? selected.set('') : drawer() ? drawer.set('') : end()
+  "
   (keydown)="hold($event); $event.stopPropagation()"
   (keyup)="release($event)"
   (click)="$event.stopPropagation()"
@@ -12,7 +14,7 @@
       <small
         >LivingWiki · Panel call
         @if (phase() === 'running') {
-          · {{ seats().length }} AI panelists
+          · {{ peopleCount() }} people
         }
       </small>
       <h2 id="panel-title">{{ s()?.topic || title() }}</h2>
@@ -73,7 +75,10 @@
   } @else if (phase() === 'setup' && info(); as setup) {
     <div class="setup scroll">
       <section class="intro">
-        <small>{{ setup.seats.length }} AI panelists · Private call</small>
+        <small
+          >Private call · You and {{ seats().length }} AI
+          {{ seats().length === 1 ? 'panelist' : 'panelists' }}</small
+        >
         <h3>{{ s() ? 'Rejoin your panel' : 'Who should host?' }}</h3>
         <p>Your host opens the call. Ask anyone by name or put a question to the whole panel.</p>
         <label
@@ -123,14 +128,14 @@
             Voice replies
             <input type="checkbox" [(ngModel)]="voice" [disabled]="!setup.seconds" />
           </label>
-          <label class="check" [class.disabled]="!voice">
+          <label class="check" [class.disabled]="!voice || !!s()">
             <app-panel-icon class="symbol" [icon]="voice && startMic ? 'mic' : 'mic_off'" />
-            Join with mic on
+            {{ s() ? 'Mic off on rejoin' : 'Join with mic on' }}
             <input
               type="checkbox"
               [ngModel]="voice && startMic"
               (ngModelChange)="startMic = $event"
-              [disabled]="!voice"
+              [disabled]="!voice || !!s()"
             />
           </label>
         </div>
@@ -147,53 +152,19 @@
       </section>
       <section class="roster">
         <div class="section-title">
-          <h4>On this call</h4>
-          <small>{{ seats().length }} panelists</small>
+          <h4>People · {{ peopleCount() }}</h4>
+          <ng-container *ngTemplateOutlet="addShortcut" />
         </div>
-        <p class="hint">Pick a host here or mute individual voices.</p>
-        @for (p of seats(); track p.cardId) {
-          <div class="row" [class.chosen]="host() === p.cardId">
-            <button
-              type="button"
-              class="identity"
-              (click)="chooseHost(p.cardId)"
-              [attr.aria-pressed]="host() === p.cardId"
-            >
-              <span class="photo"
-                >{{ initials(p) }}
-                @if (p.image) {
-                  <img
-                    [src]="p.image"
-                    alt=""
-                    loading="lazy"
-                    (error)="$any($event.target).hidden = true"
-                  />
-                }
-              </span>
-              <span
-                ><strong>{{ p.name }}</strong
-                ><small
-                  >{{ p.role || 'Panelist' }}{{ p.voice === false ? ' · Text only' : '' }}</small
-                ></span
-              >
-            </button>
-            @if (host() === p.cardId) {
-              <span class="badge">Host</span>
-            } @else {
-              <button
-                class="icon"
-                type="button"
-                [attr.aria-label]="(preMuted().includes(p.cardId) ? 'Unmute ' : 'Mute ') + p.name"
-                (click)="toggleBefore(p.cardId)"
-              >
-                <app-panel-icon
-                  class="symbol"
-                  [icon]="preMuted().includes(p.cardId) ? 'mic_off' : 'mic'"
-                />
-              </button>
-            }
-          </div>
-        }
+        <p class="hint">
+          {{
+            setup.canEditRoster
+              ? 'Add or remove AI panelists for this call only.'
+              : 'Pick a host or mute individual voices.'
+          }}
+        </p>
+        <div class="scroll">
+          <ng-container *ngTemplateOutlet="people" />
+        </div>
       </section>
     </div>
     <footer class="setup-footer">
@@ -212,12 +183,12 @@
         <section
           class="stage scroll"
           [class.speaker]="speakerView()"
-          [class.small-group]="seats().length < 5"
-          [class.medium-group]="seats().length === 5 || seats().length === 6"
-          [class.duo]="seats().length === 2"
-          [class.five]="seats().length === 5"
-          [class.trio]="seats().length === 3"
-          aria-label="Panelists"
+          [class.small-group]="peopleCount() < 5"
+          [class.medium-group]="peopleCount() === 5 || peopleCount() === 6"
+          [class.duo]="peopleCount() === 2"
+          [class.five]="peopleCount() === 5"
+          [class.trio]="peopleCount() === 3"
+          aria-label="Call participants"
         >
           @for (p of seats(); track p.cardId) {
             @let active = room.active === p.cardId;
@@ -260,7 +231,7 @@
                 (click)="muted ? selected.set(p.cardId) : address(p.cardId)"
               >
                 <span class="photo"
-                  >{{ initials(p) }}
+                  >{{ initials(p.name) }}
                   @if (p.image) {
                     <img
                       [src]="p.image"
@@ -300,6 +271,44 @@
               </button>
             </article>
           }
+          <article
+            class="moderator"
+            aria-label="You, moderator"
+            [class.featured]="!featured()"
+            [class.talking]="moderatorSpeaking()"
+          >
+            <div class="tile-top">
+              <span class="badge">Moderator</span>
+              @if (room.voice && !room.paused) {
+                <button
+                  type="button"
+                  class="icon mute"
+                  [class.mic-off]="mic() === 'off'"
+                  [attr.aria-label]="
+                    mic() === 'on'
+                      ? 'Mute yourself'
+                      : mic() === 'opening'
+                        ? 'Cancel microphone'
+                        : 'Unmute yourself'
+                  "
+                  (click)="toggleMic()"
+                >
+                  <app-panel-icon
+                    class="symbol"
+                    [icon]="mic() === 'on' ? 'mic' : mic() === 'opening' ? 'sync' : 'mic_off'"
+                  />
+                </button>
+              }
+            </div>
+            <div class="tile">
+              <ng-container *ngTemplateOutlet="myPhoto" />
+              <strong>You</strong>
+              <small>{{ micStatus() }}</small>
+            </div>
+            @if (moderatorSpeaking()) {
+              <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            }
+          </article>
         </section>
         @if (captions() && (spoken() || interim())) {
           <div class="captions" dir="auto">
@@ -327,18 +336,9 @@
                           ? 'Listening to you'
                           : 'Your turn'
             }}</strong>
-            <span class="you"
-              >You · Moderator ·
-              {{
-                room.voice
-                  ? mic() === 'on'
-                    ? 'Mic on'
-                    : mic() === 'opening'
-                      ? 'Connecting mic…'
-                      : 'Mic off'
-                  : 'Text only'
-              }}</span
-            >
+            @if (room.voice && mic() === 'opening') {
+              <span class="you">Connecting mic…</span>
+            }
           </div>
           @if (focus() && !room.active && !room.waiting) {
             <button type="button" (click)="focus.set('')">Ask everyone</button>
@@ -392,7 +392,10 @@
       </main>
       <aside [class.visible]="drawer()" [class.people]="drawer() === 'people'">
         <div class="section-title">
-          <h4>{{ drawer() === 'people' ? 'People · ' + seats().length : 'Group conversation' }}</h4>
+          <h4>{{ drawer() === 'people' ? 'People · ' + peopleCount() : 'Group conversation' }}</h4>
+          @if (drawer() === 'people') {
+            <ng-container *ngTemplateOutlet="addShortcut" />
+          }
           <button
             type="button"
             class="icon close-sheet"
@@ -410,52 +413,17 @@
             (ngModelChange)="search.set($event)"
           />
           <section class="scroll list">
-            <button type="button" class="mobile-cc" (click)="captions.set(!captions())">
-              Turn captions {{ captions() ? 'off' : 'on' }}
-            </button>
-            @if (room.voice) {
-              <button type="button" (click)="act('text'); drawer.set('chat')">
-                Continue in text
+            <ng-container *ngTemplateOutlet="people" />
+            <div class="people-settings" [hidden]="!!search()">
+              <button type="button" class="mobile-cc" (click)="captions.set(!captions())">
+                Turn captions {{ captions() ? 'off' : 'on' }}
               </button>
-            }
-            @for (p of filtered(); track p.cardId) {
-              <div class="row">
-                <button type="button" class="identity" (click)="selected.set(p.cardId)">
-                  <span class="photo"
-                    >{{ initials(p) }}
-                    @if (p.image) {
-                      <img
-                        [src]="p.image"
-                        alt=""
-                        loading="lazy"
-                        (error)="$any($event.target).hidden = true"
-                      />
-                    }
-                  </span>
-                  <span
-                    ><strong>{{ p.name }}</strong
-                    ><small
-                      >{{ p.cardId === room.host ? 'Host · ' : ''
-                      }}{{ canSpeak(room, p.cardId) ? p.role : 'Muted' }}</small
-                    ></span
-                  >
+              @if (room.voice) {
+                <button type="button" (click)="act('text'); drawer.set('chat')">
+                  Continue in text
                 </button>
-                <button
-                  type="button"
-                  class="icon"
-                  [disabled]="room.paused"
-                  [attr.aria-label]="'Toggle mute for ' + p.name"
-                  (click)="act(canSpeak(room, p.cardId) ? 'mute' : 'unmute', p.cardId)"
-                >
-                  <app-panel-icon
-                    class="symbol"
-                    [icon]="canSpeak(room, p.cardId) ? 'mic' : 'mic_off'"
-                  />
-                </button>
-              </div>
-            } @empty {
-              <p>No one matches that search.</p>
-            }
+              }
+            </div>
           </section>
         } @else {
           <section #log role="log" aria-label="Panel transcript" class="scroll list transcript">
@@ -491,7 +459,7 @@
             }
           </section>
         }
-        <form (ngSubmit)="submit()" class="composer">
+        <form (ngSubmit)="submit()" class="composer" [hidden]="drawer() === 'people'">
           @if (focus()) {
             <button type="button" (click)="focus.set('')">To {{ name(focus()) }} ×</button>
           }
@@ -555,7 +523,13 @@
           room.allMuted ? 'Restore' : 'Mute all AI'
         }}
       </button>
-      <button type="button" [class.lit]="drawer() === 'people'" (click)="toggleDrawer('people')">
+      <button
+        type="button"
+        [class.lit]="drawer() === 'people'"
+        [attr.aria-expanded]="drawer() === 'people'"
+        title="View people and manage panelists"
+        (click)="toggleDrawer('people')"
+      >
         <app-panel-icon class="symbol" icon="group" />People
       </button>
       <button
@@ -623,7 +597,149 @@
         <button type="button" (click)="pin(p.cardId)">
           {{ pinned() === p.cardId ? 'Unpin' : 'Pin portrait' }}
         </button>
+        @if (info()?.canEditRoster && seats().length > 1) {
+          <button
+            type="button"
+            class="remove"
+            [disabled]="!!changing()"
+            (click)="changeMember('remove', p)"
+          >
+            Remove from call
+          </button>
+        }
       </section>
     }
   }
 </dialog>
+
+<ng-template #myPhoto>
+  <span class="photo self" aria-hidden="true">
+    {{ moderatorInitials() }}
+    @if (moderatorPhoto()) {
+      <img [src]="moderatorPhoto()" alt="" (error)="$any($event.target).hidden = true" />
+    }
+  </span>
+</ng-template>
+
+<ng-template #addShortcut>
+  @if (available().length) {
+    <button class="membership add" type="button" (click)="showAvailable()">
+      + Add ({{ available().length }})
+    </button>
+  }
+</ng-template>
+
+<ng-template #people>
+  @let room = phase() === 'running' ? s() : null;
+  @if (!search()) {
+    <div class="row">
+      <div class="identity">
+        <ng-container *ngTemplateOutlet="myPhoto" />
+        <span><strong>You</strong><small>Moderator</small></span>
+      </div>
+      <small>{{
+        room
+          ? micStatus()
+          : !voice
+            ? 'Text only'
+            : startMic
+              ? 'Joining with mic on'
+              : 'Joining muted'
+      }}</small>
+    </div>
+  }
+  @for (p of included(); track p.cardId) {
+    @let isHost = (room?.host || host()) === p.cardId;
+    @let muted = room ? !canSpeak(room, p.cardId) : preMuted().includes(p.cardId);
+    <div class="row" [class.chosen]="!room && isHost">
+      <button
+        type="button"
+        class="identity"
+        [attr.aria-label]="(room ? 'Options for ' : 'Choose host ') + p.name"
+        [attr.aria-pressed]="room ? null : isHost"
+        (click)="room ? selected.set(p.cardId) : chooseHost(p.cardId)"
+      >
+        <span class="photo">
+          {{ initials(p.name) }}
+          @if (p.image) {
+            <img
+              [src]="p.image"
+              alt=""
+              loading="lazy"
+              (error)="$any($event.target).hidden = true"
+            />
+          }
+        </span>
+        <span
+          ><strong>{{ p.name }}</strong>
+          <small
+            >{{ isHost ? 'Host' : p.role || 'AI panelist'
+            }}{{ muted ? ' · Muted' : p.voice === false ? ' · Text only' : '' }}</small
+          >
+        </span>
+      </button>
+      @if (s() || !isHost) {
+        <button
+          class="icon"
+          type="button"
+          [class.mic-off]="muted"
+          [disabled]="room?.paused"
+          [attr.aria-label]="(muted ? 'Unmute ' : 'Mute ') + p.name"
+          (click)="room ? act(muted ? 'unmute' : 'mute', p.cardId) : toggleBefore(p.cardId)"
+        >
+          <app-panel-icon class="symbol" [icon]="muted ? 'mic_off' : 'mic'" />
+        </button>
+      }
+      @if (info()?.canEditRoster && seats().length > 1) {
+        <button
+          type="button"
+          class="membership remove"
+          [disabled]="!!changing()"
+          [attr.aria-label]="'Remove ' + p.name + ' from call'"
+          (click)="changeMember('remove', p)"
+        >
+          Remove
+        </button>
+      }
+    </div>
+  }
+  @if (available().length) {
+    <strong #availableHeading class="available" tabindex="-1"
+      >Available to add · {{ available().length }}</strong
+    >
+    @for (p of available(); track p.cardId) {
+      <div class="row">
+        <div class="identity">
+          <span class="photo">
+            {{ initials(p.name) }}
+            @if (p.image) {
+              <img
+                [src]="p.image"
+                alt=""
+                loading="lazy"
+                (error)="$any($event.target).hidden = true"
+              />
+            }
+          </span>
+          <span
+            ><strong>{{ p.name }}</strong
+            ><small>{{ p.role || 'AI panelist' }}</small></span
+          >
+        </div>
+        <button
+          type="button"
+          class="membership add"
+          [disabled]="!!changing()"
+          [attr.aria-label]="'Add ' + p.name + ' to call'"
+          (click)="changeMember('add', p)"
+        >
+          + Add
+        </button>
+      </div>
+    }
+  } @else if (!included().length) {
+    <p class="hint">No panelists match that search.</p>
+  } @else if (info()?.canEditRoster && !search()) {
+    <p class="hint">All available AI panelists are in the call.</p>
+  }
+</ng-template>

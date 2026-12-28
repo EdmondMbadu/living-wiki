@@ -13,6 +13,7 @@ import {
   type OnDestroy,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { NgTemplateOutlet } from '@angular/common';
 import { getAuth } from 'firebase/auth';
 import { getFirebaseApp } from '../firebase.client';
 import {
@@ -56,7 +57,7 @@ type Phase = 'opening' | 'setup' | 'joining' | 'running' | 'disconnected';
 
 @Component({
   selector: 'app-panel-room',
-  imports: [FormsModule, PanelIcon],
+  imports: [FormsModule, PanelIcon, NgTemplateOutlet],
   templateUrl: './panel-room.html',
   styleUrl: './panel-room.css',
 })
@@ -64,19 +65,36 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
   readonly boardId = input.required<string>();
   readonly title = input('Panel Conversation');
   readonly language = input('en');
+  readonly moderatorName = input('');
+  readonly moderatorPhoto = input('');
+  readonly moderatorInitials = computed(() => this.initials(this.moderatorName().trim() || 'You'));
   readonly dismiss = output<void>();
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly log = viewChild<ElementRef<HTMLElement>>('log');
+  private readonly availableHeading = viewChild<ElementRef<HTMLElement>>('availableHeading');
   private readonly connect = inject(PANEL_CONNECT);
   readonly languages = CONTENT_LANGUAGES;
   readonly phase = signal<Phase>('opening');
   readonly info = signal<Ready | null>(null);
   readonly s = signal<State | null>(null);
-  readonly seats = computed(() => this.info()?.seats || []);
+  readonly memberIds = signal<string[]>([]);
+  readonly seats = computed(() =>
+    (this.info()?.seats || []).filter((p) => this.memberIds().includes(p.cardId)),
+  );
+  readonly peopleCount = computed(() => this.seats().length + 1);
+  readonly changing = signal(0);
   readonly host = signal('');
   readonly preMuted = signal<string[]>([]);
   readonly mic = signal<'off' | 'opening' | 'on'>('off');
   readonly speaking = signal(false);
+  readonly moderatorSpeaking = signal(false);
+  readonly micStatus = computed(() => {
+    if (!this.s()?.voice) return 'Text only';
+    if (this.s()?.paused) return 'Paused';
+    if (this.mic() === 'opening') return 'Connecting mic…';
+    if (this.mic() === 'off') return 'Mic off';
+    return this.moderatorSpeaking() ? 'Speaking' : 'Mic on';
+  });
   readonly spoken = signal('');
   readonly interim = signal('');
   readonly status = signal('');
@@ -91,20 +109,28 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
   readonly search = signal('');
   readonly slow = signal(0);
   readonly active = computed(() => this.s()?.active || '');
-  readonly featured = computed(
-    () =>
-      this.pinned() ||
+  readonly featured = computed(() => {
+    if (this.pinned()) return this.pinned();
+    if (this.speakerView() && this.moderatorSpeaking()) return '';
+    return (
       this.active() ||
       this.s()
-        ?.lines.filter((l) => l.id)
+        ?.lines.filter((l) => this.memberIds().includes(l.id))
         .at(-1)?.id ||
       this.s()?.host ||
-      '',
-  );
+      ''
+    );
+  });
   readonly filtered = computed(() =>
-    this.seats().filter((p) =>
+    (this.info()?.seats || []).filter((p) =>
       transferKey(p.name + ' ' + p.role).includes(transferKey(this.search())),
     ),
+  );
+  readonly included = computed(() =>
+    this.filtered().filter((p) => this.memberIds().includes(p.cardId)),
+  );
+  readonly available = computed(() =>
+    this.filtered().filter((p) => !this.memberIds().includes(p.cardId)),
   );
   readonly selectedPerson = computed(() => this.person(this.selected()));
   readonly canSpeak = allowed;
@@ -173,6 +199,7 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
       }
       this.ws.send(frame);
       if (loud) this.lastVoice = Date.now();
+      this.moderatorSpeaking.set(loud);
       this.player.duck(loud);
       if (strong) this.interruptForSpeech();
     },
@@ -217,13 +244,14 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
     this.micStop = setTimeout(() => this.off(), 1900);
   }
   person(id: string) {
-    return this.seats().find((p) => p.cardId === id);
+    // Keep past speakers identifiable even after they leave this call.
+    return this.info()?.seats.find((p) => p.cardId === id);
   }
   name(id: string) {
     return id ? this.person(id)?.name || 'Panelist' : 'You';
   }
-  initials(p: Seat) {
-    return p.name
+  initials(name: string) {
+    return name
       .split(/\s+/)
       .map((s) => s[0])
       .slice(0, 2)
@@ -234,11 +262,44 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
     return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
   }
   chooseHost(id: string) {
+    if (id && !this.memberIds().includes(id)) return;
     this.host.set(id);
     this.preMuted.update((a) => a.filter((v) => v !== id));
   }
+  changeMember(action: 'add' | 'remove', p: Seat) {
+    const id = p.cardId;
+    const ids = this.memberIds();
+    if (
+      !this.info()?.canEditRoster ||
+      this.changing() ||
+      !this.person(id) ||
+      ids.includes(id) === (action === 'add') ||
+      (action === 'remove' && ids.length === 1)
+    )
+      return;
+    if (this.phase() === 'running') {
+      this.changing.set(this.seq + 1);
+      this.act(action, id);
+      return;
+    }
+    if (this.phase() !== 'setup') return;
+    if (action === 'add') {
+      this.memberIds.set([...ids, id]);
+    } else {
+      const remaining = ids.filter((v) => v !== id);
+      this.memberIds.set(remaining);
+      this.preMuted.update((a) => a.filter((v) => v !== id));
+      if (this.host() === id)
+        this.chooseHost(remaining.find((v) => !this.preMuted().includes(v)) || remaining[0]);
+    }
+  }
   toggleBefore(id: string) {
     this.preMuted.update((a) => (a.includes(id) ? a.filter((p) => p !== id) : [...a, id]));
+  }
+  showAvailable() {
+    const heading = this.availableHeading()?.nativeElement;
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: 'start' });
   }
   private send(data: object) {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(data));
@@ -288,19 +349,30 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
     switch (e.type) {
       case 'ready': {
         clearTimeout(this.clock);
-        this.info.set(e);
         let old = this.s();
+        const retrySetup = !old && !!this.info();
+        this.info.set(e);
         if (old && old.lines.some((l) => l.id && !this.person(l.id))) {
           this.s.set(null);
           old = null;
         }
-        this.host.set(this.person(old?.host || '')?.cardId || e.suggested);
-        this.preMuted.set((old?.muted || []).filter((id) => id !== this.host()));
+        const ids = e.seats.map((p) => p.cardId);
+        const previous = (retrySetup ? this.memberIds() : old?.members)?.filter((id) =>
+          ids.includes(id),
+        );
+        this.memberIds.set(e.canEditRoster && previous?.length ? previous : ids);
+        this.changing.set(0);
+        this.search.set('');
+        this.pinned.set('');
+        const host = retrySetup ? this.host() : old?.host || e.suggested;
+        this.host.set(this.memberIds().includes(host) ? host : '');
+        const muted = retrySetup ? this.preMuted() : old?.muted || [];
+        this.preMuted.set(muted.filter((id) => this.memberIds().includes(id)));
         this.selected.set('');
         this.drawer.set('');
         this.focus.set('');
-        this.voice = !!e.seconds && (old?.voice ?? true);
-        this.startMic = false;
+        this.voice = !!e.seconds && (retrySetup ? this.voice : (old?.voice ?? true));
+        this.startMic = this.voice && !old && (!retrySetup || this.startMic);
         this.phase.set('setup');
         break;
       }
@@ -319,16 +391,21 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
         if (!s.active || this.player.active !== s.turn || s.paused || !allowed(s, s.active))
           this.player.stop();
         this.s.set(s);
+        if (s.members) this.memberIds.set(s.members);
+        if (this.changing() && e.revision >= this.changing()) this.changing.set(0);
+        if (this.pinned() && !this.memberIds().includes(this.pinned())) this.pinned.set('');
+        if (this.selected() && !this.memberIds().includes(this.selected())) this.selected.set('');
         if (this.phase() === 'joining') {
           this.phase.set('running');
           this.dialog().nativeElement.focus();
-          if (this.startMic && s.voice && !s.paused) void this.toggleMic();
+          if (this.startMic && s.voice && !s.paused && !document.hidden) void this.toggleMic();
         }
         if (s.paused || (this.focus() && !allowed(s, this.focus()))) this.focus.set('');
         if ((s.paused || !s.voice) && this.mic() !== 'off') this.off();
         if (s.turn !== prev?.turn || !s.active || !prev?.active) this.waitTime(!!s.active);
         if (s.choices.length || s.blocked || s.confirm || s.retry || s.read) this.drawer.set('');
         else if (
+          this.drawer() !== 'people' &&
           (!s.voice || s.lines.at(-1)?.written) &&
           !s.paused &&
           s.lines.length &&
@@ -426,12 +503,15 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
       topic: this.topic,
       mode: this.mode,
       language: this.lang,
-      muted: this.preMuted(),
+      // A fresh host opens the call. Rejoining restores the full mute list
+      // below while paused, including a host muted during the earlier call.
+      muted: this.preMuted().filter((id) => id !== this.host()),
+      members: this.memberIds(),
       voice: this.voice,
       resume: old
         ? {
             lines: old.lines.slice(-PANEL_HISTORY),
-            muted: old.muted,
+            muted: this.preMuted(),
             allMuted: old.allMuted,
             solo: old.solo,
           }
@@ -473,7 +553,7 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
         'read',
         'confirm',
       ].includes(action) ||
-      (action === 'mute' && this.active() === id) ||
+      ((action === 'mute' || action === 'remove') && this.active() === id) ||
       (action === 'solo' && this.active() !== id)
     ) {
       this.fence = seq;
@@ -546,6 +626,7 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
     this.micEpoch++;
     this.clearSpeech();
     this.microphone.stop();
+    this.moderatorSpeaking.set(false);
     this.player.duck(false);
     if (this.mic() !== 'off') this.send({ type: 'mic', on: false });
     this.mic.set('off');

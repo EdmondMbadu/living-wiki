@@ -35,11 +35,11 @@ const seats = panelSeats(
     },
   })),
 );
-function start(mode = 'open') {
+function start(mode = 'open', members) {
   const jobs = [];
   const d = new PanelDirector(
     seats,
-    { host: 'c0', mode, topic: '', muted: [], language: 'en', voice: true },
+    { host: 'c0', mode, topic: '', muted: [], language: 'en', voice: true, members },
     {
       publish() {},
       generate(job) {
@@ -217,6 +217,61 @@ test('interruption keeps only delivered characters and stale events cannot relea
   d.command({ action: 'muteAll' });
   assert.ok(jobs.at(-1).signal.aborted);
 });
+test('removing a speaking host cancels audio, preserves delivered history and advances the queue', async (t) => {
+  const { d, jobs } = start('open', ['c0', 'c1', 'c2']);
+  t.after(() => d.close());
+  d.answer(1, 'Welcome to the panel');
+  d.cursor(1, 7);
+  d.command({ action: 'next', id: 'c2' });
+  d.command({ action: 'remove', id: 'c0' });
+  assert.equal(d.s.host, 'c1');
+  assert.equal(jobs[0].signal.aborted, true);
+  d.done(1, 'spoken');
+  await tick();
+  assert.equal(d.s.active, 'c2');
+  assert.deepEqual(d.s.lines, [{ id: 'c0', text: 'Welcome', partial: true }]);
+  const context = sharedDiscussion(jobs[1], d.s, seats);
+  assert.deepEqual(context.panelists, ['Eleanor Roosevelt', 'Theodore Roosevelt']);
+  assert.equal(context.conversation[0].speaker, 'Benjamin Franklin');
+  d.command({ action: 'next', id: 'c1' });
+  d.command({ action: 'remove', id: 'c1' });
+  assert.deepEqual(d.s.next, []);
+  d.command({ action: 'remove', id: 'c2' });
+  assert.deepEqual(d.s.members, ['c2']);
+  assert.equal(d.s.host, 'c2');
+});
+test('only eligible board cards can be added and removed cards stay out of routing and unmute', (t) => {
+  const { d, jobs, complete, ask } = start('open', ['c0', 'c1', 'c2', 'unknown']);
+  t.after(() => d.close());
+  complete();
+  d.command({ action: 'solo', id: 'c1' });
+  d.command({ action: 'remove', id: 'c1' });
+  assert.equal(d.s.solo, '');
+  d.command({ action: 'unmuteAll' });
+  d.command({ action: 'add', id: 'unknown' });
+  d.command({ action: 'add', id: 'c2' });
+  assert.deepEqual(d.s.members, ['c0', 'c2']);
+  assert.equal(allowed(d.s, 'c1'), false);
+  for (const action of ['ask', 'unmute', 'host', 'next', 'solo']) d.command({ action, id: 'c1' });
+  assert.equal(jobs.length, 1);
+  assert.equal(d.s.host, 'c0');
+  ask('Roosevelt, what do you think?');
+  assert.equal(d.s.active, 'c2');
+  assert.deepEqual(
+    jobs.at(-1).alternatives.map((p) => p.cardId),
+    ['c0'],
+  );
+  d.command({ action: 'pause' });
+  d.command({ action: 'add', id: 'c1' });
+  assert.equal(d.s.active, '');
+  d.command({ action: 'resume' });
+  ask('Roosevelt, what do you think?');
+  assert.deepEqual(d.s.choices, ['c1', 'c2']);
+  d.command({ action: 'remove', id: 'c2' });
+  assert.deepEqual(d.s.choices, []);
+  d.command({ action: 'ask', id: 'c1', text: 'Why?' });
+  assert.equal(d.s.active, 'c1');
+});
 test('10,000 deterministic commands, late events, mutes and generation cancellations', (t) => {
   const { d, jobs } = start();
   t.after(() => d.close());
@@ -227,6 +282,8 @@ test('10,000 deterministic commands, late events, mutes and generation cancellat
   };
   const covered = new Set();
   const acts = [
+    'add',
+    'remove',
     'ask',
     'mute',
     'unmute',
@@ -253,6 +310,8 @@ test('10,000 deterministic commands, late events, mutes and generation cancellat
     d.done(old, 'spoken');
     d.fail(old);
     assert.equal(d.s.turn, before);
+    assert.ok(d.s.members.includes(d.s.host));
+    assert.ok(d.s.next.every((id) => d.s.members.includes(id)));
     assert.ok(!d.s.active || (allowed(d.s, d.s.active) && !d.s.paused));
     if (jobs.length > 1) assert.ok(jobs.at(-2).signal.aborted);
     assert.equal(
@@ -365,9 +424,11 @@ test('socket authorizes first, drops stale audio and repeated commands and requi
   t.after(() => ws.close());
   ws.in({ type: 'auth', board: 'demo', token: 'user' });
   await tick();
-  ws.in({ type: 'start', host: 'c0', voice: true });
+  assert.equal(out.at(-1).canEditRoster, true);
+  ws.in({ type: 'start', host: 'c0', voice: true, members: ['c0', 'c2', 'c2', 'other'] });
   await tick();
   assert.equal(jobs.length, 1);
+  assert.deepEqual(out.at(-1).state.members, ['c0', 'c2']);
   ws.in({ type: 'heard', turn: 1 });
   assert.ok(!jobs[0].signal.aborted);
   ws.in({ type: 'command', seq: 1, action: 'ask', text: 'Teddy, what do you think?' });

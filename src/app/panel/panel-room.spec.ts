@@ -1,6 +1,6 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { PanelPlayer } from './panel-audio';
+import { PanelPlayer, RoomMicrophone } from './panel-audio';
 import { PanelRoom, PANEL_CONNECT } from './panel-room';
 import { panelSeats, type Packet, type State } from '../../../functions/src/panel-model';
 
@@ -36,7 +36,7 @@ const base: State = {
 };
 
 describe('Panel room', () => {
-  async function mount() {
+  async function mount(seconds = 0) {
     let ws: any;
     const sent: any[] = [];
     const connect = async () => ({
@@ -56,6 +56,7 @@ describe('Panel room', () => {
     const fixture = TestBed.createComponent(PanelRoom);
     fixture.componentRef.setInput('boardId', 'demo');
     fixture.componentRef.setInput('title', 'A board');
+    fixture.componentRef.setInput('moderatorName', 'Alex Chen');
     fixture.detectChanges();
     await fixture.whenStable();
     const handle = (msg: object) => {
@@ -63,10 +64,166 @@ describe('Panel room', () => {
       fixture.detectChanges();
     };
     ws.onopen();
-    handle({ type: 'ready', seats, seconds: 0, suggested: '', room: 'demo-room' });
+    handle({
+      type: 'ready',
+      seats,
+      seconds,
+      suggested: '',
+      room: 'demo-room',
+      canEditRoster: true,
+    });
     const c = fixture.componentInstance;
     return { c, fixture, sent, ws, handle };
   }
+  it('keeps People, the stage, the host and the setup roster in sync, including after reconnect', async () => {
+    const { c, fixture, sent, handle, ws } = await mount();
+    const root = fixture.nativeElement as HTMLElement;
+    const click = (label: string) => {
+      root.querySelector<HTMLButtonElement>('button[aria-label="' + label + '"]')!.click();
+      fixture.detectChanges();
+    };
+    c.chooseHost('p0');
+    c.toggleBefore('p1');
+    click('Remove Albert Einstein from call');
+    expect(c.host()).toBe('p2');
+    expect(c.peopleCount()).toBe(4);
+    expect(root.querySelector('.roster .self')?.textContent?.trim()).toBe('AC');
+    root.querySelector<HTMLButtonElement>('.section-title .add')!.click();
+    expect(document.activeElement?.classList.contains('available')).toBeTrue();
+    click('Add Albert Einstein to call');
+    click('Remove Marie Curie from call');
+    await c.start();
+    expect(sent.at(-1).members).toEqual(['p2', 'p3', 'p0']);
+    expect(sent.at(-1).muted).toEqual([]);
+    expect(JSON.stringify(sent)).not.toContain('Alex Chen');
+    const state = {
+      ...base,
+      members: ['p0', 'p2', 'p3'],
+      active: 'p3',
+      lines: [{ id: 'p3', text: 'Hello' }],
+    };
+    handle({ type: 'state', revision: 0, state });
+    expect(root.querySelectorAll('article').length).toBe(4);
+    expect(root.querySelector('.moderator')?.textContent).toContain('You');
+    c.pin('p3');
+    c.focus.set('p3');
+    c.toggleDrawer('people');
+    fixture.detectChanges();
+    click('Remove Richard Feynman from call');
+    click('Remove Richard Feynman from call');
+    expect(sent.filter((v) => v.action === 'remove').length).toBe(1);
+    expect(sent.at(-1)).toEqual(jasmine.objectContaining({ action: 'remove', seq: 1, id: 'p3' }));
+    handle({ type: 'state', revision: 0, state });
+    expect(c.changing()).toBe(1);
+    const removed = { ...state, active: '', members: ['p0', 'p2'] };
+    handle({ type: 'state', revision: 1, state: removed });
+    expect(c.pinned()).toBe('');
+    expect(c.focus()).toBe('');
+    expect(c.featured()).toBe('p0');
+    expect(c.name('p3')).toBe('Richard Feynman');
+    expect(root.querySelectorAll('article').length).toBe(3);
+    c.search.set('Richard');
+    fixture.detectChanges();
+    click('Add Richard Feynman to call');
+    expect(sent.at(-1)).toEqual(jasmine.objectContaining({ action: 'add', seq: 2, id: 'p3' }));
+    handle({ type: 'state', revision: 2, state: { ...state, active: '' } });
+    expect(c.peopleCount()).toBe(4);
+    ws.onclose();
+    await c.open();
+    handle({ type: 'ready', seats, seconds: 0, canEditRoster: true });
+    expect(c.search()).toBe('');
+    await c.start();
+    expect(sent.at(-1).members).toEqual(state.members);
+    fixture.destroy();
+  });
+  it('keeps an opt-out and setup choices when the socket drops before the call starts', async () => {
+    const { c, fixture, ws, handle } = await mount(1200);
+    c.startMic = false;
+    c.chooseHost('p1');
+    c.changeMember('remove', seats[2]);
+    c.toggleBefore('p3');
+    ws.onclose();
+    await c.open();
+    handle({ type: 'ready', seats, seconds: 1200, suggested: 'p0', canEditRoster: true });
+    expect(c.startMic).toBeFalse();
+    expect(c.host()).toBe('p1');
+    expect(c.memberIds()).toEqual(['p0', 'p1', 'p3']);
+    expect(c.preMuted()).toEqual(['p3']);
+    fixture.destroy();
+  });
+  it('starts the mic once on joining, allows muting, and stays off on resume and reconnect', async () => {
+    spyOn(PanelPlayer.prototype, 'unlock').and.resolveTo({} as AudioContext);
+    const connect = spyOn(RoomMicrophone.prototype, 'connect').and.resolveTo(true);
+    const { c, fixture, sent, handle, ws } = await mount(600);
+    const toggle = spyOn(c, 'toggleMic').and.callThrough();
+    expect(c.startMic).toBeTrue();
+    c.chooseHost('p0');
+    await c.start();
+    expect(connect).not.toHaveBeenCalled();
+    const state = { ...base, voice: true };
+    handle({ type: 'state', revision: 0, state });
+    await toggle.calls.mostRecent().returnValue;
+    expect(connect).toHaveBeenCalledTimes(1);
+    const epoch = sent.at(-1).epoch;
+    expect(sent.at(-1)).toEqual({ type: 'mic', on: true, epoch });
+    handle({ type: 'listening', epoch });
+    expect(c.mic()).toBe('on');
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('[aria-label="Mute yourself"]')!.click();
+    expect(sent.at(-1)).toEqual({ type: 'mic', on: false });
+    handle({ type: 'listening', epoch });
+    handle({ type: 'state', revision: 0, state });
+    expect(c.mic()).toBe('off');
+    c.act('pause');
+    handle({ type: 'state', revision: 1, state: { ...state, paused: true } });
+    c.act('resume');
+    handle({ type: 'state', revision: 2, state });
+    ws.onclose();
+    await c.open();
+    handle({ type: 'ready', seats, seconds: 600 });
+    expect(c.startMic).toBeFalse();
+    await c.start();
+    handle({ type: 'state', revision: 0, state: { ...state, paused: true } });
+    expect(c.mic()).toBe('off');
+    expect(connect).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+  });
+  it('cancels a pending microphone request and ignores late permission after pause', async () => {
+    spyOn(PanelPlayer.prototype, 'unlock').and.resolveTo({} as AudioContext);
+    let resolve!: (value: boolean) => void;
+    const delayed = new Promise<boolean>((done) => (resolve = done));
+    const connect = spyOn(RoomMicrophone.prototype, 'connect').and.returnValue(delayed);
+    const { c, fixture, sent, handle } = await mount(600);
+    const toggle = spyOn(c, 'toggleMic').and.callThrough();
+    c.chooseHost('p0');
+    await c.start();
+    handle({ type: 'state', revision: 0, state: { ...base, voice: true } });
+    await fixture.whenStable();
+    expect(connect).toHaveBeenCalledTimes(1);
+    c.act('pause');
+    resolve(true);
+    await toggle.calls.mostRecent().returnValue;
+    expect(c.mic()).toBe('off');
+    expect(sent.some((msg) => msg.type === 'mic' && msg.on)).toBeFalse();
+    fixture.destroy();
+  });
+  it('honors joining muted and permits typing after microphone permission fails', async () => {
+    spyOn(PanelPlayer.prototype, 'unlock').and.resolveTo({} as AudioContext);
+    const connect = spyOn(RoomMicrophone.prototype, 'connect').and.rejectWith(new Error('Denied'));
+    const { c, fixture, sent, handle } = await mount(1200);
+    c.chooseHost('p0');
+    c.startMic = false;
+    await c.start();
+    handle({ type: 'state', revision: 0, state: { ...base, voice: true } });
+    expect(connect).not.toHaveBeenCalled();
+    await c.toggleMic();
+    expect(c.mic()).toBe('off');
+    expect(c.status()).toContain('Microphone unavailable');
+    c.draft = 'What do you think?';
+    c.submit();
+    expect(sent.at(-1).action).toBe('ask');
+    fixture.destroy();
+  });
   it('requires a host, supports text-only and restores moderator control without a mic', async () => {
     const { c, fixture, sent, handle } = await mount();
     const el = fixture.nativeElement as HTMLElement;

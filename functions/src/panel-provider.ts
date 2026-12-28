@@ -4,7 +4,7 @@ import { db } from './firebase';
 import { mastermindModel, vertexClient, withGeneratedAvatar } from './mastermind-vertex';
 import { contentLanguageDetails } from './content-language';
 import type { Job, Proposal } from './panel-director';
-import type { Packet, PanelEvent, Seat, Setup } from './panel-model';
+import { inPanel, type Packet, type PanelEvent, type Seat, type Setup } from './panel-model';
 import { transferText as clean, transferKey } from './talking-card-transfer-model';
 import { verifiedVoice, type Allowance } from './panel-access';
 
@@ -27,7 +27,7 @@ export function sharedDiscussion(job: Job, setup: Setup, seats: Seat[]) {
   return {
     topic: setup.topic,
     host: names.get(setup.host),
-    panelists: seats.map((p) => p.name),
+    panelists: seats.filter((p) => inPanel(setup, p.cardId)).map((p) => p.name),
     conversation: job.context.map((line) => ({
       speaker: line.id ? names.get(line.id) : 'Human moderator',
       ...(line.to && names.has(line.to) ? { addressedTo: names.get(line.to) } : {}),
@@ -45,12 +45,14 @@ export async function generatePanelReply(
   soul = '',
 ) {
   const speaker = job.seat.name;
-  const alternatives = job.alternatives.map((p) => ({
-    id: p.cardId,
-    name: p.name,
-    role: p.role,
-    topics: p.topics.slice(0, 4),
-  }));
+  const alternatives = job.alternatives
+    .filter((p) => inPanel(setup, p.cardId))
+    .map((p) => ({
+      id: p.cardId,
+      name: p.name,
+      role: p.role,
+      topics: p.topics.slice(0, 4),
+    }));
   const input = {
     ...sharedDiscussion(job, setup, seats),
     question: job.question,
@@ -145,11 +147,17 @@ export async function panelAnswer(room: Allowance, job: Job, setup: Setup): Prom
     .map((e) => e.f);
   job.signal.throwIfAborted();
   const output = await withGeneratedAvatar(id, () =>
-    generatePanelReply(job, setup, room.seats, {
-      persona: clean(atlas.persona_prompt, 6000),
-      bio: clean(atlas.description, 950),
-      facts,
-    }, room.soul),
+    generatePanelReply(
+      job,
+      setup,
+      room.seats,
+      {
+        persona: clean(atlas.persona_prompt, 6000),
+        bio: clean(atlas.description, 950),
+        facts,
+      },
+      room.soul,
+    ),
   );
   return { ...output, voice: audio };
 }

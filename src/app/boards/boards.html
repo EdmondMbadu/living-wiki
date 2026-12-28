@@ -2170,7 +2170,8 @@
             </button>
             @if (panelBoard() === board.id && isSignedIn()) {
               @defer (on immediate) {
-                <app-panel-room [boardId]="board.id" [title]="board.title" [language]="panelLanguage()" (dismiss)="panelBoard.set('')" />
+                <app-panel-room [boardId]="board.id" [title]="board.title" [language]="panelLanguage()"
+                  [moderatorName]="userName()" [moderatorPhoto]="userPhotoUrl()" (dismiss)="panelBoard.set('')" />
               } @loading { <p role="status">Opening Panel Conversation…</p> }
               @error { <p role="alert">Panel Conversation couldn’t load. Refresh the page and try again.</p> }
             }
