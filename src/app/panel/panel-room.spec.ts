@@ -136,6 +136,28 @@ describe('Panel room', () => {
     expect(sent.at(-1).members).toEqual(state.members);
     fixture.destroy();
   });
+  it('selects the last remaining AI as host and lets the moderator replace it', async () => {
+    const { c, fixture, sent } = await mount();
+    const root = fixture.nativeElement as HTMLElement;
+    const roster = root.querySelector<HTMLElement>('.roster')!;
+    for (const p of seats.slice(0, -1)) {
+      roster.querySelector<HTMLButtonElement>(`[aria-label="Remove ${p.name} from call"]`)!.click();
+      fixture.detectChanges();
+    }
+    expect(c.host()).toBe('p3');
+    expect(c.peopleCount()).toBe(2);
+    expect(roster.querySelector('.remove')).toBeNull();
+    expect(roster.textContent).toContain('Keep one AI in the call');
+    expect(root.querySelector<HTMLButtonElement>('.setup-footer button')!.disabled).toBeFalse();
+    roster.querySelector<HTMLButtonElement>('[aria-label="Add Marie Curie to call"]')!.click();
+    fixture.detectChanges();
+    roster
+      .querySelector<HTMLButtonElement>('[aria-label="Remove Richard Feynman from call"]')!
+      .click();
+    await c.start();
+    expect(sent.at(-1)).toEqual(jasmine.objectContaining({ host: 'p1', members: ['p1'] }));
+    fixture.destroy();
+  });
   it('keeps an opt-out and setup choices when the socket drops before the call starts', async () => {
     const { c, fixture, ws, handle } = await mount(1200);
     c.startMic = false;

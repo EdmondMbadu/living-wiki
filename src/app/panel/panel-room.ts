@@ -289,7 +289,7 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
       const remaining = ids.filter((v) => v !== id);
       this.memberIds.set(remaining);
       this.preMuted.update((a) => a.filter((v) => v !== id));
-      if (this.host() === id)
+      if (this.host() === id || (!this.host() && remaining.length === 1))
         this.chooseHost(remaining.find((v) => !this.preMuted().includes(v)) || remaining[0]);
     }
   }

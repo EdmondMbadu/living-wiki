@@ -152,13 +152,13 @@
       </section>
       <section class="roster">
         <div class="section-title">
-          <h4>People · {{ peopleCount() }}</h4>
+          <h4 aria-live="polite">People · {{ peopleCount() }}</h4>
           <ng-container *ngTemplateOutlet="addShortcut" />
         </div>
         <p class="hint">
           {{
             setup.canEditRoster
-              ? 'Add or remove AI panelists for this call only.'
+              ? 'Remove panelists from this call and add them back anytime.'
               : 'Pick a host or mute individual voices.'
           }}
         </p>
@@ -702,6 +702,9 @@
         </button>
       }
     </div>
+  }
+  @if (seats().length === 1 && !search()) {
+    <p class="hint" role="status">Keep one AI in the call. Add another to replace the host.</p>
   }
   @if (available().length) {
     <strong #availableHeading class="available" tabindex="-1"
