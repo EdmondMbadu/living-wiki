@@ -1833,20 +1833,119 @@ describe('TalkingCardConversationComponent', () => {
     expect(fixture.componentInstance.conversationMode()).toBe('text');
   });
 
-  it('shows the sponsored allowance before starting a public voice session', async () => {
+  function publicBoardCard() {
     voiceCredits.status.set({ enabled: true, admin: false });
     const fixture = TestBed.createComponent(TalkingCardConversationComponent);
     fixture.componentRef.setInput('atlasId', atlas.id);
     fixture.componentRef.setInput('boardId', 'board-1');
     fixture.componentRef.setInput('cardId', 'card-1');
+    fixture.componentRef.setInput('cardTitle', atlas.name);
+    fixture.componentRef.setInput('imageUrl', '/george.jpg');
     fixture.componentRef.setInput('publicVoiceCredits', true);
-    const start = spyOn(fixture.componentInstance, 'startVoice').and.resolveTo();
-    fixture.detectChanges();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('keeps one connecting state from the first board click through consent, sponsored time and connection', async () => {
+    const client = await import('@elevenlabs/client');
+    const connect = spyOn(client.Conversation, 'startSession').and.resolveTo({
+      endSession: async () => {}, sendContextualUpdate: () => {}, getInputVolume: () => 0, getOutputVolume: () => 0,
+    } as never);
+    let load!: (profile: AtlasItem) => void;
+    let quote!: (value: { seconds: number }) => void;
+    let consent!: (allowed: boolean) => void;
+    atlasService.getTalkingCardAvatar.and.returnValue(new Promise<AtlasItem>(resolve => load = resolve));
+    voiceCredits.quote.and.returnValue(new Promise(resolve => quote = resolve));
+    const terms = spyOn(TestBed.inject(GuestTermsService), 'requestConversation')
+      .and.returnValue(new Promise<boolean>(resolve => consent = resolve));
+    chatService.createElevenLabsVoiceSession.and.resolveTo({ signedUrl: 'wss://example.test', userId: 'card_visitor', dynamicVariables: {} });
+    const fixture = publicBoardCard();
+    const page = fixture.componentInstance;
+    const start = spyOn(page, 'startVoice').and.callThrough();
+    const dialog: HTMLElement = fixture.nativeElement;
+    const checkConnecting = () => {
+      fixture.detectChanges();
+      expect(dialog.querySelectorAll('[role="status"][aria-busy="true"]').length).toBe(1);
+      expect(dialog.querySelector('.talking-chat__portrait-frame img')).not.toBeNull();
+      expect(dialog.querySelector('.talking-chat__retry-voice')).toBeNull();
+      expect(dialog.textContent).not.toContain('Start a live conversation');
+      const voice = dialog.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')!;
+      expect(voice.disabled).toBeTrue();
+      voice.click();
+    };
+    checkConnecting();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(voiceCredits.refresh).toHaveBeenCalledTimes(1);
+    expect(voiceCredits.quote).toHaveBeenCalledOnceWith('board-1', 'card-1', jasmine.any(String));
     expect(start).not.toHaveBeenCalled();
-    expect(voiceCredits.quote).toHaveBeenCalledWith('board-1', 'card-1', jasmine.any(String));
-    expect(fixture.nativeElement.textContent).toContain('Up to 1:15 of sponsored voice time available.');
+    load(atlas);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    checkConnecting();
+    await page.setConversationMode('voice');
+    expect(terms).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
+    quote({ seconds: 75 });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    checkConnecting();
+    await page.setConversationMode('voice');
+    expect(dialog.textContent).toContain('Up to 1:15 of sponsored voice time available.');
+    expect(chatService.createElevenLabsVoiceSession).not.toHaveBeenCalled();
+    consent(true);
+    await start.calls.mostRecent().returnValue;
+    checkConnecting();
+    expect(start).toHaveBeenCalledOnceWith();
+    expect(chatService.createElevenLabsVoiceSession).toHaveBeenCalledTimes(1);
+    expect(chatService.createElevenLabsVoiceSession.calls.mostRecent().args[0].voiceCreditMode).toBeUndefined();
+    expect(connect).toHaveBeenCalledTimes(1);
+    connect.calls.mostRecent().args[0].onConnect?.({ conversationId: 'board-call' });
+    fixture.detectChanges();
+    expect(dialog.querySelector('.talking-chat__connecting')).toBeNull();
+    expect(dialog.querySelector('.talking-chat__end-call')).not.toBeNull();
+    fixture.destroy();
+  });
+
+  for (const action of ['text', 'close'] as const) {
+    it(`ignores a late sponsored allowance after choosing ${action}`, async () => {
+      let quote!: (value: { seconds: number }) => void;
+      voiceCredits.quote.and.returnValue(new Promise(resolve => quote = resolve));
+      const fixture = publicBoardCard();
+      const page = fixture.componentInstance;
+      fixture.detectChanges();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(voiceCredits.quote).toHaveBeenCalledTimes(1);
+      if (action === 'text') await page.setConversationMode('text');
+      else await page.finishConversation('closed');
+      quote({ seconds: 75 });
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(page.voiceConnecting()).toBeFalse();
+      expect(page.sponsoredQuote()).toBeNull();
+      expect(chatService.createElevenLabsVoiceSession).not.toHaveBeenCalled();
+      fixture.destroy();
+    });
+  }
+
+  it('offers a choice instead of spending personal credits when a board has zero sponsored seconds', async () => {
+    voiceCredits.quote.and.resolveTo({ seconds: 0 });
+    const fixture = publicBoardCard();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Continue with my credits');
+    expect(fixture.nativeElement.textContent).toContain('Continue in text');
+    expect(fixture.componentInstance.voiceConnecting()).toBeFalse();
+    expect(chatService.createElevenLabsVoiceSession).not.toHaveBeenCalled();
+    fixture.destroy();
+  });
+
+  it('shows a retry for a failed allowance check instead of returning to a second start screen', async () => {
+    voiceCredits.quote.and.rejectWith(new Error('Unable to check voice time.'));
+    const fixture = publicBoardCard();
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('Unable to check voice time.');
+    expect(fixture.nativeElement.querySelector('.talking-chat__retry-voice').textContent).toContain('Try voice again');
+    expect(chatService.createElevenLabsVoiceSession).not.toHaveBeenCalled();
+    fixture.destroy();
   });
 
   it('offers paid continuation and text when the sponsored allowance is exhausted', async () => {
@@ -2144,7 +2243,7 @@ describe('TalkingCardConversationComponent', () => {
     expect(dialog.querySelector('.talking-chat__transcript')).toBeNull();
     expect(dialog.querySelector('.talking-chat__voice-composer')).toBeNull();
     fixture.componentInstance.voiceStatus.set('connecting'); fixture.detectChanges();
-    expect(dialog.querySelector<HTMLButtonElement>('.talking-chat__retry-voice')?.disabled).toBeTrue();
+    expect(dialog.querySelector('.talking-chat__retry-voice')).toBeNull();
     expect(dialog.querySelector('[aria-busy="true"]')?.textContent).toContain('Connecting');
   });
 

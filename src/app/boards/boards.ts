@@ -2460,6 +2460,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   readonly requestedCardId = signal<string | null>(null);
   private cardLiveRouteKey = '';
   protected readonly fullBoardView = signal(false);
+  protected readonly hasTalkingCards = computed(() => this.selectedBoard()?.cards.some(card => this.isTalkingCard(card)) ?? false);
   protected readonly showcaseCharacters = computed(() => {
     const board = this.selectedBoard();
     if (board?.id !== VEGAS_SHOWCASE_ID || this.fullBoardView() || this.requestedCardId()
@@ -9028,7 +9029,7 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   openTalkingCardConversation(card: BoardCard, event?: Event, surface: 'board' | 'live' = 'board'): void {
     event?.preventDefault();
     event?.stopPropagation();
-    if (!card.conversation?.atlasId) return;
+    if (!card.conversation?.atlasId || this.talkingConversationCardId() === card.id) return;
     this.stopStackPlayback();
     this.stopTourSpeech();
     this.stopSongPreview();

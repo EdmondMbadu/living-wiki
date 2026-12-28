@@ -273,7 +273,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   }
 
   async changeMemory(action: 'forget'|'enabled'|'name'|'remove', values: Record<string, unknown> = {}): Promise<void> {
-    if (this.memoryBusy() || (action === 'name' && (this.submitting() || this.voiceStatus() === 'connecting'))) return;
+    if (this.memoryBusy() || (action === 'name' && (this.submitting() || this.voiceConnecting()))) return;
     this.memoryBusy.set(true);
     const revision = ++this.memoryRevision;
     this.memoryError.set('');
@@ -315,7 +315,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   private voiceAttempt = 0;
   private voiceActivityActive = false;
   readonly finishingConversation = signal(false);
-  readonly voiceConnectingDetail = signal('Preparing your voice session. Please wait.');
+  readonly voiceConnectingDetail = signal('');
   readonly voiceAwaitingReply = signal(false);
   private conversationClosingRequested = false;
   private conversationClosingSpoke = false;
@@ -491,7 +491,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
 
   async changeEventLanguage(language: string): Promise<void> {
     if (this.discussionVoiceWrappingUp() || this.savingDiscussionVoice() || this.transferChecking() || this.transferring() || !isContentLanguage(language) || language === this.activeLanguage()
-      || this.eventLanguageChanging() || this.voiceStatus() === 'connecting'
+      || this.eventLanguageChanging() || this.voiceConnecting()
       || this.conversationStage() !== 'conversation') return;
     const resumeVoice = this.conversationMode() === 'voice' && this.voiceStatus() === 'connected';
     this.eventLanguage.set(language);
@@ -511,8 +511,6 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly contactEmailHref = input('');
   readonly publicVoiceCredits = input(false);
   readonly directEntry = input(false);
-  readonly preparingDirectVoice = signal(false);
-  private entryConsent: Promise<boolean> | null = null;
   readonly surface = input<'board' | 'live'>('board');
   readonly closed = output<void>();
   readonly activity = output<'message' | 'voice_start' | 'voice_end'>();
@@ -907,6 +905,9 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   private managedVoice = false;
   private temporaryGuestId?: string;
   readonly voiceStatus = signal<'idle' | 'connecting' | 'connected' | 'error'>('idle');
+  private readonly preparingVoice = signal(false);
+  private entryConsent: Promise<boolean> | null = null;
+  readonly voiceConnecting = computed(() => this.preparingVoice() || this.voiceStatus() === 'connecting');
   readonly conversationMode = signal<ConversationMode>('voice');
   readonly voiceMode = signal<VoiceMode>(null);
   readonly voiceMuted = signal(false);
@@ -937,7 +938,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly hasListingContact = computed(() => !!this.contactPhoneHref() || !!this.contactEmailHref());
   readonly voiceVisualGlow = computed(() => `${18 + this.voiceEnergyLevel() * 30}px`);
   readonly voiceStateLabel = computed(() => {
-    if (this.voiceStatus() === 'connecting') return $localize`Connecting…`;
+    if (this.voiceConnecting()) return $localize`Connecting…`;
     if (this.voiceStatus() === 'error') return this.eventGuide() ? $localize`Voice unavailable` : $localize`Voice needs attention`;
     if (this.voiceStatus() !== 'connected') return $localize`Voice conversation`;
     if (this.voiceAwaitingReply()) return 'Preparing a reply…';
@@ -945,7 +946,6 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     return this.voiceMode() === 'speaking' ? `${this.avatarName()} is speaking` : $localize`Listening`;
   });
   readonly voiceStateSubtitle = computed(() => {
-    if (this.voiceStatus() === 'connecting') return $localize`Preparing the microphone and voice`;
     if (this.voiceStatus() === 'error') return $localize`Try again or switch to text`;
     if (this.voiceStatus() !== 'connected') return $localize`Start a live conversation`;
     if (this.voiceAwaitingReply()) return 'Your message was received. The character is preparing an answer.';
@@ -1014,11 +1014,16 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.messages.update(rows => [...rows, { id: this.id(), role: 'agent', text: opening }]);
       if (this.guidedSession()) this.recapTranscript.set([{ role: 'agent', text: opening }]);
     }
-    // The policy lookup only needs the visitor identity, not the avatar.
-    // Keep it read-only until the profile, consent and any quote are ready.
-    const earlyPolicy = this.directEntry() && this.publicVoiceCredits() && !arrival
-      && !this.eventGuide() && !this.guidedSession() && !this.communitySummary()
-      ? this.voiceCredits.refresh().catch(() => null) : null;
+    const restoringCredits = typeof window !== 'undefined' && !this.reviewSession() && !arrival
+      && new URL(location.href).searchParams.get('voiceCard') === this.cardId();
+    const startOnOpen = typeof window !== 'undefined' && !restoringCredits && !arrival
+      && !this.eventGuide() && !this.guidedSession() && this.conversationMode() === 'voice';
+    const openingAttempt = this.voiceAttempt;
+    this.preparingVoice.set(startOnOpen);
+    // The profile and sponsored allowance are independent. Neither opens the mic
+    // or reserves time. A board click and a shared link use the same checks.
+    const allowance = startOnOpen && this.publicVoiceCredits()
+      ? this.checkOpeningAllowance(openingAttempt) : null;
     let atlas: AtlasItem | null;
     try {
       atlas = await this.atlasService.getTalkingCardAvatar(this.atlasId(), this.boardId(), this.cardId());
@@ -1030,19 +1035,22 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.atlas.set(atlas);
     this.unavailable.set(!atlas);
     this.loadingAtlas.set(false);
-    if (!atlas || this.destroyed || typeof window === 'undefined') { this.transferArriving.set(false); return; }
-    const url = new URL(location.href);
+    if (!atlas || this.destroyed || typeof window === 'undefined' || openingAttempt !== this.voiceAttempt) {
+      this.preparingVoice.set(false);
+      this.transferArriving.set(false);
+      return;
+    }
     if (this.discussion()) {
       if (this.conversationMode() === 'voice' && !this.discussionEnding) await this.startVoice();
       return;
     }
-    if (!this.reviewSession() && !arrival && url.searchParams.get('voiceCard') === this.cardId()) {
+    if (restoringCredits) {
       this.conversationMode.set('voice');
       this.restoreVoiceCreditConversation();
       return;
     }
     if(this.reviewSession() && this.reviewAutoVoice()){this.conversationMode.set('voice');await this.startVoice();return;}
-    const creditStatus = earlyPolicy ?? (this.publicVoiceCredits() ? this.voiceCredits.refresh().catch(() => null) : null);
+    if (!allowance && this.publicVoiceCredits()) void this.voiceCredits.refresh().catch(() => null);
     if(this.conversationMode() !== 'voice'){
       if(arrival?.handoff?.question){this.lastTransferQuestion=arrival.handoff.question;this.draft.set(arrival.handoff.question);await this.send();}
       return;
@@ -1054,32 +1062,43 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       try { await this.startVoice(); } finally { this.transferArriving.set(false); }
       return;
     }
-    // Fresh event calls and private experiences keep their existing consent gates.
-    if (this.eventGuide() || this.guidedSession()) return;
-    this.preparingDirectVoice.set(this.directEntry());
-    try {
-      // Let the guest read the terms while the read-only allowance check runs.
-      // Both checks must finish before requesting voice credentials.
-      if (this.directEntry()) this.entryConsent = this.guestTerms.requestConversation();
-      const credits = creditStatus ? await creditStatus : null;
-      if (this.destroyed || this.conversationMode() !== 'voice' || this.voiceStatus() !== 'idle') return;
-      if (credits?.enabled && !credits.admin) {
-        try {
-          const quote = await this.voiceCredits.quote(this.boardId(), this.cardId(), this.anonymousVisitorId());
-          if (this.destroyed || this.conversationMode() !== 'voice' || this.voiceStatus() !== 'idle') return;
-          this.sponsoredQuote.set(quote?.seconds ?? null);
-          // A shared character link can start sponsored time only. Spending the
-          // visitor's own credits always requires the explicit continuation button.
-          if (!this.directEntry() || !quote || quote.seconds <= 0) return;
-        } catch (error) {
-          if (!this.destroyed && this.voiceStatus() === 'idle') this.showCreditLimit(error);
-          return;
-        }
+    if (!startOnOpen) return;
+    // Let the visitor read the terms while the allowance check finishes.
+    const consent = this.guestTerms.requestConversation();
+    const result = allowance ? await allowance : null;
+    if (this.destroyed || openingAttempt !== this.voiceAttempt || this.conversationMode() !== 'voice') return;
+    this.preparingVoice.set(false);
+    if (result && 'error' in result) {
+      if (!this.showCreditLimit(result.error)) {
+        this.voiceStatus.set('error');
+        this.errorMessage.set(result.error instanceof Error ? result.error.message : this.eventVoiceError(result.error));
       }
+      return;
+    }
+    if (result) {
+      this.sponsoredQuote.set(result.seconds);
+      if (result.seconds <= 0) {
+        this.creditPrompt.set('continue');
+        this.creditNotice.set('This board has no sponsored voice time left.');
+        return;
+      }
+    }
+    this.entryConsent = consent;
+    try {
       await this.startVoice();
     } finally {
       this.entryConsent = null;
-      this.preparingDirectVoice.set(false);
+    }
+  }
+
+  private async checkOpeningAllowance(attempt: number) {
+    const credits = await this.voiceCredits.refresh().catch(() => null);
+    if (!credits?.enabled || credits.admin || this.destroyed || attempt !== this.voiceAttempt) return null;
+    try {
+      const quote = await this.voiceCredits.quote(this.boardId(), this.cardId(), this.anonymousVisitorId());
+      return quote ?? { error: new Error('Couldn’t check sponsored voice time. Please try again.') };
+    } catch (error) {
+      return { error };
     }
   }
 
@@ -1314,9 +1333,9 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   async setConversationMode(mode: ConversationMode): Promise<void> {
     if(this.transferChecking()||this.transferring())return;
     if (this.conversationStage() !== 'conversation') return;
-    if (mode === 'voice' && this.discussionWrappingUp()) return;
+    if (mode === 'voice' && (this.discussionWrappingUp() || this.voiceConnecting())) return;
     if (this.conversationMode() === mode) {
-      if (mode === 'voice' && this.voiceStatus() !== 'connected' && this.voiceStatus() !== 'connecting') {
+      if (mode === 'voice' && this.voiceStatus() !== 'connected' && !this.creditPrompt()) {
         await this.startVoice();
       }
       return;
@@ -1333,7 +1352,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.endTextAnalytics();
       this.analyticsSessionId = '';
       this.threadId = null;
-      await this.startVoice();
+      if (!this.creditPrompt()) await this.startVoice();
     }
   }
 
@@ -1387,13 +1406,18 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     if (this.communityWaiting()) return;
     if (this.discussionWrappingUp() || this.discussionEnding || this.savingDiscussionVoice()) return;
     const atlas = this.atlas();
-    if (!atlas || this.transferChecking() || this.transferring() || this.conversationStage() !== 'conversation'
-      || this.voiceStatus() === 'connecting' || this.voiceStatus() === 'connected') return;
+    if (!atlas || this.destroyed || this.transferChecking() || this.transferring() || this.conversationStage() !== 'conversation'
+      || this.voiceConnecting() || this.voiceStatus() === 'connected') return;
     if (this.eventGuide() && !this.eventVoiceConsent()) return;
     const requestedAttempt = this.voiceAttempt;
-    if (!await (this.entryConsent ?? this.guestTerms.requestConversation()) || this.destroyed || requestedAttempt !== this.voiceAttempt
-      || this.conversationMode() !== 'voice' || this.conversationStage() !== 'conversation'
-      || this.voiceStatus() === 'connecting' || this.voiceStatus() === 'connected') return;
+    this.voiceConnectingDetail.set('');
+    this.preparingVoice.set(true);
+    try {
+      if (!await (this.entryConsent ?? this.guestTerms.requestConversation()) || this.destroyed || requestedAttempt !== this.voiceAttempt
+        || this.conversationMode() !== 'voice' || this.conversationStage() !== 'conversation') return;
+    } finally {
+      if (requestedAttempt === this.voiceAttempt) this.preparingVoice.set(false);
+    }
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       this.voiceStatus.set('error');
       this.errorMessage.set($localize`This browser does not support microphone conversations. You can still type below.`);
@@ -1401,7 +1425,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     }
     this.voiceStatus.set('connecting');
     this.voiceAwaitingReply.set(false);
-    this.voiceConnectingDetail.set('Preparing your voice session and loading the audio connection.');
+    this.voiceConnectingDetail.set($localize`Preparing the microphone and voice`);
     this.voiceMode.set(null);
     this.errorMessage.set(null);
     this.creditPrompt.set(null);
@@ -1523,7 +1547,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       if (memoryInstruction) voiceContext.instruction += `\n${memoryInstruction}`;
       if (arrivalHandoff && !voiceContext.instruction.includes('TRANSFER ALREADY COMPLETED')) voiceContext.instruction += `\n${handoffInstruction(arrivalHandoff,this.avatarName() || atlas.name)}`;
       if (address) voiceContext.instruction += '\n' + address;
-      this.voiceConnectingDetail.set('Opening the live connection. If your browser asks, allow microphone access.');
+      this.voiceConnectingDetail.set('If prompted, allow microphone access.');
       const conversation = await client.Conversation.startSession({
         ...connection,
         userId: session.userId,
@@ -1732,7 +1756,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.errorMessage.set(errorCode === 'functions/failed-precondition' && language !== 'en' && !voiceUnavailable
         ? unavailableByLanguage[language]
         : voiceUnavailable && error instanceof Error ? error.message
-        : this.eventGuide() || this.directEntry()
+        : this.eventGuide() || this.directEntry() || error instanceof DOMException
           ? this.eventVoiceError(error)
           : error instanceof Error ? error.message : $localize`Voice mode could not start.`);
     }
@@ -1752,6 +1776,8 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.resetConversationClosing();
     this.stopVoiceCreditTimer();
     this.voiceAttempt += 1;
+    this.preparingVoice.set(false);
+    this.entryConsent = null;
     const conversation = this.voiceConversation;
     this.voiceConversation = null;
     this.stopVoiceMeter();

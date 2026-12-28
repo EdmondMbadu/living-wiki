@@ -181,7 +181,8 @@
                         }
                         @if (isTalkingCard(card)) {
                           <div class="talking-card-live-actions">
-                            <button type="button" class="talking-card-cta talking-card-cta--live" (click)="openTalkingCardConversation(card, $event, 'live')">
+                            <button type="button" class="talking-card-cta talking-card-cta--live"
+                              (pointerenter)="prepareCharacter(card)" (focus)="prepareCharacter(card)" (click)="openTalkingCardConversation(card, $event, 'live')">
                               <span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span>
                               <strong>{{ talkingCardButtonLabel(card) }}</strong>
                             </button>
@@ -2924,7 +2925,8 @@
                             <small class="guide-cue"><i class="material-symbols-outlined" aria-hidden="true">{{ cue.icon }}</i>{{ cue.label }}</small>
                           } @else { <small i18n>Talking Card</small> }<strong>{{ guide.title }}</strong><em>{{ guide.subtitle }}</em></span>
                         <div class="specialty-talking-cards__actions">
-                          <button type="button" (click)="openTalkingCardConversation(guide, $event, 'board')">
+                          <button type="button"
+                            (pointerenter)="prepareCharacter(guide)" (focus)="prepareCharacter(guide)" (click)="openTalkingCardConversation(guide, $event, 'board')">
                             {{ talkingCardButtonLabel(guide) }}
                           </button>
                           @for (action of talkingCardActionLinks(guide); track action.id) {
@@ -3354,7 +3356,8 @@
                             <small class="guide-cue"><i class="material-symbols-outlined" aria-hidden="true">{{ cue.icon }}</i>{{ cue.label }}</small>
                           } @else { <small i18n>Talking Card</small> }<strong>{{ guide.title }}</strong><em>{{ guide.subtitle }}</em></span>
                           <div class="specialty-talking-cards__actions">
-                            <button type="button" (click)="openTalkingCardConversation(guide, $event, 'board')">
+                            <button type="button"
+                              (pointerenter)="prepareCharacter(guide)" (focus)="prepareCharacter(guide)" (click)="openTalkingCardConversation(guide, $event, 'board')">
                               {{ talkingCardButtonLabel(guide) }}
                             </button>
                             @for (action of talkingCardActionLinks(guide); track action.id) {
@@ -3808,7 +3811,8 @@
                             <span class="material-symbols-outlined" aria-hidden="true">autorenew</span>
                             <span i18n>Flip</span>
                           </button>
-                          <button type="button" class="talking-card-cta talking-card-cta--invitation" [disabled]="card.conversation?.communitySummary?.interviewCardId === ''" (click)="openTalkingCardConversation(card, $event, 'board')">
+                          <button type="button" class="talking-card-cta talking-card-cta--invitation" [disabled]="card.conversation?.communitySummary?.interviewCardId === ''"
+                            (pointerenter)="prepareCharacter(card)" (focus)="prepareCharacter(card)" (click)="openTalkingCardConversation(card, $event, 'board')">
                             <span class="talking-card-wave" aria-hidden="true"></span>
                             @if (card.conversation?.event || card.conversation?.interview || card.conversation?.communitySummary) {
                               <span><strong>{{ talkingCardButtonLabel(card) }}</strong>@if (card.conversation?.interview) {<small>{{ card.conversation?.interview?.mode === "quick" ? "Answer a few questions" : "Talk or type privately" }}</small>}</span>
@@ -3991,7 +3995,8 @@
                   @if ((canGoThere(card) && (isCardExpanded(card.id) || isCardFlipped(card.id))) || (isTalkingCard(card) && isCardFlipped(card.id))) {
                     <div class="detail-card__go-there-bar">
                       @if (isTalkingCard(card) && isCardFlipped(card.id)) {
-                        <button type="button" class="talking-card-cta talking-card-cta--back" [disabled]="card.conversation?.communitySummary?.interviewCardId === ''" (click)="openTalkingCardConversation(card, $event, 'board')">
+                        <button type="button" class="talking-card-cta talking-card-cta--back" [disabled]="card.conversation?.communitySummary?.interviewCardId === ''"
+                          (pointerenter)="prepareCharacter(card)" (focus)="prepareCharacter(card)" (click)="openTalkingCardConversation(card, $event, 'board')">
                           <span class="talking-card-wave" aria-hidden="true"></span>
                           @if (card.conversation?.event) {
                             <span><strong>{{ talkingCardButtonLabel(card) }}</strong></span>
@@ -11725,7 +11730,7 @@
   }
 }
 
-@defer (when !!talkingConversationCard(); prefetch when !!stackCurrentCard()?.conversation || showcaseCharacters().length > 0) {
+@defer (when !!talkingConversationCard(); prefetch when hasTalkingCards() || !!stackCurrentCard()?.conversation) {
 @if (talkingConversationCard(); as talkingCard) {
   @if (talkingCard.conversation; as conversation) {
     @if (conversation.interview; as settings) {
@@ -11767,4 +11772,25 @@
     }
   }
 }
+} @loading {
+  @if (talkingConversationCard()) {
+    <div class="boards-modal-backdrop !z-[1250]" appBackdropDismiss (backdropDismiss)="closeTalkingCardConversation()">
+      <div class="flex items-center gap-3 rounded-full bg-[var(--surface)] py-3 pl-5 pr-3 text-[var(--text)]">
+        <span class="material-symbols-outlined board-translation-control__spinner" aria-hidden="true">progress_activity</span>
+        <strong role="status" i18n>Connecting…</strong>
+        <button type="button" class="grid size-9 place-items-center" aria-label="Close conversation" i18n-aria-label (click)="closeTalkingCardConversation()">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </div>
+    </div>
+  }
+} @error {
+  @if (talkingConversationCard()) {
+    <div class="boards-modal-backdrop !z-[1250]">
+      <section class="boards-modal" role="alert">
+        <p>Couldn’t load the conversation. Refresh the page and try again.</p>
+        <button type="button" class="boards-ghost-action" (click)="closeTalkingCardConversation()" i18n>Close</button>
+      </section>
+    </div>
+  }
 }

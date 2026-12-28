@@ -54,7 +54,7 @@
                 @if (savedMemory.enabled) {
                   <form (submit)="$event.preventDefault(); changeMemory('name', { name: memoryNameDraft() })">
                     <label><span i18n>What should the guides call you?</span><input type="text" maxlength="64" autocomplete="given-name" [ngModel]="memoryNameDraft()" (ngModelChange)="memoryNameDraft.set($event); memoryNameDirty.set(true)" name="preferredName" /></label>
-                    <button type="submit" [disabled]="memoryBusy() || submitting() || voiceStatus() === 'connecting'" i18n>Save name</button>
+                    <button type="submit" [disabled]="memoryBusy() || submitting() || voiceConnecting()" i18n>Save name</button>
                   </form>
                   @for (fact of savedMemory.facts; track fact.id) {
                     <article><span>{{ fact.text }}<small i18n>From your conversation with {{ fact.avatarName }}</small></span><button type="button" [disabled]="memoryBusy()" (click)="changeMemory('remove', { factId: fact.id })" i18n>Forget</button></article>
@@ -75,7 +75,7 @@
         </div>
       }
       @if(conversationStage() === 'conversation' && !communitySummary()) {
-        <app-talking-card-switcher [characterCall]="directEntry() && !eventGuide()" [peers]="transferPeers()" [proposal]="transferProposal()" [voice]="conversationMode() === 'voice'" [busy]="transferProgress() || submitting() || voiceStatus() === 'connecting'" [error]="transferError()"
+        <app-talking-card-switcher [characterCall]="directEntry() && !eventGuide()" [peers]="transferPeers()" [proposal]="transferProposal()" [voice]="conversationMode() === 'voice'" [busy]="transferProgress() || submitting() || voiceConnecting()" [error]="transferError()"
           (selected)="continueWithPeer($event)" (dismissed)="dismissTransfer()" (retry)="retryTransfer()">
           @if(!guidedSession() && transferService.earlier(boardId()).length){
             <details class="talking-chat__transfer-history"><summary>Earlier in this board conversation</summary>
@@ -99,7 +99,7 @@
       <nav class="talking-chat__languages" aria-label="Guide language" i18n-aria-label>
         @for (language of featuredEventLanguages(); track language.id) {
           <button type="button" [attr.aria-pressed]="activeLanguage() === language.id"
-            [disabled]="loadingAtlas() || unavailable() || discussionVoiceWrappingUp() || eventLanguageChanging() || voiceStatus() === 'connecting'"
+            [disabled]="loadingAtlas() || unavailable() || discussionVoiceWrappingUp() || eventLanguageChanging() || voiceConnecting()"
             (click)="changeEventLanguage(language.id)">
             <span class="talking-chat__language-flag" aria-hidden="true">{{ language.flag }}</span>
             <span dir="auto">{{ language.id === 'pt' ? 'Português' : language.label }}</span>
@@ -110,7 +110,7 @@
           <span class="material-symbols-outlined" aria-hidden="true">language</span>
           <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
           <select aria-label="More languages" i18n-aria-label [ngModel]="activeLanguage()"
-            [disabled]="loadingAtlas() || unavailable() || discussionVoiceWrappingUp() || eventLanguageChanging() || voiceStatus() === 'connecting'"
+            [disabled]="loadingAtlas() || unavailable() || discussionVoiceWrappingUp() || eventLanguageChanging() || voiceConnecting()"
             (ngModelChange)="changeEventLanguage($event)">
             @for (language of eventLanguages; track language.id) { <option [value]="language.id">{{ language.flag }} {{ language.label }}</option> }
           </select>
@@ -339,19 +339,19 @@
           role="tab"
           [attr.aria-selected]="conversationMode() === 'voice'"
           [class.is-active]="conversationMode() === 'voice'"
-          [disabled]="loadingAtlas() || unavailable() || communityWaiting() || transferChecking() || transferring() || savingDiscussionVoice() || discussionWrappingUp() || (discussion() && submitting())" (click)="setConversationMode('voice')"
+          [disabled]="voiceConnecting() || loadingAtlas() || unavailable() || communityWaiting() || transferChecking() || transferring() || savingDiscussionVoice() || discussionWrappingUp() || (discussion() && submitting())" (click)="setConversationMode('voice')"
          i18n><span class="material-symbols-outlined" aria-hidden="true">graphic_eq</span>Voice</button>
         <button
           type="button"
           role="tab"
           [attr.aria-selected]="conversationMode() === 'text'"
           [class.is-active]="conversationMode() === 'text'"
-          [disabled]="loadingAtlas() || unavailable() || communityWaiting() || transferChecking() || transferring() || savingDiscussionVoice() || (discussion() && submitting())" (click)="setConversationMode('text')"
+          [disabled]="(loadingAtlas() && !voiceConnecting()) || unavailable() || communityWaiting() || transferChecking() || transferring() || savingDiscussionVoice() || (discussion() && submitting())" (click)="setConversationMode('text')"
          i18n><span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>Text</button>
       </div>
       }
 
-      @if (loadingAtlas()) {
+      @if (loadingAtlas() && !voiceConnecting()) {
       <div class="talking-chat__state">
         @if (reviewSession()) {
           <div class="review-connecting" role="status">Opening your chat with {{ cardTitle() }}…<progress aria-label="Opening private chat"></progress></div>
@@ -377,13 +377,13 @@
               class="talking-chat__presence"
               [class.is-speaking]="voiceMode() === 'speaking'"
               [class.is-listening]="voiceMode() === 'listening'"
-              [class.is-connecting]="voiceStatus() === 'connecting'"
+              [class.is-connecting]="voiceConnecting()"
               [class.is-error]="voiceStatus() === 'error'"
               [class.has-portrait]="!!avatarImage()"
               [style.--voice-energy]="voiceEnergyLevel()"
               [style.--voice-glow]="voiceVisualGlow()"
               role="img"
-              [attr.aria-label]="voiceStateLabel()"
+              [attr.aria-label]="voiceConnecting() ? avatarName() : voiceStateLabel()"
             >
               <span class="talking-chat__presence-aura" aria-hidden="true"></span>
               @if (avatarImage(); as portraitUrl) {
@@ -401,29 +401,33 @@
             </div>
 
             <div class="talking-chat__voice-details">
-              @if (voiceStatus() === 'connecting' && !transferProgress()) {
+              @if (voiceConnecting() && !transferProgress()) {
                 @if (reviewSession()) {
                   <div class="review-connecting" role="status">Connecting voice with {{ cardTitle() }}…<progress aria-label="Connecting voice"></progress><small>{{ voiceConnectingDetail() }}</small></div>
-                } @else {
+                } @else if (guidedSession() || eventGuide()) {
                   <app-card-progress label="Connecting to the character…" [detail]="voiceConnectingDetail()" />
+                } @else {
+                  <div class="talking-chat__connecting" role="status" aria-busy="true">
+                    <strong>{{ voiceStateLabel() }}</strong>
+                    <span>{{ voiceConnectingDetail() }}</span>
+                  </div>
                 }
               } @else if (voiceStatus() === 'connected' && voiceAwaitingReply() && !transferProgress()) {
                 <app-card-progress label="Preparing a reply…" detail="Your message was received. The character is preparing an answer." />
-              }
-              @if (voiceStatus() === 'idle' && !transferProgress()) {
+              } @else if (voiceStatus() === 'idle' && !transferProgress()) {
                 <h3 class="talking-chat__greeting">{{ greeting() }}</h3>
                 @if (cardSubtitle() || eventGuide()) { <p class="talking-chat__role" [attr.dir]="contentDirection()" [attr.lang]="contentLocale()">{{ cardSubtitle() || templateText.message21 }}</p> }
                 @if (eventGuide()) { <p class="talking-chat__invitation" i18n>Ask me anything. I’m here to help.</p> }
                 @else if (openingMessage()) { <p class="talking-chat__invitation" [attr.dir]="contentDirection()" [attr.lang]="contentLocale()">{{ openingMessage() }}</p> }
-              } @else {
+              } @else if (!transferProgress()) {
                 <strong class="talking-chat__voice-label" role="status">{{ voiceStateLabel() }}</strong>
               }
-              @if (eventGuide() && voiceStatus() !== 'connected' && voiceStatus() !== 'connecting') {
+              @if (eventGuide() && voiceStatus() !== 'connected' && !voiceConnecting()) {
                 <p class="talking-chat__recording-notice" role="note" i18n>We record voice calls. The people who manage this guide can read or listen to them for up to 90 days.</p>
                 @if (eventGuide()?.privacyUrl; as privacyUrl) {
                   <a [href]="privacyUrl" target="_blank" rel="noopener noreferrer" i18n>Privacy notice</a>
                 }
-              } @else if (!eventGuide() || !errorMessage()) {
+              } @else if (!voiceConnecting() && !transferProgress() && !voiceAwaitingReply() && (!eventGuide() || !errorMessage())) {
                 <span class="talking-chat__voice-subtitle">{{ voiceStateSubtitle() }}</span>
               }
 
@@ -432,7 +436,7 @@
                 @if (remaining <= 30) {
                   <p role="status">{{ discussion() ? 'Voice time is running out. You can finish in text.' : 'Less than 30 seconds left in this session.' }}</p>
                 }
-              } @else if (creditsEnabled() && voiceStatus() === 'idle' && !creditPrompt() && (!eventGuide() || eventVoiceConsent())) {
+              } @else if (creditsEnabled() && (voiceConnecting() ? sponsoredQuote() !== null : voiceStatus() === 'idle') && !creditPrompt() && (!eventGuide() || eventVoiceConsent())) {
                 <p>{{ sponsoredQuote() === null
                   ? 'Up to 3 minutes of sponsored voice time when available.'
                   : 'Up to ' + formatVoiceTime(sponsoredQuote()!) + ' of sponsored voice time available.' }}</p>
@@ -445,27 +449,25 @@
                       {{ creditBusy() ? 'Opening checkout…' : 'Buy voice credits' }}
                     </button>
                   } @else {
-                    <button type="button" class="talking-chat__retry-voice" [disabled]="voiceStatus() === 'connecting'" (click)="continueWithVoiceCredits()">Continue with my credits</button>
+                    <button type="button" class="talking-chat__retry-voice" [disabled]="voiceConnecting()" (click)="continueWithVoiceCredits()">Continue with my credits</button>
                     <small>Uses your balance for up to 10 minutes per session.</small>
                   }
                   <button type="button" class="talking-chat__retry-voice" [disabled]="transferChecking() || transferring()" (click)="setConversationMode('text')">Continue in text</button>
                 </div>
               }
-              @if (errorMessage()) {
+              @if (errorMessage() && !voiceConnecting()) {
                 <p class="talking-chat__voice-error" role="alert">{{ errorMessage() }}</p>
               }
 
-              <div class="talking-chat__call-actions" [hidden]="transferProgress()">
+              <div class="talking-chat__call-actions" [hidden]="transferProgress() || voiceConnecting()">
                 @if (voiceStatus() === 'connected') {
                   <button type="button" class="talking-chat__round-control" [attr.aria-label]="voiceMuted() ? templateText.message19 : templateText.message20" (click)="toggleMute()">
                     <span class="material-symbols-outlined">{{ voiceMuted() ? 'mic_off' : 'mic' }}</span>
                   </button>
                   <button type="button" class="talking-chat__end-call" (click)="finishConversation('ended')" i18n><span class="material-symbols-outlined">call_end</span>End</button>
-                } @else if (voiceStatus() === 'connecting' || (preparingDirectVoice() && voiceStatus() === 'idle')) {
-                  <button type="button" class="talking-chat__retry-voice" disabled aria-busy="true"><span class="material-symbols-outlined talking-chat__spin" aria-hidden="true">progress_activity</span><span i18n>Connecting…</span></button>
                 } @else if (discussionWrappingUp()) {
                   <button type="button" class="talking-chat__retry-voice" (click)="setConversationMode('text')">Finish in text</button>
-                } @else if (voiceStatus() !== 'connecting' && !creditPrompt()) {
+                } @else if (!voiceConnecting() && !transferProgress() && !creditPrompt()) {
                   @if (eventGuide()) {
                     <button type="button" class="talking-chat__retry-voice" [disabled]="eventLanguageChanging()" (click)="confirmEventRecording()"><span class="material-symbols-outlined" aria-hidden="true">mic</span><span i18n>Talk to me</span></button>
                   } @else {

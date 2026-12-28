@@ -85,6 +85,7 @@
 }
 .talking-chat__mode-switch button.is-active { color: var(--text); background: var(--surface); box-shadow: 0 4px 14px rgba(0, 0, 0, .08); }
 .talking-chat__mode-switch button:disabled { cursor: not-allowed; opacity: .5; }
+.talking-chat__mode-switch button.is-active:disabled { cursor: wait; opacity: 1; }
 .talking-chat__mode-switch .material-symbols-outlined { font-size: 1.1rem; }
 
 .talking-chat__voice-experience,
@@ -196,6 +197,43 @@
 .talking-chat__voice-trace i:nth-child(11) { --bar-floor: .4; --bar-gain: 1.12; }
 
 .talking-chat__voice-label { margin-top: .2rem; font-size: 1.04rem; font-weight: 900; }
+.talking-chat__voice-details:has(> .talking-chat__connecting) {
+  /* Reserve both lines so the portrait stays still as the allowance arrives. */
+  min-height: 6rem;
+}
+.talking-chat__connecting {
+  display: grid;
+  justify-items: center;
+  gap: .45rem;
+  margin-top: 1rem;
+}
+.talking-chat__connecting strong {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  font-size: 1.1rem;
+}
+.talking-chat__connecting strong::before {
+  content: '';
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: talking-spin .85s linear infinite;
+}
+.talking-chat__connecting span {
+  min-height: 1.5em;
+  color: var(--muted);
+  font-size: .84rem;
+  line-height: 1.5;
+}
+.talking-chat__connecting + p {
+  margin: .2rem 0 0;
+  color: var(--muted);
+  font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+}
 .talking-chat__voice-subtitle { margin-top: .25rem; color: var(--muted); font-size: .75rem; font-weight: 650; }
 .talking-chat__voice-error { max-width: 28rem; margin: .55rem 0 0; color: #dc2626; font-size: .72rem; font-weight: 700; line-height: 1.4; }
 .talking-chat__call-actions { display: flex; min-height: 2.75rem; align-items: center; gap: .65rem; margin-top: .65rem; }
@@ -342,6 +380,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .talking-chat__connecting strong::before,
   .talking-chat__presence-contour,
   .talking-chat__presence.is-connecting .talking-chat__presence-aura,
   .talking-chat__presence.is-connecting .talking-chat__presence-contour.is-outer { animation: none; }
