@@ -79,12 +79,17 @@
           >Private call · You and {{ seats().length }} AI
           {{ seats().length === 1 ? 'panelist' : 'panelists' }}</small
         >
-        <h3>{{ s() ? 'Rejoin your panel' : 'Who should host?' }}</h3>
-        <p>Your host opens the call. Ask anyone by name or put a question to the whole panel.</p>
+        <h3>{{ s() ? 'Rejoin your panel' : 'Your panel is ready' }}</h3>
+        <p>
+          @if (s()) {
+            You’ll rejoin paused with your microphone off.
+          } @else {
+            {{ name(host()) }} will open the conversation. You can change the host below.
+          }
+        </p>
         <label
-          >Host <b>Required</b>
+          >Host
           <select [ngModel]="host()" (ngModelChange)="chooseHost($event)">
-            <option value="">Choose a host</option>
             @for (p of seats(); track p.cardId) {
               <option [value]="p.cardId">{{ p.name }} {{ p.role ? '· ' + p.role : '' }}</option>
             }
@@ -159,7 +164,7 @@
           {{
             setup.canEditRoster
               ? 'Remove panelists from this call and add them back anytime.'
-              : 'Pick a host or mute individual voices.'
+              : 'Change the host or mute individual voices.'
           }}
         </p>
         <div class="scroll">

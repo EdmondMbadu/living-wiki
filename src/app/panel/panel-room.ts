@@ -262,9 +262,16 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
     return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
   }
   chooseHost(id: string) {
-    if (id && !this.memberIds().includes(id)) return;
+    if (!this.memberIds().includes(id)) return;
     this.host.set(id);
     this.preMuted.update((a) => a.filter((v) => v !== id));
+  }
+  private chooseDefaultHost(suggested = '') {
+    const ids = this.memberIds();
+    const unmuted = ids.filter((id) => !this.preMuted().includes(id));
+    const host = unmuted.includes(suggested) ? suggested : unmuted[0] || ids[0];
+    if (host) this.chooseHost(host);
+    else this.host.set('');
   }
   changeMember(action: 'add' | 'remove', p: Seat) {
     const id = p.cardId;
@@ -289,8 +296,7 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
       const remaining = ids.filter((v) => v !== id);
       this.memberIds.set(remaining);
       this.preMuted.update((a) => a.filter((v) => v !== id));
-      if (this.host() === id || (!this.host() && remaining.length === 1))
-        this.chooseHost(remaining.find((v) => !this.preMuted().includes(v)) || remaining[0]);
+      if (this.host() === id) this.chooseDefaultHost();
     }
   }
   toggleBefore(id: string) {
@@ -364,10 +370,11 @@ export class PanelRoom implements AfterViewInit, OnDestroy {
         this.changing.set(0);
         this.search.set('');
         this.pinned.set('');
-        const host = retrySetup ? this.host() : old?.host || e.suggested;
-        this.host.set(this.memberIds().includes(host) ? host : '');
         const muted = retrySetup ? this.preMuted() : old?.muted || [];
         this.preMuted.set(muted.filter((id) => this.memberIds().includes(id)));
+        const previousHost = retrySetup ? this.host() : old?.host;
+        if (previousHost && this.memberIds().includes(previousHost)) this.host.set(previousHost);
+        else this.chooseDefaultHost(e.suggested);
         this.selected.set('');
         this.drawer.set('');
         this.focus.set('');

@@ -4,7 +4,7 @@ A panel is a private session for one signed-in moderator and the accessible talk
 
 ## Using a panel
 
-1. Select **Start panel call** below the board cover. If you are signed out, select **Sign in to call**. Select a host, add an optional topic and choose a language. The existing review host is suggested when eligible.
+1. Select **Start panel call** below the board cover. If you are signed out, select **Sign in to call**. The board’s review host is preselected when eligible. Otherwise, the first available panelist hosts. Select **Start call** right away or change the host, topic or language first.
 2. Choose **Open discussion** for one main reply and at most one optional contribution, **By invitation** for directed questions, or **Roundtable** for short discussions of up to four replies or 90 seconds.
 3. Check **People** before starting or during the call. All eligible AI panelists on the board start in the call. **Remove** stops a panelist’s turn and removes them from the queue. Use **Add** to bring them back. The call needs at least one AI panelist. If the host leaves, another panelist becomes host. Your **You** tile shows your profile photo or initials and highlights when you speak. No camera is used.
 4. **Join with mic on** is selected for new voice calls. The microphone requests permission after you join. Turn the switch off to join muted, or mute yourself from your tile or the toolbar. You can type if the microphone is unavailable. Turn off **Voice replies** for text only.

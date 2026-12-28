@@ -36,7 +36,7 @@ const base: State = {
 };
 
 describe('Panel room', () => {
-  async function mount(seconds = 0) {
+  async function mount(seconds = 0, suggested = '') {
     let ws: any;
     const sent: any[] = [];
     const connect = async () => ({
@@ -68,13 +68,40 @@ describe('Panel room', () => {
       type: 'ready',
       seats,
       seconds,
-      suggested: '',
+      suggested,
       room: 'demo-room',
       canEditRoster: true,
     });
     const c = fixture.componentInstance;
     return { c, fixture, sent, ws, handle };
   }
+  it('starts with the first panelist when the board host is unavailable', async () => {
+    const { c, fixture, sent } = await mount(0, 'missing');
+    const root = fixture.nativeElement as HTMLElement;
+    const start = root.querySelector<HTMLButtonElement>('.setup-footer button')!;
+    expect(c.host()).toBe('p0');
+    expect(root.querySelector('.roster .chosen')?.textContent).toContain('Albert Einstein');
+    expect(start.disabled).toBeFalse();
+    start.click();
+    expect(sent.at(-1)).toEqual(jasmine.objectContaining({ type: 'start', host: 'p0' }));
+    fixture.destroy();
+  });
+  it('preselects the board host and lets the moderator change the selection before starting', async () => {
+    const { c, fixture, sent } = await mount(0, 'p2');
+    const root = fixture.nativeElement as HTMLElement;
+    const select = root.querySelector<HTMLSelectElement>('.intro select')!;
+    await fixture.whenStable();
+    expect(select.value).toBe('p2');
+    expect(root.querySelector('.intro p')?.textContent).toContain('Benjamin Franklin');
+    select.value = 'p1';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(c.host()).toBe('p1');
+    expect(root.querySelector('.roster .chosen')?.textContent).toContain('Marie Curie');
+    await c.start();
+    expect(sent.at(-1).host).toBe('p1');
+    fixture.destroy();
+  });
   it('keeps People, the stage, the host and the setup roster in sync, including after reconnect', async () => {
     const { c, fixture, sent, handle, ws } = await mount();
     const root = fixture.nativeElement as HTMLElement;
@@ -82,7 +109,6 @@ describe('Panel room', () => {
       root.querySelector<HTMLButtonElement>('button[aria-label="' + label + '"]')!.click();
       fixture.detectChanges();
     };
-    c.chooseHost('p0');
     c.toggleBefore('p1');
     click('Remove Albert Einstein from call');
     expect(c.host()).toBe('p2');
@@ -179,8 +205,11 @@ describe('Panel room', () => {
     const { c, fixture, sent, handle, ws } = await mount(600);
     const toggle = spyOn(c, 'toggleMic').and.callThrough();
     expect(c.startMic).toBeTrue();
-    c.chooseHost('p0');
+    expect(c.host()).toBe('p0');
     await c.start();
+    expect(sent.at(-1)).toEqual(
+      jasmine.objectContaining({ type: 'start', host: 'p0', voice: true }),
+    );
     expect(connect).not.toHaveBeenCalled();
     const state = { ...base, voice: true };
     handle({ type: 'state', revision: 0, state });
@@ -246,10 +275,10 @@ describe('Panel room', () => {
     expect(sent.at(-1).action).toBe('ask');
     fixture.destroy();
   });
-  it('requires a host, supports text-only and restores moderator control without a mic', async () => {
+  it('supports text-only and restores moderator control without a mic', async () => {
     const { c, fixture, sent, handle } = await mount();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector<HTMLButtonElement>('.setup-footer button')!.disabled).toBeTrue();
+    expect(el.querySelector<HTMLButtonElement>('.setup-footer button')!.disabled).toBeFalse();
     expect(sent[0]).toEqual({ type: 'auth', board: 'demo', token: 'test-token' });
     c.chooseHost('p1');
     c.toggleBefore('p2');
