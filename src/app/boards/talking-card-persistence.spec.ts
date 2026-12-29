@@ -1,3 +1,4 @@
+import { applyBoardTranslation } from './board-translation';
 import { communityDraft, newSummary } from '../interview/community-draft';
 import { duplicateCardRecord } from './card-duplicate';
 import { INTERVIEW_DEFAULTS } from '../../../functions/src/interview-model';
@@ -231,6 +232,28 @@ describe('Talking Card board persistence', () => {
     expect(reconnected.cards.length).toBe(added.cards.length);
     expect(reconnected.cards.at(-1).conversation.communitySummary.interviewCardId).toBe(source);
     expect(() => component.connectCommunity(added, source, { ...communityDraft(), choice: newSummary })).toThrow();
+  });
+
+  it('persists live templates separately from the fallback and removes them on return to plain text',async()=>{
+    const {component,board}=ordinaryBoardHarness();
+    const liveOpening={city:{id:'US_399999_-751699',name:'Philadelphia',region:'Pennsylvania, US',zone:'America/New_York'},
+      template:'Welcome to {{city}} this {{time_of_day}}.',unit:'F',context:false};
+    await component.addTalkingCard({...result,liveOpening});
+    const saved=component.persistAndReplaceBoard.calls.mostRecent().args[0];
+    const card=component.cardFromRecord(JSON.parse(JSON.stringify(saved.cards.at(-1))));
+    expect(card.conversation.liveOpening).toEqual(liveOpening);
+    expect(card.notes).toBe(result.openingMessage);
+    const key='cardsById.'+card.id+'.conversation.liveOpening.template';
+    const text='Bienvenue à {{city}} ce {{time_of_day}}.';
+    const translate=(value:string)=>applyBoardTranslation(saved,[{key,text:value}]).cards.at(-1).conversation.liveOpening.template;
+    expect(translate(text)).toBe(text);
+    expect(translate('Bienvenue à {{ville}}.')).toBe('');
+    expect(saved.cards.at(-1).conversation.liveOpening).toEqual(liveOpening);
+    board.cards=saved.cards;
+    await component.addTalkingCard({...result,cardId:card.id,placement:'keep',openingMessage:'No variables.'});
+    const edited=component.persistAndReplaceBoard.calls.mostRecent().args[0].cards.at(-1);
+    expect(edited.conversation.liveOpening).toBeUndefined();
+    expect(edited.conversation.openingMessage).toBe('No variables.');
   });
 
   it('preserves interview questions on creation, reload and edit without changing other cards',async()=>{

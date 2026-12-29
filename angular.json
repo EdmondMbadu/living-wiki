@@ -76,6 +76,11 @@
                 "input": "public"
               },
               {
+                "glob": "cityMap.json",
+                "input": "node_modules/city-timezones/data",
+                "output": "/assets/opening-cities/1.3.4"
+              },
+              {
                 "glob": "libsamplerate.worklet.js",
                 "input": "node_modules/@alexanderolsen/libsamplerate-js/dist",
                 "output": "/voice/libsamplerate-2.1.2"
@@ -232,6 +237,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "cityMap.json",
+                "input": "node_modules/city-timezones/data",
+                "output": "/assets/opening-cities/1.3.4"
               },
               {
                 "glob": "libsamplerate.worklet.js",

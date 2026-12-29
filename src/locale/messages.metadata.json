@@ -1,4 +1,116 @@
 {
+  "openingInvalid": {
+    "source": "Use the buttons to insert complete variables within 500 characters.",
+    "file": "src/app/talking-card-editor/live-opening-editor.ts"
+  },
+  "openingChoose": {
+    "source": "Choose a city for this greeting.",
+    "file": "src/app/talking-card-editor/live-opening-editor.ts"
+  },
+  "openingPlain": {
+    "source": "Enter a fallback greeting without variables.",
+    "file": "src/app/talking-card-editor/live-opening-editor.ts"
+  },
+  "openingWeekday": {
+    "source": "Weekday",
+    "file": "src/app/talking-card-editor/live-opening-editor.ts"
+  },
+  "openingPeriod": {
+    "source": "Time of day",
+    "file": "src/app/talking-card-editor/live-opening-editor.ts"
+  },
+  "openingClock": {
+    "source": "Local time",
+    "file": "src/app/talking-card-editor/live-opening-editor.ts"
+  },
+  "openingDate": {
+    "source": "Date",
+    "file": "src/app/talking-card-editor/live-opening-editor.ts"
+  },
+  "openingCity": {
+    "source": "City",
+    "file": "src/app/talking-card-editor/live-opening-editor.ts"
+  },
+  "openingSunrise": {
+    "source": "Sunrise",
+    "file": "src/app/talking-card-editor/live-opening-editor.ts"
+  },
+  "openingSunset": {
+    "source": "Sunset",
+    "file": "src/app/talking-card-editor/live-opening-editor.ts"
+  },
+  "openingTemp": {
+    "source": "Temperature",
+    "file": "src/app/talking-card-editor/live-opening-editor.html"
+  },
+  "openingConditions": {
+    "source": "Weather conditions",
+    "file": "src/app/talking-card-editor/live-opening-editor.ts"
+  },
+  "openingHumidity": {
+    "source": "Humidity",
+    "file": "src/app/talking-card-editor/live-opening-editor.ts"
+  },
+  "openingNoCity": {
+    "source": "No match. Try a nearby city.",
+    "file": "src/app/talking-card-editor/live-opening-editor.ts"
+  },
+  "openingOffline": {
+    "source": "City search is unavailable. Try again.",
+    "file": "src/app/talking-card-editor/live-opening-editor.ts"
+  },
+  "openingToolbar": {
+    "source": "Live weather and time",
+    "file": "src/app/talking-card-editor/live-opening-editor.html"
+  },
+  "openingAdd": {
+    "source": "Insert at the cursor",
+    "file": "src/app/talking-card-editor/live-opening-editor.html"
+  },
+  "openingCancel": {
+    "source": "Cancel",
+    "file": "src/app/talking-card-editor/live-opening-editor.html"
+  },
+  "openingChange": {
+    "source": "Change city",
+    "file": "src/app/talking-card-editor/live-opening-editor.html"
+  },
+  "openingLocation": {
+    "source": "Card location",
+    "file": "src/app/talking-card-editor/live-opening-editor.html"
+  },
+  "openingSearch": {
+    "source": "Find city",
+    "file": "src/app/talking-card-editor/live-opening-editor.html"
+  },
+  "openingLoading": {
+    "source": "Loading…",
+    "file": "src/app/talking-card-editor/live-opening-editor.html"
+  },
+  "openingContext": {
+    "source": "Use these facts during the conversation",
+    "file": "src/app/talking-card-editor/live-opening-editor.html"
+  },
+  "openingFallback": {
+    "source": "Greeting if live data is unavailable",
+    "file": "src/app/talking-card-editor/live-opening-editor.html"
+  },
+  "openingPreview": {
+    "source": "Preview greeting",
+    "file": "src/app/talking-card-editor/live-opening-editor.html"
+  },
+  "openingListen": {
+    "source": "Hear device voice",
+    "file": "src/app/talking-card-editor/live-opening-editor.html"
+  },
+  "openingUnavailable": {
+    "source": "Live details unavailable. Showing the fallback.",
+    "file": "src/app/talking-card-editor/live-opening-editor.html"
+  },
+  "openingCredit": {
+    "source": "Local forecast adapted from",
+    "file": "src/app/talking-card-editor/live-opening-editor.html"
+  },
   "recapNextMove": {
     "source": "Your next move",
     "file": "src/app/answer-card/answer-card.ts"

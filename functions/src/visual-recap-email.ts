@@ -16,7 +16,7 @@ export function visualRecapEmail(input: {
   notice: string;
   extraHtml: string;
   footerHtml: string;
-  followUp?: { identity: string; html: string };
+  followUp?: { identity: string; html: string; leadLabel?: string };
 }) {
   const { visual, language, subject } = input;
   const { direction } = contentLanguageDetails(language);
@@ -64,6 +64,7 @@ export function visualRecapEmail(input: {
     <tr><td class="pad" align="${start}" style="padding:${input.followUp ? '16px 24px' : '29px 36px 25px'}">
       ${input.followUp?.identity ?? `<div dir="auto" style="${overline}">${e(input.context)}</div>`}
       <h1 dir="auto" class="headline" style="margin:9px 0 14px;color:#113f30;font:normal 38px/1.13 Georgia,serif;letter-spacing:-.7px;text-wrap:balance">${e(visual.headline)}</h1>
+      ${input.followUp?.leadLabel ? '<div style="' + overline + ';margin-bottom:5px">' + e(input.followUp.leadLabel) + '</div>' : ''}
       <p dir="auto" style="margin:0;color:#354b40;font:${input.followUp ? '18px/1.4 Georgia,serif' : '17px/1.58 Arial,sans-serif'}">${e(visual.lead)}</p>
       ${!input.followUp && emphasis ? '<div style="margin:24px 0 0">' + emphasis + '</div>' : ''}
       <table ${table} style="margin:26px 0 0"><tr><td align="center" bgcolor="#10523b" style="border-radius:10px;mso-padding-alt:15px 18px">

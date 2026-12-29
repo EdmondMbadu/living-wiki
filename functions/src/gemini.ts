@@ -1,4 +1,4 @@
-import { useMastermindModel, vertexClient, vertexParams } from './mastermind-vertex';
+import { mastermindModel, useMastermindModel, vertexClient, vertexParams } from './mastermind-vertex';
 import { selectVisual, visualInstructions } from './recap-selection';
 import { followUpInstructions, followUpSchema, readFollowUp, type FollowUpInput } from './follow-up-content';
 import { recapThemes, type RecapVisual } from './recap-visual';
@@ -476,6 +476,7 @@ export type GeneratedVoiceConversationRecapPlace = {
 };
 
 export type GeneratedVoiceConversationRecap = {
+  usedVertex?: boolean;
   followUp?: ReturnType<typeof readFollowUp>;
   visual?: RecapVisual;
   fallback?: boolean;
@@ -1076,6 +1077,7 @@ async function validateManagedAnswerResponse(params: Parameters<typeof validateM
 
 async function generateContentWithRetry(
   params: Parameters<GoogleGenAI['models']['generateContent']>[0],
+  onPaymentRequired?: () => Promise<GenerateContentResponse>,
 ) {
   const ai = createClient();
 
@@ -1083,6 +1085,9 @@ async function generateContentWithRetry(
     try {
       return await ai.models.generateContent(vertexParams(params));
     } catch (error) {
+      if (onPaymentRequired && !useMastermindModel() && geminiPaymentRequired(error)) {
+        return onPaymentRequired();
+      }
       const normalized = normalizeGeminiError(error);
       if (!normalized.retryable || attempt === maxAttempts) {
         throw new Error(normalized.message);
@@ -1271,11 +1276,16 @@ export async function shortenStackScriptNarrations(params: {
 
 export { translateBoardTextSegments } from './board-translation-provider';
 
+function geminiPaymentRequired(error: unknown): boolean {
+  return (error as {status?: number})?.status === 402 ||
+    /prepayment credits are depleted/i.test(error instanceof Error ? error.message : String(error));
+}
+
 function normalizeGeminiError(error: unknown): { message: string; retryable: boolean } {
   const message = error instanceof Error ? error.message : String(error);
   const normalizedMessage = message.toLowerCase();
 
-  if (normalizedMessage.includes('prepayment credits are depleted')) {
+  if (geminiPaymentRequired(error)) {
     return {
       message:
         'Gemini credits are depleted for this project. Add billing or wait for quota recovery, then re-upload or re-index the document.',
@@ -3071,7 +3081,7 @@ export async function generateVoiceConversationRecap(params: {
   ].join('\n');
 
   try {
-    const response = await generateContentWithRetry({
+    const request = {
       model: internetSearchModel,
       contents: prompt,
       config: {
@@ -3085,10 +3095,23 @@ export async function generateVoiceConversationRecap(params: {
         maxOutputTokens: followUp ? 3500 : 2400,
         thinkingConfig: { thinkingBudget: 0 },
       },
-    });
-
+    };
+    let usedVertex = false;
+    // Only an eligible follow-up may use the panel's existing Vertex client.
+    // One attempt for a billing rejection. Never retry a blocked model response.
+    const backup = followUp && process.env.TALKING_CARD_RECAP_VERTEX !== 'false' ? async () => {
+      usedVertex = true;
+      logger.warn('Gemini prepayment unavailable. Trying Vertex for Talking Card recap.');
+      const { thinkingConfig, ...config } = request.config;
+      return vertexClient().models.generateContent({
+        ...request, model: mastermindModel,
+        config: { ...config, httpOptions: { timeout: 35000, retryOptions: { attempts: 1 } } },
+      });
+    } : undefined;
+    const response = await generateContentWithRetry(request, backup);
     const raw = parseJsonResponse<Record<string, unknown>>(response.text ?? '{}');
     const recap = normalizeVoiceConversationRecap(raw, fallback);
+    if (usedVertex) recap.usedVertex = true;
     if (followUp && !recap.fallback) recap.followUp = readFollowUp(raw, params.transcript);
     return recap;
   } catch (error) {

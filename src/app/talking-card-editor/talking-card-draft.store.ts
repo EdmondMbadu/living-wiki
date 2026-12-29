@@ -1,3 +1,4 @@
+import { readOpeningCity, type OpeningDraft } from '../../../functions/src/live-opening-model';
 import { restoreCommunityDraft, type CommunityDraft } from '../interview/community-draft';
 import { interviewSettings, type InterviewSettings } from '../../../functions/src/interview-model';
 import { transferSettings, type TalkingCardTransferSettings } from '../../../functions/src/talking-card-transfer-model';
@@ -24,6 +25,7 @@ export interface TalkingCardDraftRecord {
   personaPrompt: string;
   additionalGuidance?: string;
   openingMessage: string;
+  openingDraft?: OpeningDraft;
   ctaLabel: string;
   placement: 'start' | 'end' | 'keep';
   actions?: TalkingCardAction[];
@@ -203,6 +205,12 @@ export class TalkingCardDraftStore {
       additionalGuidance: this.stringValue(record.additionalGuidance).slice(0, 600),
       ...(record.transferDraft ? {transferDraft:transferSettings(record.transferDraft)} : {}),
       openingMessage: this.stringValue(record.openingMessage).slice(0, 500),
+      ...(record.openingDraft ? { openingDraft: {
+        city: readOpeningCity(record.openingDraft.city),
+        unit: record.openingDraft.unit === 'C' ? 'C' : 'F',
+        context: record.openingDraft.context === true,
+        fallback: this.stringValue(record.openingDraft.fallback).slice(0, 500),
+      } } : {}),
       ctaLabel: this.stringValue(record.ctaLabel).slice(0, 48),
       placement,
       actions: normalizeTalkingCardActions(record.actions),

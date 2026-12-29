@@ -128,9 +128,12 @@
     <ng-template #openingMessageField>
       <label>
         <span i18n>Opening message *</span>
-        <textarea [id]="isEventSetup() ? 'event-opening-message' : ''" [attr.aria-invalid]="eventAvatarErrors()['event-opening-message'] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()['event-opening-message'] ? 'event-opening-message-error' : null" rows="2" required maxlength="500" [ngModel]="openingMessage()" (ngModelChange)="openingMessage.set($event)"></textarea>
+        <textarea #openingField [id]="isEventSetup() ? 'event-opening-message' : ''" [attr.aria-invalid]="eventAvatarErrors()['event-opening-message'] ? 'true' : null" [attr.aria-describedby]="eventAvatarErrors()['event-opening-message'] ? 'event-opening-message-error' : null" rows="2" required maxlength="500" [ngModel]="openingMessage()" (ngModelChange)="openingMessage.set($event)"></textarea>
         <ng-container [ngTemplateOutlet]="avatarFieldError" [ngTemplateOutletContext]="{ $implicit: 'event-opening-message' }" />
       </label>
+      @if (supportsLive()) {
+        <app-live-opening-editor [field]="openingField" [(template)]="openingMessage" [(draft)]="openingDraft" />
+      }
     </ng-template>
 
     <div class="talking-editor__body" [hidden]="(isEventSetup() && eventStep() !== 'avatar') || (isInterviewSetup() && interviewStep() !== 'avatar')">

@@ -166,13 +166,104 @@ test('compact and excerpt paths omit empty sections and never promise unavailabl
   assert.match(compact.text, /Return to board/);
   assert.match(compact.text, /Who might need help/);
   assert.doesNotMatch(compact.html, /panel=|card=|Your takeaway|Bring your idea|Your next move/);
-  for (const extras of [{ excerptOnly: true }, { source: 'wiki_voice' }, { followUp: undefined }]) {
+  for (const extras of [{ source: 'wiki_voice' }, { followUp: undefined }]) {
     const mail = render({ ...base, ...extras });
     assert.doesNotMatch(mail.text + mail.html, /Junto|Your working pitch|peer1|panel=/);
   }
   for (const key of ['communitySummary', 'event', 'interview', 'alterEgo', 'souvenir']) {
     assert.equal(followUpEnabled('board', { [key]: {} }), false);
   }
+});
+
+test('offline follow-ups retain the guide and board, select a useful exchange, and remove voice cues in every locale', () => {
+  const input = {
+    ...base, excerptOnly: true, subjectName: 'Mark Twain',
+    talkingCardAvatar: {name:'Mark Twain', imageUrl:'https://example.test/twain.png'},
+    transcriptTurns: [
+      {role:'user',text:'Please keep [warm] in my notes.'},
+      {role:'assistant',text:'[Ada Lovelace] [warm] Another guide’s reply. '.repeat(8)},
+      {role:'user',text:'What makes a writing exercise useful?'},
+      {role:'assistant',text:'[Mark Twain] [warm] Read it aloud. [chuckles softly] Ask what people remember.'},
+      {role:'user',text:'Thanks, goodbye.'},
+      {role:'assistant',text:'[Mark Twain] [warm] It has been a genuine pleasure speaking with you. ' + 'Farewell. '.repeat(24)},
+    ],
+  };
+  for (const {id, direction} of CONTENT_LANGUAGES) {
+    const mail = render(input,id);
+    const doc = new JSDOM(mail.html).window.document;
+    assert.equal(doc.documentElement.dir,direction);
+    assert.ok(doc.querySelector('img[src="https://example.test/twain.png"]'));
+    assert.equal(doc.querySelector('h1').textContent,'What makes a writing exercise useful?');
+    assert.equal(doc.links.length,1);
+    assert.match(doc.links[0].textContent,/Mark Twain/);
+    const url = new URL(doc.links[0].href);
+    assert.equal(url.searchParams.get('card'),base.cardId);
+    assert.equal(url.searchParams.get('utm_campaign'),'recap-continue');
+    assert.equal(url.searchParams.get('contentLang'),id === 'en' ? null : id);
+    for (const content of [mail.text,doc.body.textContent]) {
+      assert.match(content,/Franklin’s Junto/);
+      assert.match(content,/Read it aloud\. Ask what people remember/);
+      assert.doesNotMatch(content,/\[warm\]|\[Mark Twain\]|pleasure speaking|Another guide|Your working pitch|peer1|panel=|answer-card|{name}/);
+    }
+    assert.match(mail.transcript,/Please keep \[warm\] in my notes/);
+    assert.match(mail.transcript,/Mark Twain: Read it aloud\. Ask/);
+    assert.match(mail.transcript,/Ada Lovelace: Another guide/);
+    assert.doesNotMatch(mail.transcript,/\[Mark Twain\]|\[chuckles softly\]/);
+    assert.ok(mail.text.includes(url.href));
+  }
+  const sparse = render({...input,followUp:{...input.followUp,direct:false},transcriptTurns:input.transcriptTurns.slice(-2)});
+  assert.match(sparse.text,/Return to board/);
+  assert.match(sparse.text,/Conversation transcript attached/);
+  assert.doesNotMatch(sparse.html,/Farewell|pleasure speaking|card=|panel=|answer-card/);
+});
+
+test('only eligible payment failures try Vertex once, with the same schema and no fallback transcript disclosure', async (t) => {
+  const {generateVoiceConversationRecap} = require('../lib/gemini');
+  const {mastermindModel} = require('../lib/mastermind-vertex');
+  const ai = require('@google/genai');
+  const old = {key:process.env.GEMINI_API_KEY, backup:process.env.TALKING_CARD_RECAP_VERTEX};
+  process.env.GEMINI_API_KEY = 'fixture';
+  process.env.TALKING_CARD_RECAP_VERTEX = 'true';
+  t.after(()=>{
+    for (const [key,value] of Object.entries({GEMINI_API_KEY:old.key,TALKING_CARD_RECAP_VERTEX:old.backup})) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  const calls=[];
+  let status=402, failed=false;
+  t.mock.method(ai,'GoogleGenAI',function(options){
+    this.models = {generateContent:async (request)=>{
+      calls.push({vertex:!!options.vertexai, request});
+      if (!options.vertexai) throw Object.assign(new Error(status===0?'Prepayment credits are depleted':'rejected'),{status});
+      if (failed) throw new Error('unavailable');
+      return {text:JSON.stringify({title:'Idea',summary:'Experiment.',guide_note:'Test this idea.',takeaway})};
+    }};
+  });
+  const input={experience:'talking_card',followUp:{guide:'Guide',advisors:[],multipleGuides:false},
+    transcript:[{role:'user',text:'Private visitor text'},{role:'agent',text:'Private answer'}]};
+  const generated = await generateVoiceConversationRecap(input);
+  assert.equal(generated.usedVertex,true);
+  assert.equal(generated.fallback,false);
+  assert.deepEqual(generated.followUp.takeaway,takeaway);
+  assert.deepEqual(calls.map(x=>x.vertex),[false,true]);
+  assert.equal(calls[1].request.model,mastermindModel);
+  assert.deepEqual(calls[1].request.config.responseJsonSchema,calls[0].request.config.responseJsonSchema);
+  assert.equal(calls[1].request.config.httpOptions.retryOptions.attempts,1);
+  assert.equal(calls[1].request.config.thinkingConfig,undefined);
+  failed=true;
+  status=0;
+  const offline=await generateVoiceConversationRecap(input);
+  assert.equal(offline.fallback,true);
+  assert.doesNotMatch(JSON.stringify(offline),/Private/);
+  assert.deepEqual(calls.slice(2).map(x=>x.vertex),[false,true]);
+  status=400;
+  await generateVoiceConversationRecap(input);
+  status=402;
+  await generateVoiceConversationRecap({...input,followUp:undefined});
+  process.env.TALKING_CARD_RECAP_VERTEX='false';
+  await generateVoiceConversationRecap(input);
+  assert.deepEqual(calls.slice(4).map(x=>x.vertex),[false,false,false]);
 });
 
 test('only complete safe frameworks survive, and public hydration drops private or unknown fields', () => {

@@ -2,6 +2,8 @@ import { InterviewSetup } from '../interview/interview-setup';
 import { CommunitySetup } from '../interview/community-setup';
 import { communityDraft, type SummaryCardOption } from '../interview/community-draft';
 import { INTERVIEW_DEFAULTS, interviewSettings, interviewWelcome, type InterviewSettings } from '../../../functions/src/interview-model';
+import { LiveOpeningEditor, liveTemplate, openingIssue } from './live-opening-editor';
+import { openingTemplate, type OpeningDraft, type LiveOpening } from '../../../functions/src/live-opening-model';
 import { AlterEgoDesignEditor } from '../alter-ego/alter-ego-design-editor';
 import { transferSettings, type TalkingCardTransferSettings } from '../../../functions/src/talking-card-transfer-model';
 import { ALTER_EGO_DEFAULTS, alterEgoSettings, effectiveAlterEgoDesign, type AlterEgoSettings } from '../../../functions/src/alter-ego-model';
@@ -68,7 +70,7 @@ function completeSponsorMessage(message: string): boolean {
 
 @Component({
   selector: 'app-talking-card-editor',
-  imports: [FormsModule, BackdropDismissDirective, NgTemplateOutlet, EventGuideSetup, StudioVoiceDesigner, VoiceSampleComponent, AlterEgoDesignEditor, InterviewSetup, CommunitySetup],
+  imports: [FormsModule, LiveOpeningEditor, BackdropDismissDirective, NgTemplateOutlet, EventGuideSetup, StudioVoiceDesigner, VoiceSampleComponent, AlterEgoDesignEditor, InterviewSetup, CommunitySetup],
   templateUrl: './talking-card-editor.html',
   styleUrl: './talking-card-editor.css',
 })
@@ -614,6 +616,15 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   readonly conversionLabel = computed(() => this.prefill()?.conversionCardId
     ? (this.isInterviewSetup() ? 'Convert to Interview Card' : 'Convert to Talking Card')
     : '');
+  readonly supportsLive = computed(() => !this.isEventSetup() && !this.isInterviewSetup()
+    && !this.isCommunitySummary() && !this.isAlterEgoSetup() && !this.isRealEstateSetup());
+  readonly openingDraft = signal<OpeningDraft>({city:null,unit:'F',context:true,fallback:this.openingMessage()});
+  readonly openingError = computed(() => this.supportsLive() ? openingIssue(this.openingMessage(),this.openingDraft()) : '');
+  readonly liveOpening = computed<LiveOpening | null>(() => {
+    const draft=this.openingDraft();
+    if (!this.supportsLive() || !draft.city || !liveTemplate(this.openingMessage()) || this.openingError()) return null;
+    return {city:draft.city,unit:draft.unit,context:draft.context,template:openingTemplate(this.openingMessage())};
+  });
   readonly isRealEstateSetup = computed(() => !this.isEditing() && this.prefill()?.experience === 'real-estate');
   readonly realEstateAdditionalGuidance = signal('');
   readonly realEstateVoiceOptionsOpen = signal(false);
@@ -721,7 +732,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     }
     if (!this.draftReady()) return false;
     if (this.saving() || this.sponsorBannerBusy() || this.imageProcessing() || this.voiceConfigLoading() || this.personalVoiceCreating()) return false;
-    if (!this.sponsorValid()) return false;
+    if (!this.sponsorValid() || this.openingError()) return false;
     if ((!this.isInterviewSetup() && !this.openingMessage().trim()) || !!this.actionFormMessage()) return false;
     if (this.isEditing() && !this.name().trim()) return false;
     if (this.mode() === 'existing') {
@@ -902,7 +913,11 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
     this.role.set(card.subtitle);
     this.imagePreviewUrl.set(card.imageUrl);
     this.restoreTransferDraft(card.conversation.transfer);
-    this.openingMessage.set(card.conversation.openingMessage || $localize`Hi! I’m here to help. What would you like to know?`);
+    const live=card.conversation.liveOpening;
+    if(live) this.openingDraft.set({city:live.city,unit:live.unit,context:live.context,fallback:card.conversation.openingMessage});
+    else if(card.conversation.openingMessage && !liveTemplate(card.conversation.openingMessage))
+      this.openingDraft.update(d=>({...d,fallback:card.conversation.openingMessage}));
+    this.openingMessage.set(live?.template || card.conversation.openingMessage || $localize`Hi! I’m here to help. What would you like to know?`);
     this.ctaLabel.set(card.conversation.ctaLabel?.trim() || $localize`Talk to me`);
     this.actions.set(normalizeTalkingCardActions(card.conversation.actions));
     // Preserve an existing effective acknowledgement as an editable local setting.
@@ -1571,7 +1586,9 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
         ...(this.isAlterEgoSetup() ? {alterEgo:alterEgoSettings(this.alterEgoDraft())!} : {}),
         ...(this.isEditing() || this.isRealEstateSetup() ? { personaPrompt: this.personaPrompt().trim().slice(0, 40000) } : {}),
         transfer:this.transferDraft(),
-        openingMessage: (this.isInterviewSetup() ? interviewWelcome(this.interviewDraft()) : this.openingMessage().trim()).slice(0, 500),
+        openingMessage: (this.isInterviewSetup() ? interviewWelcome(this.interviewDraft()) :
+          this.liveOpening() ? this.openingDraft().fallback.trim() : this.openingMessage().trim()).slice(0, 500),
+        ...(this.liveOpening() ? {liveOpening:this.liveOpening()!} : {}),
         ctaLabel: this.ctaLabel().trim().slice(0, 48) || 'Talk to me',
         actions,
         sponsorship: this.sponsorChoice(),
@@ -1658,6 +1675,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
         : record.personaPrompt);
       if(record.transferDraft)this.restoreTransferDraft(record.transferDraft);
       this.openingMessage.set(record.openingMessage);
+      if(record.openingDraft)this.openingDraft.set(record.openingDraft);
       this.ctaLabel.set(record.ctaLabel);
       if (record.sponsorDraft) {
         const d = record.sponsorDraft;
@@ -1735,6 +1753,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
       additionalGuidance: this.realEstateAdditionalGuidance(),
       transferDraft:this.transferDraft(),
       openingMessage: this.openingMessage(),
+      openingDraft: this.openingDraft(),
       ctaLabel: this.ctaLabel(),
       actions: this.actions(),
       sponsorDraft: { mode: this.sponsorMode(), name: this.sponsorName(), message: this.sponsorMessage(), banner: this.sponsorBanner(), url: this.sponsorUrl(), boardEnabled: false, boardName: '', boardMessage: '' },
@@ -2030,6 +2049,7 @@ export class TalkingCardEditorComponent implements OnDestroy, OnInit {
   }
 
   private voicePreviewScript(): string {
+    if (this.supportsLive() && liveTemplate(this.openingMessage())) return this.openingDraft().fallback.trim();
     if (this.isEditing() && this.openingMessage().trim()) return this.openingMessage().trim().slice(0, 500);
     const subject = this.name().trim() || this.selectedAtlas()?.name || 'your LivingWiki guide';
     return `Hello, I’m ${subject}. Ask me a question and we’ll explore this story together.`;

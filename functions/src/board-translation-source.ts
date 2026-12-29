@@ -43,6 +43,7 @@ export function collectBoardTranslationSegments(value: unknown, maximumCharacter
     addSegment(segments, `${prefix}.productCategory`, card['productCategory']);
     const conversation = recordOrEmpty(card['conversation']);
     addSegment(segments, `${prefix}.conversation.openingMessage`, conversation['openingMessage']);
+    addSegment(segments, `${prefix}.conversation.liveOpening.template`, recordOrEmpty(conversation['liveOpening'])['template']);
     addSegment(segments, `${prefix}.conversation.ctaLabel`, conversation['ctaLabel']);
     arrayOrEmpty(conversation['starters']).forEach((starter, starterIndex) => {
       addSegment(segments, `${prefix}.conversation.starters.${starterIndex}`, starter);

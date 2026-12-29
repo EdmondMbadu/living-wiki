@@ -1,4 +1,5 @@
 import { collectBoardTranslationSegments, isOriginalEnglish } from '../../../functions/src/board-translation-source';
+import { translatedOpeningMatches } from '../../../functions/src/live-opening-model';
 import { CONTENT_LANGUAGES, contentLanguageForLocale, isContentLanguage, type ContentLanguage } from '../../../functions/src/content-language';
 
 export type BoardTranslationLanguage = ContentLanguage;
@@ -134,7 +135,7 @@ export function boardTranslationLanguageName(language: BoardTranslationLanguage)
 }
 
 function validTranslationPath(path: string): boolean {
-  return /^(?:board\.(?:title|description|backNote|stackCtaLabel|socialVideoClosingHeadline|socialVideoClosingMessage|tourMeta\.(?:paceOrRouteStyle|extras\.\d+)|learningQuiz\.(?:title|description|questions\.\d+\.(?:sourceCardTitle|prompt|explanation|options\.\d+\.text)))|cardsById\.[A-Za-z0-9_-]{1,160}\.(?:title|subtitle|notes|stackNarration|shortSummary|liveDisplayText|availability|productCategory|conversation\.(?:openingMessage|ctaLabel|starters\.\d+|actions\.\d+\.(?:label|description))|tour\.(?:guideScript|legToNext\.(?:instruction|navScript))))$/u.test(path);
+  return /^(?:board\.(?:title|description|backNote|stackCtaLabel|socialVideoClosingHeadline|socialVideoClosingMessage|tourMeta\.(?:paceOrRouteStyle|extras\.\d+)|learningQuiz\.(?:title|description|questions\.\d+\.(?:sourceCardTitle|prompt|explanation|options\.\d+\.text)))|cardsById\.[A-Za-z0-9_-]{1,160}\.(?:title|subtitle|notes|stackNarration|shortSummary|liveDisplayText|availability|productCategory|conversation\.(?:openingMessage|liveOpening\.template|ctaLabel|starters\.\d+|actions\.\d+\.(?:label|description))|tour\.(?:guideScript|legToNext\.(?:instruction|navScript))))$/u.test(path);
 }
 
 function setExistingStringPath(value: unknown, rawPath: string[], text: string): void {
@@ -173,7 +174,7 @@ function setExistingStringPath(value: unknown, rawPath: string[], text: string):
   } else if (target && typeof target === 'object') {
     const record = target as Record<string, unknown>;
     if (typeof record[finalKey] === 'string') {
-      record[finalKey] = text;
+      record[finalKey] = path.at(-2) === 'liveOpening' && !translatedOpeningMatches(record[finalKey] as string, text) ? '' : text;
     }
   }
 }

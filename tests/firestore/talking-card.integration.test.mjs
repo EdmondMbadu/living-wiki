@@ -297,8 +297,82 @@ test('follow-up uses only accessible same-board guides, keeps the note and unlis
   saved.push(db.doc('voice_conversation_summaries/' + offline.summaryId));
   assert.equal(offline.answerCardId,null);
   assert.match(sent[1].html,/Extrait de la conversation/);
+  assert.match(sent[1].html,/Poursuivre la conversation avec Private guide/);
+  assert.match(sent[1].html,/Suite de votre conversation/);
   assert.doesNotMatch(sent[1].html,/Private recipient|panel=setup/);
   assert.equal(sent.length,2);
+});
+
+test('the sender recovers from exhausted Gemini credits and still sends one clean personal email if both calls fail', async t => {
+  const {sendVoiceConversationSummary, getAnswerCard} = require('./lib/index');
+  const ai = require('@google/genai');
+  const sent = [], saved = [], attempts = [];
+  const env = {SENDGRID_API_KEY:'SG.local.fixture',GEMINI_API_KEY:'fixture',TALKING_CARD_RECAP_VERTEX:'true'};
+  const previous = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]]));
+  Object.assign(process.env,env);
+  t.after(async () => {
+    for (const [key,value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await Promise.all(saved.map(ref => ref.delete()));
+    await db.doc('boards/' + boardId).set(board);
+  });
+  await db.doc('boards/' + boardId).set({...board,title:'Writers',cards:[{...card,imageUrl:'https://example.test/writer.png'}]});
+  t.mock.method(require('@sendgrid/mail'),'send',async message => {
+    sent.push(message);
+    return [{statusCode:202,headers:{}}];
+  });
+  let outage = false;
+  t.mock.method(ai,'GoogleGenAI',function(options) {
+    this.models={generateContent:async request => {
+      attempts.push({vertex:!!options.vertexai, contents:request.contents});
+      if (!options.vertexai) throw Object.assign(new Error('Prepayment credits are depleted'),{status:402});
+      if (outage) throw new Error('offline');
+      return {text:JSON.stringify({
+        title:'A stronger opening',summary:'Bring the scene to life.',contextual_answer:'Draw on the senses.',
+        topic:'Writing',guide_note:'Find one sound you remember.',recommendations:[],
+        takeaway:{title:'Writing a scene',items:[
+          {label:'Sound',text:'Name one sound.',icon:'book'},
+          {label:'Movement',text:'Show a reaction.',icon:'people'},
+        ],next:'Read your opening aloud.'},
+      })};
+    }};
+  });
+  const request={data:{...target,atlasId,source:'talking_card',language:'en',recipientEmail:'writer@example.test',
+    anonymousVisitorId:'visitor_recovery_12345678',transcript:[
+      {role:'user',text:'What makes a scene vivid?'},
+      {role:'agent',text:'[Private guide] [thoughtful] Begin with the sound of the river.'},
+      {role:'user',text:'Thank you!'},
+      {role:'agent',text:'[Private guide] [warm] It has been a genuine pleasure speaking with you.'},
+    ]}};
+  const recovered=await sendVoiceConversationSummary.run(request);
+  saved.push(db.doc('voice_conversation_summaries/'+recovered.summaryId));
+  assert.ok(recovered.answerCardId);
+  saved.push(db.doc('answer_cards/'+recovered.answerCardId));
+  const publicCard=(await getAnswerCard.run({data:{cardId:recovered.answerCardId}})).card;
+  assert.equal(publicCard.visual.takeaway.next,'Read your opening aloud.');
+  assert.doesNotMatch(JSON.stringify(publicCard),/sound of the river|one sound you remember|pleasure speaking/);
+  assert.match(sent[0].html,/Find one sound you remember/);
+  assert.match(sent[0].html,/View full recap/);
+  outage=true;
+  const offline=await sendVoiceConversationSummary.run(request);
+  saved.push(db.doc('voice_conversation_summaries/'+offline.summaryId));
+  assert.equal(offline.answerCardId,null);
+  assert.equal(sent.length,2);
+  assert.deepEqual(attempts.map(a=>a.vertex),[false,true,false,true]);
+  assert.doesNotMatch(JSON.stringify(attempts),/\[warm\]|\[thoughtful\]/);
+  for (const message of sent) {
+    assert.match(message.html,/Conversation follow-up/);
+    assert.match(message.html,/writer\.png/);
+    assert.match(message.text,/Continue with Private guide/);
+    assert.doesNotMatch(message.html+message.text,/\[warm\]|\[Private guide\]|pleasure speaking/);
+    const text=Buffer.from(message.attachments[0].content,'base64').toString();
+    assert.match(text,/Private guide: It has been a genuine pleasure/);
+    assert.doesNotMatch(text,/\[warm\]|\[Private guide\]|\[thoughtful\]/);
+  }
+  assert.match(sent[1].html,/Begin with the sound of the river/);
+  assert.doesNotMatch(sent[1].html,/View full recap|answer-card\/|Read your opening/);
 });
 
 test('recap email includes the saved acknowledgement exactly once even when the AI summary omits it', async () => {

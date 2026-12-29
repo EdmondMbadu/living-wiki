@@ -1,0 +1,164 @@
+<button
+  class="toggle"
+  type="button"
+  [attr.aria-expanded]="expanded()"
+  (click)="open.set(!expanded())"
+  [disabled]="!!issue()"
+>
+  <span class="material-symbols-outlined" aria-hidden="true">partly_cloudy_day</span>
+  <span i18n="@@openingToolbar">Live weather and time</span>
+  @if (!issue()) {
+    <span class="material-symbols-outlined" aria-hidden="true">{{
+      expanded() ? 'expand_less' : 'add'
+    }}</span>
+  }
+</button>
+@if (expanded()) {
+  <section>
+    <strong i18n="@@openingAdd">Insert at the cursor</strong>
+    <div class="variables">
+      @for (item of variables; track item[0]) {
+        <button type="button" [disabled]="!fits(item[0])" (click)="insert(item[0])">
+          {{ item[1] }}
+        </button>
+      }
+    </div>
+    @if (draft().city; as city) {
+      <div class="row selected">
+        <span class="material-symbols-outlined" aria-hidden="true">location_on</span>
+        <div class="place">
+          <strong>{{ city.name }}, {{ city.region }}</strong
+          ><small>{{ city.zone }}</small>
+        </div>
+        <button type="button" (click)="editingCity.set(!editingCity()); clearSearch()">
+          @if (editingCity()) {
+            <span i18n="@@openingCancel">Cancel</span>
+          } @else {
+            <span i18n="@@openingChange">Change city</span>
+          }
+        </button>
+      </div>
+    }
+    @if (!draft().city || editingCity()) {
+      <div class="row">
+        <label class="place"
+          ><strong i18n="@@openingLocation">Card location</strong>
+          <input
+            type="search"
+            maxlength="80"
+            autocomplete="off"
+            placeholder="Philadelphia"
+            [ngModel]="query()"
+            (ngModelChange)="changeQuery($event)"
+            (keydown.enter)="$event.preventDefault(); search()"
+          />
+        </label>
+        <button
+          type="button"
+          class="find-city"
+          [disabled]="searching() || query().trim().length < 2"
+          (click)="search()"
+        >
+          <span i18n="@@openingSearch">Find city</span>
+        </button>
+      </div>
+      @if (searching()) {
+        <small role="status" i18n="@@openingLoading">Loading…</small>
+      }
+      @if (searchNote()) {
+        <small role="status">{{ searchNote() }}</small>
+      }
+      @if (options().length) {
+        <div class="cities" aria-live="polite">
+          <strong i18n="@@openingChoose">Choose a city for this greeting.</strong>
+          @for (city of options(); track city.id) {
+            <button type="button" (click)="select(city)">
+              <span class="material-symbols-outlined" aria-hidden="true">location_on</span>
+              <span
+                ><strong>{{ city.name }}</strong> · {{ city.region
+                }}<small>{{ city.zone }}</small></span
+              >
+              <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+            </button>
+          }
+        </div>
+      }
+    }
+    @if (weather()) {
+      <div class="row">
+        <strong i18n="@@openingTemp">Temperature</strong>
+        @for (unit of ['F', 'C']; track unit) {
+          <button
+            class="unit"
+            type="button"
+            [attr.aria-pressed]="draft().unit === unit"
+            (click)="change({ unit: unit === 'F' ? 'F' : 'C' })"
+          >
+            °{{ unit }}
+          </button>
+        }
+      </div>
+    }
+    @if (active()) {
+      <label class="context"
+        ><input
+          type="checkbox"
+          [ngModel]="draft().context"
+          (ngModelChange)="change({ context: $event })"
+        />
+        <span i18n="@@openingContext">Use these facts during the conversation</span>
+      </label>
+      <label
+        ><strong i18n="@@openingFallback">Greeting if live data is unavailable</strong>
+        <textarea
+          rows="2"
+          maxlength="500"
+          [ngModel]="draft().fallback"
+          (ngModelChange)="change({ fallback: $event })"
+        ></textarea>
+      </label>
+      @if (issue() && (draft().city || !options().length)) {
+        <small class="error" role="status">{{ issue() }}</small>
+      }
+      <div class="row">
+        <button
+          class="primary"
+          type="button"
+          [disabled]="!!issue() || previewing()"
+          (click)="refresh()"
+        >
+          @if (previewing()) {
+            <span i18n="@@openingLoading">Loading…</span>
+          } @else {
+            <span i18n="@@openingPreview">Preview greeting</span>
+          }
+        </button>
+        @if (preview() && voiceAvailable) {
+          <button type="button" (click)="listen()" i18n="@@openingListen">Hear device voice</button>
+        }
+      </div>
+      @if (preview(); as shown) {
+        <div class="preview" role="status">
+          @if (shown.fallback) {
+            <small class="error" i18n="@@openingUnavailable"
+              >Live details unavailable. Showing the fallback.</small
+            >
+          }
+          <p dir="auto">{{ shown.text }}</p>
+        </div>
+      }
+    }
+    @if (weather()) {
+      <small
+        ><span i18n="@@openingCredit">Local forecast adapted from</span>
+        <a href="https://www.met.no/en" target="_blank" rel="noopener noreferrer">MET Norway</a> ·
+        <a
+          href="https://creativecommons.org/licenses/by/4.0/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >CC BY 4.0</a
+        ></small
+      >
+    }
+  </section>
+}

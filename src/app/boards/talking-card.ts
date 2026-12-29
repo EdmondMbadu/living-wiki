@@ -1,3 +1,4 @@
+import { readLiveOpening, type LiveOpening } from '../../../functions/src/live-opening-model';
 import { communitySummary, type CommunitySummary } from '../../../functions/src/community-summary-model';
 import type { CommunityDraft } from '../interview/community-draft';
 import { interviewSettings, type InterviewSettings } from '../../../functions/src/interview-model';
@@ -21,6 +22,7 @@ export type BoardCardConversation = {
   provider: 'atlas';
   atlasId: string;
   openingMessage: string;
+  liveOpening?: LiveOpening;
   ctaLabel?: string;
   actions?: TalkingCardAction[];
   starters?: string[];
@@ -65,6 +67,7 @@ export type TalkingCardEditorResult = {
   imageUrl: string;
   personaPrompt?: string;
   openingMessage: string;
+  liveOpening?: LiveOpening;
   ctaLabel: string;
   actions: TalkingCardAction[];
   placement: 'start' | 'end' | 'keep';
@@ -173,6 +176,7 @@ export function normalizeBoardCardConversation(value: unknown): BoardCardConvers
   const alterEgo = event ? null : alterEgoSettings(data['alterEgo']);
   const interview = event || alterEgo ? null : interviewSettings(data['interview']);
   const summary = event || alterEgo || interview ? null : communitySummary(data['communitySummary']);
+  const liveOpening = !event && !alterEgo && !interview && !summary ? readLiveOpening(data['liveOpening']) : null;
   const starters = Array.isArray(data['starters'])
     ? Array.from(new Set(data['starters']
         .map((item) => cleanString(item, STARTER_MAX_LENGTH))
@@ -184,6 +188,7 @@ export function normalizeBoardCardConversation(value: unknown): BoardCardConvers
     provider: 'atlas',
     atlasId,
     openingMessage,
+    ...(liveOpening ? { liveOpening } : {}),
     ...(data['sponsorship'] ? { sponsorship: normalizeSponsorshipChoice(data['sponsorship']) } : {}),
     ...(ctaLabel ? { ctaLabel } : {}),
     ...(actions.length ? { actions } : {}),

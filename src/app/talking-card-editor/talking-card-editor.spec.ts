@@ -1,3 +1,6 @@
+import { LiveOpeningEditor } from './live-opening-editor';
+import { OPENING_CATALOG } from '../live-opening-cities';
+import { LiveOpeningService } from '../live-opening.service';
 import { CommunitySetup } from '../interview/community-setup';
 import { communityDraft, type SummaryCardOption } from '../interview/community-draft';
 import { InterviewSetup } from '../interview/interview-setup';
@@ -816,6 +819,111 @@ describe('TalkingCardEditorComponent', () => {
     const saved = spyOn(page.saved, 'emit'); await page.save();
     expect(saved.calls.mostRecent().args[0].sponsorship).toEqual({ mode: 'off' });
     expect(saved.calls.mostRecent().args[0].boardSponsorship).toBeUndefined(); fixture.destroy();
+  });
+
+  it('finds cities with the shipped catalog even when the Firebase callable is unreachable', async () => {
+    const service = TestBed.inject(LiveOpeningService);
+    const backend = spyOn<any>(service, 'call').and.rejectWith(new Error('unavailable'));
+    const request = spyOn(window, 'fetch').and.callThrough();
+    expect(await service.cities('P')).toEqual([]);
+    const [philly, qualified] = await Promise.all([service.cities('Philly'), service.cities('Philadelphia, PA')]);
+    expect(philly[0]).toEqual({
+      id:'US_399999_-751699', name:'Philadelphia', region:'Pennsylvania, US', zone:'America/New_York',
+    });
+    expect(qualified[0]).toEqual(philly[0]);
+    expect((await service.cities('NYC'))[0].zone).toBe('America/New_York');
+    expect((await service.cities('Washington, DC'))[0].name).toBe('Washington, D.C.');
+    expect((await service.cities('London, U.K.'))[0].zone).toBe('Europe/London');
+    expect((await service.cities('London, Ontario'))[0].zone).toBe('America/Toronto');
+    expect((await service.cities('Paris, France'))[0].id).toBe('FR_488666_23333');
+    expect((await service.cities('Sao Paulo'))[0].zone).toBe('America/Sao_Paulo');
+    expect(await service.cities('nocityzzzz')).toEqual([]);
+    expect(request.calls.allArgs().filter(args => args[0] === OPENING_CATALOG).length).toBe(1);
+    expect(backend).not.toHaveBeenCalled();
+  });
+
+  it('recovers through Firebase if the city file fails and retries that file on the next search', async () => {
+    const service = TestBed.inject(LiveOpeningService);
+    const city = {id:'US_399999_-751699', name:'Philadelphia', region:'Pennsylvania, US', zone:'America/New_York'};
+    const backend = spyOn<any>(service, 'call').and.resolveTo({cities:[city]});
+    const request = spyOn(window, 'fetch').and.resolveTo(new Response('Unavailable',{status:503}));
+    expect(await service.cities('Philly')).toEqual([city]);
+    request.and.callThrough();
+    expect((await service.cities('Philadelphia'))[0]).toEqual(city);
+    expect(backend).toHaveBeenCalledOnceWith({action:'cities', query:'Philly'});
+  });
+
+  it('shows selectable matches as you type and ignores outdated results', async () => {
+    let resolveOld!: (cities: any[]) => void;
+    const old = new Promise<any[]>(resolve => resolveOld = resolve);
+    const city = {id:'US_399999_-751699', name:'Philadelphia', region:'Pennsylvania, US', zone:'America/New_York'};
+    const search = spyOn(TestBed.inject(LiveOpeningService),'cities').and.returnValues(old,Promise.resolve([city]));
+    const f = TestBed.createComponent(LiveOpeningEditor);
+    f.componentRef.setInput('field',document.createElement('textarea'));
+    f.componentRef.setInput('template','It is {{local_time}}');
+    f.componentRef.setInput('draft',{city:null, unit:'C',context:true,fallback:'Welcome!'});
+    f.detectChanges();
+    const host = f.nativeElement as HTMLElement;
+    const field = host.querySelector<HTMLInputElement>('input[type=search]')!;
+    field.value = 'Pa'; field.dispatchEvent(new Event('input')); f.detectChanges();
+    host.querySelector<HTMLButtonElement>('.find-city')!.click();
+    field.value = 'Philly'; field.dispatchEvent(new Event('input')); f.detectChanges();
+    await new Promise(resolve=>setTimeout(resolve,300));
+    resolveOld([]); await old; f.detectChanges();
+    expect(search).toHaveBeenCalledTimes(2);
+    const match = host.querySelector<HTMLButtonElement>('.cities button')!;
+    expect(match.textContent).toContain('Philadelphia');
+    expect(match.textContent).toContain('America/New_York');
+    match.click(); f.detectChanges();
+    expect(host.querySelector('.selected')?.textContent).toContain('Pennsylvania, US');
+    expect(host.querySelector('.cities')).toBeNull();
+    expect(f.componentInstance.draft().unit).toBe('F');
+    f.destroy();
+  });
+
+  it('inserts variables at the selected text, validates the city, previews and saves a safe fallback', async () => {
+    const city={id:'US_399999_-751699',name:'Philadelphia',region:'Pennsylvania, US',zone:'America/New_York'};
+    const service=TestBed.inject(LiveOpeningService);
+    spyOn(service,'cities').and.resolveTo([city]);
+    const preview=spyOn(service,'preview').and.resolveTo({
+      cityId:city.id,at:Date.now(),weatherAt:Date.now(),values:{temperature:'48 degrees Fahrenheit'},
+    });
+    const f=TestBed.createComponent(TalkingCardEditorComponent), page=f.componentInstance;
+    f.componentRef.setInput('boardId','historic-board');
+    f.componentRef.setInput('editingCard',{id:'guide-card',title:'Benjamin Franklin',subtitle:'',imageUrl:'',placement:'keep',
+      conversation:{version:1,provider:'atlas',atlasId:'george',openingMessage:'Welcome to our Junto.'}});
+    const settle=async()=>{f.detectChanges();await new Promise(resolve=>setTimeout(resolve,0));await f.whenStable();f.detectChanges();};
+    await settle(); await new Promise(resolve=>setTimeout(resolve,0));
+    page.setEditorSection('card'); await settle();
+    const panel=f.nativeElement.querySelector('app-live-opening-editor') as HTMLElement;
+    const click=async(selector:string)=>{panel.querySelector<HTMLButtonElement>(selector)!.click();await settle();};
+    await click('.toggle');
+    const field=panel.previousElementSibling!.querySelector('textarea')!;
+    field.value='It is warm here.'; field.dispatchEvent(new Event('input')); await settle();
+    field.setSelectionRange(6,10);
+    await click('.variables button:nth-child(8)');
+    expect(page.openingMessage()).toBe('It is {{temperature}} here.');
+    expect(field.selectionStart).toBe('It is {{temperature}}'.length);
+    expect(field.selectionEnd).toBe(field.selectionStart);
+    expect(page.canSave()).toBeFalse();
+    const search=panel.querySelector<HTMLInputElement>('input[type=search]')!;
+    search.value='Philadelphia'; search.dispatchEvent(new Event('input')); await settle();
+    await click('.row button'); await click('.cities button');
+    expect(page.canSave()).toBeTrue();
+    await click('button.primary');
+    expect(panel.querySelector('.preview')?.textContent).toContain('It is 48 degrees Fahrenheit here.');
+    await click('.unit:last-child');
+    expect(panel.querySelector('.preview')).toBeNull();
+    preview.and.rejectWith(new Error('offline'));
+    await click('button.primary');
+    expect(panel.querySelector('.preview')?.textContent).toContain('Welcome to our Junto.');
+    page.openingMessage.set('{{unknown}}'); expect(page.canSave()).toBeFalse();
+    page.openingMessage.set('It is (philly_temp) here.');
+    const save=spyOn(page.saved,'emit'); await page.save();
+    const saved=save.calls.mostRecent().args[0];
+    expect(saved.openingMessage).toBe('Welcome to our Junto.');
+    expect(saved.liveOpening).toEqual({city,unit:'C',context:true,template:'It is {{temperature}} here.'});
+    f.destroy();
   });
 
   it('does not overwrite a board default changed elsewhere when only card settings are saved', async () => {
@@ -1679,7 +1787,11 @@ describe('TalkingCardEditorComponent', () => {
       name: 'Colonel John Glover',
       role: 'Marblehead commander',
       personaPrompt: 'You are Colonel John Glover.',
-      openingMessage: 'We have an army to move before daylight.',
+      openingMessage: 'We have an army to move before {{sunrise_time}}.',
+      openingDraft: {
+        city: {id:'US_399999_-751699',name:'Philadelphia',region:'Pennsylvania, US',zone:'America/New_York'},
+        unit:'F', context:false, fallback:'We have an army to move before daylight.',
+      },
       ctaLabel: 'Talk to Glover',
       placement: 'end',
       actions: [{ id: 'schedule-1', kind: 'schedule', label: 'Book a tour', url: 'https://cal.com/glover' }],
@@ -1692,12 +1804,22 @@ describe('TalkingCardEditorComponent', () => {
       documentFiles: [document],
       updatedAt: '2026-08-31T00:00:00.000Z',
     };
-    draftStore.load.and.resolveTo(restored);
+    const storage = TestBed.runInInjectionContext(() => new TalkingCardDraftStore());
+    const record = {...restored, key: 'board:live-test-' + crypto.randomUUID()};
+    try {
+      await storage.save(record);
+      const loaded = await storage.load(record.key);
+      expect(loaded?.openingDraft).toEqual(restored.openingDraft);
+      draftStore.load.and.resolveTo({...restored, openingDraft: loaded?.openingDraft});
+    } finally {
+      await storage.delete(record.key);
+    }
     const fixture = TestBed.createComponent(TalkingCardEditorComponent);
     fixture.componentRef.setInput('boardId', 'board-draft');
     fixture.detectChanges();
     await fixture.whenStable();
 
+    expect(fixture.componentInstance.openingDraft()).toEqual(restored.openingDraft!);
     expect(fixture.componentInstance.name()).toBe('Colonel John Glover');
     expect(fixture.componentInstance.imageFile()?.name).toBe('glover.png');
     expect(fixture.componentInstance.documentFiles()[0]?.name).toBe('glover-facts.txt');

@@ -11753,6 +11753,7 @@
       [cardSubtitle]="talkingCard.subtitle"
       [imageUrl]="talkingCard.imageUrl"
       [openingMessage]="talkingConversationOpening()"
+      [liveOpening]="conversation.liveOpening || null"
       [sponsorship]="resolveSponsorship(talkingConversationBoard()?.sponsorship, conversation.sponsorship)"
       [actions]="talkingCardActionLinks(talkingCard)"
       [starterQuestions]="talkingCardStarterQuestions(talkingCard)"

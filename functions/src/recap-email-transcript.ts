@@ -1,7 +1,30 @@
 import { linkedRecapText, recapResources } from './recap-resources';
 type RecapEmailCopy = (source: string) => string;
 
-export type RecapTranscriptTurn = { role: 'user' | 'assistant'; text: string };
+export type RecapTranscriptTurn = { role: 'user' | 'assistant'; text: string; speaker?: string };
+
+// Voice directions belong to the audio renderer. Keep visitor text, citations,
+// Markdown links and unrelated bracketed content intact.
+const direction = /\[(?:(?:very|slightly|softly|gently|quietly|warmly)\s+)?(?:warm(?:ly)?|thoughtful(?:ly)?|reflective(?:ly)?|amused|playful(?:ly)?|chuckles?|laughs?|sighs?|whispers?|smiles?|soft(?:ly)?|pauses?|short pause|long pause|clears throat|curious(?:ly)?|excited(?:ly)?|serious(?:ly)?|calm(?:ly)?|gentle|gently|reassuring(?:ly)?|quiet(?:ly)?|sarcastic(?:ally)?|wry(?:ly)?|enthusiastic(?:ally)?)(?:\s+(?:softly|warmly|quietly|gently))?\](?!\()/giu;
+
+export function cleanGuideSpeech(text: string): string {
+  return text.replace(direction, '').replace(/[ \t]{2,}/g, ' ').replace(/ +([,.!?])/g, '$1').trim();
+}
+
+export function talkingCardTranscript(turns: readonly RecapTranscriptTurn[], guide: string): RecapTranscriptTurn[] {
+  return turns.map(turn => {
+    if (turn.role === 'user') return turn;
+    const text = cleanGuideSpeech(turn.text);
+    // Transfers prefix each guide's words with their name. Do not present
+    // another speaker's words under this guide's portrait.
+    const tag = /^\[([^\]\r\n]{1,140})\]\s+/u.exec(text);
+    if (!tag) return { ...turn, text };
+    const name = tag[1].trim();
+    const current = name.toLowerCase() === guide.trim().toLowerCase();
+    if (!current && !/^\p{Lu}[\p{L}\p{M} .’'-]{0,99}$/u.test(name)) return { ...turn, text };
+    return { ...turn, speaker: current ? guide : name, text: text.slice(tag[0].length) };
+  });
+}
 const escape = (value: string) => value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);
 
 /** Older callers provide a labelled string; current senders pass structured turns. */
@@ -21,7 +44,7 @@ export function recapEmailTranscript(turns: readonly RecapTranscriptTurn[], copy
   const meaningful = turns.filter(turn => turn.text.trim());
   if (!meaningful.length) return { html: '', text: '', transcript: '', complete: true };
   const you = copy('You');
-  const transcript = meaningful.map(turn => `${turn.role === 'user' ? you : guideName}: ${turn.text}`).join('\n\n');
+  const transcript = meaningful.map(turn => `${turn.role === 'user' ? you : turn.speaker || guideName}: ${turn.text}`).join('\n\n');
   const links = recapResources(meaningful.map(t=>t.text).join('\n'), resources, copy);
   if (!inline) return { html: links.html, text: links.text, transcript, complete: false };
   const fragments: string[] = [];

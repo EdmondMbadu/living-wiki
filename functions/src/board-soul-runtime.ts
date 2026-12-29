@@ -1,6 +1,6 @@
 import { db } from './firebase';
 import { isLinkReadableVisibility } from './board-visibility';
-import { boardSoulInstruction, boardSoulMembers, soulId } from './board-soul-model';
+import { boardSoulInstruction, boardSoulCards, soulId } from './board-soul-model';
 
 type Data = FirebaseFirestore.DocumentData;
 export const soulRef = (id: string) => db.collection('board_souls').doc(id);
@@ -38,17 +38,17 @@ function active(
 
 // Optional guidance must never delay a transfer indefinitely or block a call.
 // Only the guidance can be skipped. Existing access checks still run separately.
-async function optional(read: () => Promise<string>) {
+async function optional(read: () => Promise<string>, fallback = () => '') {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       read(),
       new Promise<string>((resolve) => {
-        timer = setTimeout(() => resolve(''), 650);
+        timer = setTimeout(() => resolve(fallback()), 650);
       }),
     ]);
   } catch {
-    return '';
+    return fallback();
   } finally {
     clearTimeout(timer);
   }
@@ -58,9 +58,11 @@ export function sessionSoul(board: FirebaseFirestore.DocumentSnapshot) {
   return optional(async () => active(board, await soulRef(board.id).get()));
 }
 
-export function placementSoul(data: Data | undefined, uid: string | undefined, atlasId: unknown) {
+export function placementSoul(data: Data | undefined, uid: string | undefined, atlasId: unknown,
+  extra?: (opening: unknown) => Promise<string>) {
   const { boardId, cardId } = data || {};
   if (!soulId(boardId) || !soulId(cardId) || !soulId(atlasId)) return Promise.resolve('');
+  let instruction = '';
   return optional(async () => {
     const [board, record] = await db.getAll(
       db.collection('boards').doc(boardId),
@@ -85,12 +87,14 @@ export function placementSoul(data: Data | undefined, uid: string | undefined, a
     const b = board.data();
     if (
       !b ||
-      (b.owner_user_id !== uid && !isLinkReadableVisibility(b.visibility)) ||
-      !record.exists
+      (b.owner_user_id !== uid && !isLinkReadableVisibility(b.visibility))
     )
       return '';
-    if (!boardSoulMembers(b.cards).some((p) => p.cardId === cardId && p.atlasId === atlasId))
-      return '';
-    return active(board, record);
-  });
+    const card = boardSoulCards(b.cards).find(c => c.id === cardId && c.conversation.atlasId === atlasId);
+    if (!card) return '';
+    instruction = record.exists ? active(board, record) : '';
+    if (!extra || !card.conversation.liveOpening || b.deleted || b.archived || b.teamDraft || b.team_draft)
+      return instruction;
+    return [instruction, await extra(card.conversation.liveOpening)].filter(Boolean).join('\n');
+  }, () => instruction);
 }

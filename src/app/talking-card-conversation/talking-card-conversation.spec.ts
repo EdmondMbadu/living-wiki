@@ -1,3 +1,4 @@
+import { LiveOpeningService } from '../live-opening.service';
 import { MastermindService } from '../mastermind/mastermind.service';
 import { InterviewGuest } from '../interview/interview-guest';
 import { InterviewService } from '../interview/interview.service';
@@ -3037,6 +3038,65 @@ describe('TalkingCardConversationComponent', () => {
     expect(legacy).toBe('Welcome back, Edmond.');
   });
 
+  const liveOpening = {
+    city: {id:'US_399999_-751699',name:'Philadelphia',region:'Pennsylvania, US',zone:'America/New_York'},
+    template:'At {{local_time}} it is {{temperature}} in {{city}}.', context:true, unit:'F',
+  };
+
+  for (const failure of [false, true]) {
+    it(failure ? 'keeps a clean text and voice greeting when live data fails' : 'uses one snapshot for both visible and spoken introductions', async () => {
+      if (!failure) {
+        signedIn.set(true);
+        authUser.set({uid:'owner',isAnonymous:false,displayName:'Jim Walker'});
+      }
+      const resolve = spyOn(TestBed.inject(LiveOpeningService),'resolve');
+      if (failure) resolve.and.rejectWith(new Error('offline'));
+      else resolve.and.resolveTo({
+        at:Date.now(),weatherAt:Date.now(),cityId:liveOpening.city.id,
+        values:{city:'Philadelphia',temperature:'50 degrees Fahrenheit',local_time:'10:30 AM'},
+      });
+      const client = await import('@elevenlabs/client');
+      const connect = spyOn(client.Conversation,'startSession').and.resolveTo({
+        endSession:jasmine.createSpy().and.resolveTo(), sendContextualUpdate:jasmine.createSpy(),
+        getInputVolume:()=>0, getOutputVolume:()=>0,
+      } as never);
+      chatService.createElevenLabsVoiceSession.and.resolveTo({
+        signedUrl:'wss://example.test/voice', userId:'card_fixture', firstMessageOverrideEnabled:true,
+      });
+      const f = TestBed.createComponent(TalkingCardConversationComponent);
+      f.componentRef.setInput('atlasId',atlas.id);
+      f.componentRef.setInput('boardId','board');
+      f.componentRef.setInput('cardId','franklin');
+      f.componentRef.setInput('openingMessage','Welcome to our Junto.');
+      f.componentRef.setInput('liveOpening',liveOpening);
+      const start=spyOn(f.componentInstance,'startVoice').and.callThrough();
+      f.detectChanges(); await new Promise(resolve=>setTimeout(resolve,0)); await f.whenStable();
+      await start.calls.mostRecent().returnValue;
+      const expected=failure ? 'Welcome to our Junto.' : 'Hello, Jim. At 10:30 AM it is 50 degrees Fahrenheit in Philadelphia.';
+      const options=connect.calls.mostRecent().args[0];
+      expect(resolve).toHaveBeenCalledOnceWith('board','franklin',atlas.id,'en');
+      expect(f.componentInstance.messages().map(m=>m.text)).toEqual([expected]);
+      expect(options.overrides?.agent?.firstMessage).toBe(expected);
+      expect(options.dynamicVariables?.['requested_intro_greeting']).toBe(expected);
+      f.destroy();
+    });
+  }
+  it('skips live greetings for a transfer into a card', async () => {
+    const resolve = spyOn(TestBed.inject(LiveOpeningService),'resolve');
+    const api=TestBed.inject(TalkingCardTransferService) as any;
+    api.receive=()=>({sourceCardId:'franklin',sourceName:'Franklin',mode:'voice',language:'en',handoff:answeredHandoff});
+    const f=TestBed.createComponent(TalkingCardConversationComponent);
+    f.componentRef.setInput('atlasId',atlas.id);
+    f.componentRef.setInput('boardId','board');
+    f.componentRef.setInput('cardId','george');
+    f.componentRef.setInput('liveOpening',liveOpening);
+    spyOn(f.componentInstance,'startVoice').and.resolveTo();
+    f.detectChanges(); await f.whenStable();
+    expect(resolve).not.toHaveBeenCalled();
+    expect(f.componentInstance.messages().at(-1)?.text).toContain('lending library');
+    f.destroy();
+  });
+
   it('uses only the given name when voice connects before memory and respects an explicit spoken correction', async () => {
     signedIn.set(true);
     authUser.set({uid:'owner', isAnonymous:false, displayName:'Jim Walker'});
@@ -3081,10 +3141,16 @@ describe('TalkingCardConversationComponent', () => {
     fixture.componentRef.setInput('atlasId',atlas.id);
     fixture.componentRef.setInput('cardId','george');
     fixture.componentRef.setInput('openingMessage','Hi! I’m George Washington.');
+    fixture.componentRef.setInput('liveOpening',liveOpening);
+    spyOn(TestBed.inject(LiveOpeningService),'resolve').and.resolveTo({
+      at:Date.now(),weatherAt:Date.now(),cityId:liveOpening.city.id,
+      values:{city:'Philadelphia',temperature:'50 degrees Fahrenheit',local_time:'10:30 AM'},
+    });
     const start=spyOn(fixture.componentInstance,'startVoice').and.callThrough();
-    fixture.detectChanges(); await fixture.whenStable();
+    fixture.detectChanges(); await new Promise(resolve=>setTimeout(resolve,0)); await fixture.whenStable();
     await start.calls.mostRecent().returnValue;
     const options=connect.calls.mostRecent().args[0];
+    expect(options.overrides?.agent?.firstMessage).not.toContain('Philadelphia');
     expect(options.overrides?.agent?.firstMessage).toContain('We were talking about France’s role in the Revolution.');
     expect(options.dynamicVariables?.['requested_intro_greeting']).toBe(options.overrides?.agent?.firstMessage);
     fixture.destroy();

@@ -8,8 +8,16 @@ export type SoulResponse = SoulState & { draft?: string; canDraft?: boolean };
 export const soulId = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-zA-Z0-9_-]{1,180}$/.test(value);
 
-export function boardSoulMembers(rows: unknown, depth = 0): SoulMember[] {
-  const result: SoulMember[] = [];
+type SoulCard = {
+  id: string;
+  title?: unknown;
+  subtitle?: unknown;
+  conversation: { atlasId: string; liveOpening?: unknown };
+};
+
+// Use the same visibility and mode checks for nested cards and top-level cards.
+export function boardSoulCards(rows: unknown, depth = 0): SoulCard[] {
+  const result: SoulCard[] = [];
   if (!Array.isArray(rows) || depth > 10) return result;
   for (const card of rows) {
     if (
@@ -35,16 +43,20 @@ export function boardSoulMembers(rows: unknown, depth = 0): SoulMember[] {
       !c.communitySummary &&
       !c.souvenir
     ) {
-      result.push({
-        cardId: card.id,
-        atlasId: c.atlasId,
-        name: String(card.title || 'Talking Card').slice(0, 100),
-        role: String(card.subtitle || '').slice(0, 140),
-      });
+      result.push(card);
     }
-    result.push(...boardSoulMembers(card.relatedCards, depth + 1));
+    result.push(...boardSoulCards(card.relatedCards, depth + 1));
   }
   return result;
+}
+
+export function boardSoulMembers(rows: unknown, depth = 0): SoulMember[] {
+  return boardSoulCards(rows, depth).map(card => ({
+    cardId: card.id,
+    atlasId: card.conversation.atlasId,
+    name: String(card.title || 'Talking Card').slice(0, 100),
+    role: String(card.subtitle || '').slice(0, 140),
+  }));
 }
 
 export function boardSoulInstruction(text: unknown) {

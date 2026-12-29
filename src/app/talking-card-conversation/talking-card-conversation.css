@@ -623,3 +623,7 @@
   .is-character-call .talking-chat__voice-stage { padding-block: .25rem; }
   .is-character-call .talking-chat__mode-switch { margin-bottom: .25rem; }
 }
+
+.forecast-credit { display: block; font-size: .72rem; color: var(--muted); line-height: 1.35; white-space: normal; }
+.forecast-credit a { color: inherit; }
+.forecast-credit span { margin-inline-end: .2em; }

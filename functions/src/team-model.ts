@@ -1,3 +1,4 @@
+import { readLiveOpening } from './live-opening-model';
 import { normalizeSponsorship, normalizeSponsorshipChoice } from './talking-card-sponsorship';
 import { reviewConfig, reviewHost } from './mastermind-model';
 import boardContentLimits from './board-content-limits.json';
@@ -194,6 +195,9 @@ export function publicTeamCard(card: TeamRecord, depth = 0): TeamRecord | null {
     const c = card['conversation'];
     if (c.event || c.interview || c.alterEgo || c.communitySummary || c.reviewExcluded)
       result['conversation'].reviewExcluded = true;
+    const opening = readLiveOpening(c.liveOpening);
+    if (opening && !c.event && !c.interview && !c.alterEgo && !c.communitySummary && !c.souvenir)
+      result['conversation'].liveOpening = opening;
     if (card['conversation']['sponsorship']) result['conversation']['sponsorship'] = normalizeSponsorshipChoice(card['conversation']['sponsorship']);
   }
   if (Array.isArray(card['relatedCards'])) {

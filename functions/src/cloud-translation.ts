@@ -42,7 +42,7 @@ async function translateText(contents: string[], language: BoardTranslationLangu
 
 // Keep addresses, template fields and paragraph boundaries out of the translator.
 // Plain text stays plain text, including any authored markup.
-const protectedText = /(\r\n?|\n|\{[^{}\r\n]+\}|(?:https?:\/\/|www\.)[^\s<>]+|\/\/\/[\p{L}\p{M}.-]+|[\w.+-]+@[\w.-]+\.\w+|[@#][\p{L}\p{M}\p{N}_-]+)/giu;
+const protectedText = /(\r\n?|\n|\{\{[a-z_]+\}\}|\{[^{}\r\n]+\}|(?:https?:\/\/|www\.)[^\s<>]+|\/\/\/[\p{L}\p{M}.-]+|[\w.+-]+@[\w.-]+\.\w+|[@#][\p{L}\p{M}\p{N}_-]+)/giu;
 
 export async function translateWithCloud(
   group: BoardTranslationSegment[],

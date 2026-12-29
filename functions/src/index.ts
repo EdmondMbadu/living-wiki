@@ -30,6 +30,9 @@ import { normalizeSponsorship, resolveSponsorship, type Sponsorship } from './ta
 import { contentLanguageVoicePreference, isContentLanguage } from './content-language';
 import { prepareRecapEmailCopy } from './recap-email-localization';
 import { translateRecapEmailTextSegments } from './board-translation-provider';
+export { talkingCardOpening } from './live-opening';
+import { openingContext } from './live-opening';
+import { cleanGuideSpeech } from './recap-email-transcript';
 import { buildVoiceConversationSummaryEmail, type TalkingCardSummaryAction, type VoiceConversationPlaceLink, type VoiceConversationSummary, type VoiceConversationSummarySource } from './voice-conversation-summary-email';
 import { invalidatedNarrationMedia } from './card-narration';
 import { issuePicamoVoice } from './picamo-analytics';
@@ -16538,7 +16541,7 @@ export const createElevenLabsVoiceSession = onCall(
       throw new HttpsError('failed-precondition', 'No shareable findings are ready yet.');
     const alterEgoInstruction = community?.instruction || reviewInstruction || interviewInstruction || await alterEgoVoiceContext(request.data, uid, placement);
     const boardSoulPromise = alterEgoInstruction || request.data?.experience !== 'talking-card'
-      ? Promise.resolve('') : placementSoul(request.data, request.auth?.uid, atlasId);
+      ? Promise.resolve('') : placementSoul(request.data, request.auth?.uid, atlasId, openingContext);
     const boardMemoryPromise = alterEgoInstruction ? Promise.resolve(null) : tryBoardMemory(request, atlasId || undefined);
     let checkpoint = markTiming('contextMs', startedAt);
     const [managedBoardVoice, listingVoice, atlas] = await Promise.all([
@@ -19231,17 +19234,20 @@ export const sendVoiceConversationSummary = onCall(
         return null;
       }) ?? directory;
     }
+    const recapTurns = followUp
+      ? transcript.map(t => t.role === 'agent' ? { ...t, text: cleanGuideSpeech(t.text) } : t)
+      : transcript;
     const recap = await generateVoiceConversationRecap({
       ...(followUp && { followUp: {
         guide: talkingCardAvatar?.name || subjectName,
-        multipleGuides: transcript.some(t => t.role === 'agent' && /^\[[^\]]+\] /.test(t.text)),
+        multipleGuides: recapTurns.some(t => t.role === 'agent' && /^\[[^\]]+\] /.test(t.text)),
         advisors: directory.advisors.map(({ name, detail }) => ({ name, detail })),
       } }),
       atlasName,
       cityHint,
       subjectName,
       experience: source,
-      transcript,
+      transcript: recapTurns,
     });
     const summary = buildVoiceConversationSummary({
       atlasName,
@@ -19251,7 +19257,9 @@ export const sendVoiceConversationSummary = onCall(
       transcript,
       recap,
     });
-    const extractedLocations = recap.fallback ? [] : await extractMappableLocations({
+    // A Vertex recovery already includes suggested places. Avoid calling the
+    // depleted prepaid API again for an optional second location pass.
+    const extractedLocations = recap.fallback || recap.usedVertex ? [] : await extractMappableLocations({
       question: transcript.filter((item) => item.role === 'user').map((item) => item.text).join('\n').slice(0, 2000),
       answer: summary.contextualAnswer,
       atlasName,
@@ -19323,7 +19331,7 @@ export const sendVoiceConversationSummary = onCall(
     }, subjectName + ' ' + summary.title);
     if (visual && followUp && recap.followUp?.takeaway) visual.takeaway = recap.followUp.takeaway;
     const emailDetails = {
-      followUp: followUp && talkingCardContext && visual ? {
+      followUp: followUp && talkingCardContext ? {
         boardTitle: talkingCardContext.boardTitle, direct: followUp.direct,
         topic: recap.followUp?.topic || '', note: recap.followUp?.note || '',
         advisors: selectedAdvisors(directory, recap.followUp?.recommendations),
@@ -19348,12 +19356,13 @@ export const sendVoiceConversationSummary = onCall(
       return buildVoiceConversationSummaryEmail({
         ...emailDetails, answerCardUrl: createAnswerCard ? continueChatUrl : null,
       }, emailLanguage, translate);
-    }, translateRecapEmailTextSegments).catch(() => {
+    }, (segments, language) => translateRecapEmailTextSegments(segments, language,
+      recap.usedVertex ? 'cloud' : followUp ? 'withBackup' : 'gemini',
+    )).catch(() => {
       logger.warn('Talking Card email translation could not be prepared.', { language: emailLanguage });
       if (followUp) {
         createAnswerCard = false;
         emailDetails.excerptOnly = true;
-        emailDetails.followUp = undefined;
         emailDetails.visual = undefined;
         return (source: string) => source;
       }
@@ -19471,6 +19480,8 @@ export const sendVoiceConversationSummary = onCall(
     });
 
     logger.info('Voice conversation summary email accepted by SendGrid.', {
+      recapFormat: emailDetails.excerptOnly ? 'excerpt' : emailDetails.followUp ? 'follow-up' : 'standard',
+      recapProvider: recap.usedVertex ? 'vertex' : recap.fallback ? 'unavailable' : 'gemini',
       summaryId: docRef.id,
       atlasId,
       source,
@@ -19811,7 +19822,7 @@ export const askAtlas = onCall(
       const memory = tryBoardMemory(request, atlasId || undefined);
       const result = await withGeneratedAvatar(atlasId, () => runAtlasQuery({
         boardContext: request.data?.boardId && request.data?.cardId ? { boardId: String(request.data.boardId), cardId: String(request.data.cardId) } : undefined,
-        visitorInstruction: Promise.all([withinMemoryBudget(memory, request.auth?.uid ? 800 : 120), verifiedTransferContext(request), placementSoul(request.data, request.auth?.uid, atlasId)]).then(([m,h,soul]) => [soul,memoryContext(m, request.data.visitorQuestion || question, request.data.transferContext ? undefined : request.data.memoryHandoff),h].filter(Boolean).join('\n')),
+        visitorInstruction: Promise.all([withinMemoryBudget(memory, request.auth?.uid ? 800 : 120), verifiedTransferContext(request), placementSoul(request.data, request.auth?.uid, atlasId, openingContext)]).then(([m,h,soul]) => [soul,memoryContext(m, request.data.visitorQuestion || question, request.data.transferContext ? undefined : request.data.memoryHandoff),h].filter(Boolean).join('\n')),
         userId: request.auth.uid,
         atlasId,
         answerMode,
@@ -22953,7 +22964,7 @@ export const askPublicAtlas = onCall(
     }
     try {
       const result = await withGeneratedAvatar(atlas.id, () => runPublicAtlasQuery({
-        visitorInstruction: Promise.all([withinMemoryBudget(memory, request.auth?.uid ? 800 : 120), verifiedTransferContext(request), placementSoul(request.data, request.auth?.uid, atlasId)]).then(([m,h,soul]) => [soul,memoryContext(m, request.data.visitorQuestion || question, request.data.transferContext ? undefined : request.data.memoryHandoff),h].filter(Boolean).join('\n')),
+        visitorInstruction: Promise.all([withinMemoryBudget(memory, request.auth?.uid ? 800 : 120), verifiedTransferContext(request), placementSoul(request.data, request.auth?.uid, atlasId, openingContext)]).then(([m,h,soul]) => [soul,memoryContext(m, request.data.visitorQuestion || question, request.data.transferContext ? undefined : request.data.memoryHandoff),h].filter(Boolean).join('\n')),
         picamoTracking: request.data?.picamoTracking,
         atlasId: atlas.id,
         atlasOwnerUserId: atlas.user_id,

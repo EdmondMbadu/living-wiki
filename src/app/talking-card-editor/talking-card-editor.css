@@ -81,7 +81,9 @@
 .talking-editor small { color: var(--muted); font-size: .78rem; line-height: 1.45; }
 .talking-editor__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1rem; }
 .talking-editor__opening { grid-template-columns: minmax(0, 1fr) 28%; }
-.talking-editor__opening > :only-child { grid-column: 1 / -1; }
+.talking-editor__opening > :only-child, .talking-editor__opening > app-live-opening-editor,
+.talking-editor__opening > label:first-child:has(+ app-live-opening-editor:last-child) { grid-column: 1 / -1; }
+.talking-editor__opening > app-live-opening-editor { order: 1; }
 .talking-editor__option { min-width: 0; border-top: 1px solid var(--line); }
 .talking-editor__option:has(> :first-child[hidden]) { border: 0; }
 .talking-editor__option + .talking-editor__option { margin-top: -1.1rem; }
@@ -509,6 +511,7 @@
   .talking-editor__tabs--sections { overflow-x: auto; }
   .talking-editor__tabs--sections button { flex: 0 0 auto; min-width: 88px; }
   .talking-editor__grid { grid-template-columns: minmax(0, 1fr); }
+  .talking-editor__opening > app-live-opening-editor { order: 0; }
   .talking-editor :is(input:not([type=checkbox], [type=radio]), select, textarea) { font-size: 1rem; }
   .talking-editor__search-results.is-shortlist { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .talking-editor__search-results.is-shortlist > button { padding: .5rem; gap: .4rem; }

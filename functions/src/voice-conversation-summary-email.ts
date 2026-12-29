@@ -1,4 +1,4 @@
-import { excerptLabels, recapExcerpt } from './recap-excerpt';
+import { excerptLabels, offlineFollowUp, recapExcerpt } from './recap-excerpt';
 import { visualRecapEmail } from './visual-recap-email';
 import { followUpSections } from './follow-up-email';
 import type { TalkingCardFollowUp } from './talking-card-follow-up';
@@ -8,7 +8,7 @@ import { safeRecapHttpsUrl, type RealEstateTalkingCardRecapContext } from './rea
 import { sponsorshipEmail, sponsorBannerEmail, type Sponsorship } from './talking-card-sponsorship';
 import { contentLanguageDetails, type ContentLanguage } from './content-language';
 import type { RecapEmailCopy } from './recap-email-localization';
-import { parseRecapTranscript, recapEmailTranscript, type RecapTranscriptTurn } from './recap-email-transcript';
+import { parseRecapTranscript, recapEmailTranscript, talkingCardTranscript, type RecapTranscriptTurn } from './recap-email-transcript';
 
 export type VoiceConversationSummarySource = 'wiki_voice' | 'talking_card';
 
@@ -83,7 +83,7 @@ export function buildVoiceConversationSummaryEmail(params: {
   const placeName = params.subjectName || params.cityName || params.atlasName || 'this wiki';
   const realEstate = isTalkingCard ? params.realEstate ?? null : null;
   const excerpt = params.excerptOnly && !realEstate ? excerptLabels(language) : null;
-  const followUp = isTalkingCard && !realEstate && !excerpt ? params.followUp : undefined;
+  const followUp = isTalkingCard && !realEstate ? params.followUp : undefined;
   const subject = excerpt ? 'LivingWiki · ' + placeName.replace(/[\r\n]/g,' ') : copy(followUp ? 'Your conversation with {place} · LivingWiki' : realEstate ? '{place} — conversation recap & agent contact'
     : isTalkingCard ? 'Your Living Wiki conversation recap for {place}' : 'Your Living Wiki voice recap for {place}')
     .replace('{place}', () => (followUp && params.talkingCardAvatar?.name || realEstate?.propertyTitle || placeName).replace(/[\r\n]/g,' '));
@@ -194,8 +194,10 @@ export function buildVoiceConversationSummaryEmail(params: {
   const heading=excerpts.length?copy('Passages you saved'):'';
   const quotesHtml=excerpts.length?`<section style="margin:24px 0"><h2 style="color:#173f34;font:normal 24px Georgia,serif">${escapeHtml(heading)}</h2>${excerpts.map(p=>`<div style="padding:16px 18px;background:#faf7ed;border-left:3px solid #b68b42;margin-bottom:10px"><strong style="font: bold 13px Arial,sans-serif;color:#73531d">${escapeHtml(p.location)}</strong><p dir="auto" style="margin:8px 0 0;font:17px/1.55 Georgia,serif;color:#284236;white-space:pre-wrap">${escapeHtml(p.text)}</p></div>`).join('')}</section>`:'';
   const quotesText=excerpts.length?heading+'\n'+excerpts.map(p=>p.location+'\n'+p.text).join('\n\n')+'\n\n':'';
-  const turns = params.transcriptTurns ?? parseRecapTranscript(params.summary.transcriptText);
-  const transcript = recapEmailTranscript(turns, value => excerpt && value === 'You' ? excerpt.you : copy(value), 'Living Wiki', params.resources, !!realEstate);
+  const rawTurns = params.transcriptTurns ?? parseRecapTranscript(params.summary.transcriptText);
+  const guide = followUp ? params.talkingCardAvatar?.name : undefined;
+  const turns = guide ? talkingCardTranscript(rawTurns, guide) : rawTurns;
+  const transcript = recapEmailTranscript(turns, value => excerpt && value === 'You' ? excerpt.you : copy(value), guide || 'Living Wiki', params.resources, !!realEstate);
   const propertyText = realEstate ? [
     `${copy('Property')}:\n${realEstate.propertyTitle}`,
     realEstate.propertyFacts.length ? realEstate.propertyFacts.map(copy).join(' · ') : copy(realEstate.propertySubtitle),
@@ -223,11 +225,11 @@ export function buildVoiceConversationSummaryEmail(params: {
   ].filter(Boolean).join('\n')).join('\n')}\n\n` : '';
 
   if (!realEstate) {
-    const visual = excerpt ? recapExcerpt(placeName, turns, excerpt.notice)
+    const visual = excerpt ? recapExcerpt(placeName, turns, excerpt.notice, guide)
       : params.visual ?? selectVisual({}, placeName + ' ' + params.summary.title);
     const reading = visual.art.startsWith('literature-');
     const study = visual.art.startsWith('faith-');
-    const title = copy(visual.headline || params.summary.title);
+    const title = excerpt && guide && visual.headline === placeName ? excerpt.label : copy(visual.headline || params.summary.title);
     const lead = copy(visual.lead || params.summary.summary);
     const question = excerpt ? '' : copy(visual.question || 'What would you like to explore next?');
     const steps = visual.steps.map(copy);
@@ -249,12 +251,12 @@ export function buildVoiceConversationSummaryEmail(params: {
     const sections = followUp && params.cardId && params.talkingCardAvatar ? followUpSections({
       data: followUp, avatar: params.talkingCardAvatar, visual: translated,
       boardUrl: params.continueChatUrl, cardId: params.cardId, recapUrl: params.answerCardUrl ? url : null,
-      language, copy,
+      language, copy, excerptOnly: !!excerpt,
     }) : undefined;
-    const label = sections ? copy('Conversation follow-up') :
+    const label = sections ? (excerpt ? offlineFollowUp(language).label : copy('Conversation follow-up')) :
       excerpt?.label ?? copy(reading ? 'Reading recap' : study ? 'Study recap' : isTalkingCard ? 'Conversation recap' : 'Voice recap');
     const html = visualRecapEmail({
-      subject, language, preheader: sections ? title + ' · ' + lead.slice(0, 110) : excerpt?.notice, label, followUp: sections,
+      subject, language, preheader: excerpt?.notice ?? (sections ? title + ' · ' + lead.slice(0, 110) : undefined), label, followUp: sections,
       context: excerpt && title === placeName ? 'LivingWiki' : placeName, visual: { ...translated, lead: sections?.lead ?? lead },
       questionLabel: copy('A question to carry with you'), action: sections?.action ?? action, url: sections?.url ?? url, notice,
       extraHtml: quotesHtml + scheduleActionHtml + additionalActionsHtml

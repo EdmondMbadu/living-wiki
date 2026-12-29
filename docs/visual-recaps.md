@@ -18,7 +18,11 @@ Wiki voice emails provide a short insight plus a question or three steps and lin
 
 Mastermind uses the same design with its existing expiring read-only review and passage receipts. See [private review permissions](mastermind-reviews.md). Event guide and property emails keep their specialized layouts.
 
-If synthesis fails, a Talking Card or voice email uses a labeled exchange from the conversation and a return link. This path skips public card creation, image generation and translation calls. The new Talking Card follow-up also uses this fallback if translation fails. Core fallback labels are built in for all supported languages. Optional third-party text remains in its source language. Mastermind falls back to saved advisor notes and a suggested next step.
+If the Gemini API rejects a Talking Card follow-up for depleted prepayment credits or HTTP 402, the sender makes one request with the same input and schema using the panel's Vertex AI model. The request has a 35-second timeout and a 3,500-token output limit. Recovered emails use the board's Cloud Translation service when needed. These services use the project's existing Google Cloud billing. Set `TALKING_CARD_RECAP_VERTEX=false` to disable the Vertex attempt. Other workflows keep their original generation path. Add Gemini credits through [AI Studio Billing](https://aistudio.google.com/billing).
+
+If generation or translation still fails, the Talking Card follow-up retains the portrait, board, artwork and localized return action. It labels an actual exchange as an excerpt, skips closing pleasantries and avoids quoting a different guide. If there is no suitable exchange, it points to the transcript. The email removes recognized spoken delivery cues while keeping visitor text and speaker attribution in the attachment. This fallback never creates a public Answer Card, publishes an excerpt, requests new artwork or invents recommendations. Core labels are built in for all supported languages. Optional third-party text stays in its source language.
+
+The sender logs `recapProvider` and `recapFormat` when SendGrid accepts a message. Check these fields when diagnosing delivery. A successful email response alone does not confirm that synthesis succeeded. Wiki voice emails keep their labeled exchange fallback. Mastermind falls back to saved advisor notes and a suggested next step.
 
 ## Artwork and spend
 

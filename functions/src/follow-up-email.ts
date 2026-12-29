@@ -5,6 +5,7 @@ import { escapeEmail as e } from './recap-resources';
 import { localizeTakeaway, takeawayText, type RecapTakeaway } from './recap-takeaway';
 import type { RecapVisual } from './recap-visual';
 import type { TalkingCardFollowUp } from './talking-card-follow-up';
+import { excerptLabels, offlineFollowUp } from './recap-excerpt';
 
 const table = 'role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"';
 const gold =
@@ -63,8 +64,13 @@ export function followUpSections(input: {
   recapUrl: string | null;
   language: ContentLanguage;
   copy: RecapEmailCopy;
+  excerptOnly?: boolean;
 }) {
-  const { data, avatar, visual, language, copy } = input;
+  const { avatar, visual, language, copy } = input;
+  const offline = input.excerptOnly ? offlineFollowUp(language) : null;
+  const data = offline
+    ? { ...input.data, topic: '', note: '', advisors: [], panel: false }
+    : input.data;
   const rtl = contentLanguageDetails(language).direction === 'rtl';
   const start = rtl ? 'right' : 'left';
   const arrow = rtl ? '←' : '→';
@@ -84,7 +90,9 @@ export function followUpSections(input: {
     return url.href;
   };
   const topic = [data.boardTitle, data.topic && copy(data.topic)].filter(Boolean).join(' · ');
-  const action = data.direct ? named('Continue with {name}', avatar.name) : copy('Return to board');
+  const action = data.direct
+    ? offline ? offline.resume.replace('{name}', () => avatar.name) : named('Continue with {name}', avatar.name)
+    : offline?.board ?? copy('Return to board');
   const url = boardLink(
     data.direct ? { card: input.cardId } : {},
     data.direct ? 'continue' : 'board',
@@ -95,6 +103,12 @@ export function followUpSections(input: {
     <div dir="auto" style="margin-top:3px;${serif}">${e(topic)}</div></td></tr></table>`;
   const lead = data.note ? copy(data.note) : visual.lead;
   const text = [avatar.name, topic, visual.headline, lead, action + '\n' + url];
+  if (offline) {
+    const { label, notice } = excerptLabels(language);
+    const leadLabel = visual.headline !== label && lead !== notice ? label : '';
+    if (leadLabel) text.splice(3, 0, leadLabel);
+    return { identity, lead, leadLabel, action, url, html: '', text: text.join('\n\n') };
+  }
   const content: string[] = [];
   const takeaway = visual.takeaway && localizeTakeaway(visual.takeaway, copy);
   const heading = copy('Your takeaway');

@@ -18,6 +18,12 @@
         <h2 id="talking-chat-title" class="talking-chat__eyebrow" dir="auto">{{ eventGuide()?.name || avatarName() }}@if (directEntry() && !eventGuide() && !communitySummary()) {
           <span i18n="@@aiCharacter">AI character</span>
         }</h2>
+        @if (showForecastCredit()) {
+          <small class="forecast-credit"><span i18n="@@openingCredit">Local forecast adapted from</span>
+            <a href="https://www.met.no/en" target="_blank" rel="noopener noreferrer">MET Norway</a> ·
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
+          </small>
+        }
       </div>
       <button
         type="button"
@@ -418,7 +424,7 @@
                 <h3 class="talking-chat__greeting">{{ greeting() }}</h3>
                 @if (cardSubtitle() || eventGuide()) { <p class="talking-chat__role" [attr.dir]="contentDirection()" [attr.lang]="contentLocale()">{{ cardSubtitle() || templateText.message21 }}</p> }
                 @if (eventGuide()) { <p class="talking-chat__invitation" i18n>Ask me anything. I’m here to help.</p> }
-                @else if (openingMessage()) { <p class="talking-chat__invitation" [attr.dir]="contentDirection()" [attr.lang]="contentLocale()">{{ openingMessage() }}</p> }
+                @else if (resolvedOpening()) { <p class="talking-chat__invitation" [attr.dir]="contentDirection()" [attr.lang]="contentLocale()">{{ resolvedOpening() }}</p> }
               } @else if (!transferProgress()) {
                 <strong class="talking-chat__voice-label" role="status">{{ voiceStateLabel() }}</strong>
               }

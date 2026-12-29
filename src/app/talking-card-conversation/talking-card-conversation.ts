@@ -16,6 +16,8 @@ import { AlterEgoService } from '../alter-ego/alter-ego.service';
 import { alterEgoInterviewInstruction, type AlterEgoSettings, type AlterEgoCredential, type AlterEgoTurn } from '../../../functions/src/alter-ego-model';
 import { BoardMemoryService } from '../board-memory.service';
 import { handoffGreeting } from '../../../functions/src/talking-card-continuity';
+import {LiveOpeningService} from '../live-opening.service';
+import {readLiveOpening,renderOpening,usesWeather,type LiveOpening} from '../../../functions/src/live-opening-model';
 import { boardMemoryGreeting, boardVisitorName } from './board-memory-greeting';
 import { introducedConversationName, visitorAddressInstruction, type BoardMemoryView } from '../../../functions/src/board-memory-model';
 import type { SharingContext } from '../../../functions/src/sharing-channel-model';
@@ -260,7 +262,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     this.memory.set(this.boardMemory.accept(view));
     if (!this.memoryNameDirty()) this.memoryNameDraft.set(view.preferredName);
     if (!this.transferArrival()?.handoff && this.messages().length === 1 && this.messages()[0].role === 'agent') {
-      const text = boardMemoryGreeting(this.openingMessage().trim(), view, this.cardId(), this.activeLanguage(), this.activeLanguage() === this.contentLanguage());
+      const text = this.displayGreeting(view);
       this.messages.update(messages => [{ ...messages[0], text }]);
     }
   }
@@ -282,7 +284,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
         this.endTextAnalytics(false);
         await this.endVoice();
         this.clearTransferHistory();
-        this.messages.set(this.openingMessage().trim() ? [{ id: this.id(), role: 'agent', text: this.openingMessage().trim() }] : []);
+        this.messages.set(this.resolvedOpening().trim() ? [{ id: this.id(), role: 'agent', text: this.resolvedOpening().trim() }] : []);
         this.analyticsSessionId = '';
         this.threadId = null;
         this.submitting.set(false);
@@ -339,6 +341,42 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
   readonly cardTitle = input($localize`Conversational guide`);
   readonly cardSubtitle = input('');
   readonly imageUrl = input('');
+  readonly liveOpening = input<LiveOpening|null>(null);
+  private readonly liveService = inject(LiveOpeningService);
+  private readonly liveText = signal<string|null>(null);
+  readonly showForecastCredit = computed(() => {
+    const live = this.liveOpening();
+    return !!live && usesWeather(live.template);
+  });
+  readonly resolvedOpening = computed(() => this.liveText() ?? this.openingMessage());
+  private displayGreeting(memory: BoardMemoryView | null) {
+    const user = this.liveOpening() && this.boardId() && !this.guidedSession() && !this.eventGuide()
+      ? this.authService.user?.() : null;
+    return boardMemoryGreeting(
+      this.resolvedOpening().trim(), memory, this.cardId(), this.activeLanguage(),
+      this.activeLanguage() === this.contentLanguage(),
+      boardVisitorName(memory, user && !user.isAnonymous ? user.displayName : null),
+    );
+  }
+
+  private async resolveGreeting(live: LiveOpening) {
+    const language = this.activeLanguage();
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    try {
+      const facts = await Promise.race([
+        this.liveService.resolve(this.boardId(),this.cardId(),this.atlasId(),language),
+        new Promise<null>(resolve=>{timer=setTimeout(()=>resolve(null),3200)}),
+      ]);
+      const current = this.liveOpening();
+      if (this.destroyed || current?.template !== live.template || current.city.id !== live.city.id ||
+        current.unit !== live.unit || this.activeLanguage() !== language) return;
+      this.liveText.set(renderOpening(live,facts));
+    } catch {
+      // A failed forecast must never prevent the original greeting or a call.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   readonly openingMessage = input($localize`Hi! What would you like to know?`);
   readonly actions = input<TalkingCardAction[]>([]);
   readonly starterQuestions = input<string[]>([]);
@@ -361,7 +399,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.communityStatus.set(status);
       if (previous && previous.revision !== status.revision) {
         if (this.voiceStatus() === 'connected' || this.voiceStatus() === 'connecting') await this.endVoice();
-        this.messages.set([{ id: this.id(), role: 'agent', text: this.openingMessage() }]);
+        this.messages.set([{ id: this.id(), role: 'agent', text: this.resolvedOpening() }]);
         this.recapTranscript.set([]);
         this.errorMessage.set(status.state === 'ready' ? 'New insights are available. Ask about the latest findings.' : null);
       }
@@ -1002,7 +1040,12 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     const memoryRevision = this.memoryRevision;
     if (!this.guidedSession()) void this.boardMemory.load(this.eventTarget(), this.isSignedIn()).then(view => this.acceptMemory(view, memoryRevision));
     const continuation = handoffGreeting(arrival?.handoff, this.activeLanguage());
-    const opening = continuation ?? this.openingMessage().trim();
+    const restoringCredits = typeof window !== 'undefined' && !this.reviewSession() && !arrival
+      && new URL(location.href).searchParams.get('voiceCard') === this.cardId();
+    const live = !this.guidedSession() && !this.eventGuide() && !arrival && !this.discussion() && !restoringCredits
+      ? readLiveOpening(this.liveOpening()) : null;
+    const liveReady = live ? this.resolveGreeting(live) : null;
+    const opening = continuation ?? (liveReady ? '' : this.resolvedOpening().trim());
     if (this.eventGuide() && typeof window !== 'undefined') {
       try { this.eventVoiceConsent.set(sessionStorage.getItem(this.eventVoiceConsentKey()) === 'yes'); } catch { /* Browser storage is optional. */ }
     }
@@ -1014,8 +1057,6 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       this.messages.update(rows => [...rows, { id: this.id(), role: 'agent', text: opening }]);
       if (this.guidedSession()) this.recapTranscript.set([{ role: 'agent', text: opening }]);
     }
-    const restoringCredits = typeof window !== 'undefined' && !this.reviewSession() && !arrival
-      && new URL(location.href).searchParams.get('voiceCard') === this.cardId();
     const startOnOpen = typeof window !== 'undefined' && !restoringCredits && !arrival
       && !this.eventGuide() && !this.guidedSession() && this.conversationMode() === 'voice';
     const openingAttempt = this.voiceAttempt;
@@ -1030,6 +1071,14 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
     } catch {
       this.errorMessage.set('The character could not be loaded. Check your connection and reopen the card.');
       atlas = null;
+    }
+    if (atlas && liveReady) {
+      await liveReady;
+      if (this.destroyed) return;
+      if (!this.messages().length) {
+        const greeting = this.displayGreeting(this.memory());
+        if (greeting) this.messages.set([{id:this.id(),role:'agent',text:greeting}]);
+      }
     }
     if (atlas && this.communitySummary()) await this.checkCommunity();
     this.atlas.set(atlas);
@@ -1207,7 +1256,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
             const saved = await this.interviews.readAll(this.interviewSession()!).catch(() => null);
             if (saved) {
               const turns = this.discussion() ? saved.turns.filter(t=>t.questionId === this.discussion()?.id) : saved.turns;
-              this.messages.set(turns.length ? turns.map(t => ({...t})) : [{role:'agent',text:this.openingMessage(),id:this.id()}]);
+              this.messages.set(turns.length ? turns.map(t => ({...t})) : [{role:'agent',text:this.resolvedOpening(),id:this.id()}]);
               this.recapTranscript.set(turns);
               this.interviewQuestionIndex.set(saved.questionIndex);
               if (saved.discussion?.complete) this.discussionEnding = true;
@@ -1483,7 +1532,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
       const arrivalHandoff = session.dynamicVariables?.['board_transfer_verified'] === false
         ? null : cleanHandoff(this.transferArrival()?.handoff);
       const continuation = handoffGreeting(arrivalHandoff, language, visitorName);
-      const greeting = continuation ?? boardMemoryGreeting(this.openingMessage().trim(), memory, this.cardId(), language, originalGreetingMatches, visitorName);
+      const greeting = continuation ?? boardMemoryGreeting(this.resolvedOpening().trim(), memory, this.cardId(), language, originalGreetingMatches, visitorName);
       if (continuation && this.messages().at(-1)?.role === 'agent' && this.messages().at(-1)?.text === handoffGreeting(arrivalHandoff, language)) {
         this.messages.update(rows => rows.map((row, i) => i === rows.length - 1 ? {...row, text: continuation} : row));
       }
@@ -1494,7 +1543,7 @@ export class TalkingCardConversationComponent implements OnInit, OnDestroy {
               // Card copy is supplied in the board's language. After a switch, use the
               // agent's native greeting rather than forcing the previous language.
               ...(session.firstMessageOverrideEnabled && this.discussion()
-                ? {firstMessage: alreadyAsked ? '' : this.openingMessage().trim()}
+                ? {firstMessage: alreadyAsked ? '' : this.resolvedOpening().trim()}
                 : session.firstMessageOverrideEnabled && (continuation !== undefined || originalGreetingMatches || hasMemoryGreeting)
                 ? { firstMessage: greeting } : {}),
               ...(session.languageOverrideEnabled ? { language } : {}),
