@@ -1,0 +1,254 @@
+<header class="mast">
+  <div class="wrap bar">
+    <button type="button" class="icon menu" aria-label="Open shop menu" (click)="menu.showModal()"><shop-icon name="menu"/></button>
+    <div class="brand">
+      <div><a routerLink="/">LivingWiki</a><a routerLink="/shop">Shop</a></div>
+      <span>The Home of Conversational Discovery</span>
+    </div>
+    <nav aria-label="Shop categories">
+      <a routerLink="/shop" [attr.aria-current]="!category() && !slug() ? 'page' : null">Shop all</a>
+      @for (topic of categories; track topic) {
+        <a routerLink="/shop" fragment="collection" [queryParams]="{category: topic}"
+           [attr.aria-current]="(product()?.category || category()) === topic ? 'page' : null">{{ topic }}</a>
+      }
+    </nav>
+    <div class="tools">
+      <button class="icon" aria-label="Search mugs" (click)="find('search', finder)"><shop-icon name="search"/></button>
+      @if (signedIn()) {
+        <a class="btn primary join" routerLink="/home">Home</a>
+      } @else {
+        <a class="btn primary join" routerLink="/create-account" [queryParams]="{redirectTo: slug() ? '/shop/' + slug() : '/shop'}">Join free</a>
+      }
+      <button class="icon bag" [attr.aria-label]="'Shopping bag, ' + bag.count() + ' items'" (click)="drawer.showModal()">
+        <shop-icon name="bag"/>
+        @if (bag.count()) { <span>{{ bag.count() }}</span> }
+      </button>
+    </div>
+  </div>
+</header>
+
+<main>
+  @if (!slug()) {
+    <section class="hero">
+      <div class="library">
+        <img src="/assets/shop/library.webp" width="2172" height="724" alt="Franklin’s Junto and Daily Leonardo mugs in a sunlit library" fetchpriority="high">
+      </div>
+      <div class="wrap">
+        <h1>A mug is just<br>the beginning.</h1>
+        <p>Meet extraordinary minds. Discover new worlds.<br>Try a conversation for free.</p>
+        <div class="hero-actions">
+          <button class="btn primary" (click)="find('talk', finder)"><shop-icon name="mic"/>Start a conversation</button>
+          <a class="btn outlined" routerLink="/shop" fragment="collection">Shop the mugs</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap collection" id="collection" aria-labelledby="collection-heading">
+      <h2 class="ruled" id="collection-heading">Find your next conversation</h2>
+      <p class="deck">Try any experience for free. Take your favorite home.</p>
+      <div class="filters" role="group" aria-label="Filter mugs">
+        <a routerLink="/shop" fragment="collection" [attr.aria-current]="!category() ? 'true' : null">All ({{ mugs.length }})</a>
+        @for (topic of categories; track topic) {
+          <a routerLink="/shop" fragment="collection" [queryParams]="{category: topic}"
+             [attr.aria-current]="category() === topic ? 'true' : null">{{ topic }}</a>
+        }
+      </div>
+      <span class="sr-only" aria-live="polite">{{ filtered().length }} mugs</span>
+      <ng-container *ngTemplateOutlet="grid; context: {$implicit: filtered()}"/>
+    </section>
+  } @else if (product(); as item) {
+    <div class="wrap product">
+      <div class="product-nav">
+        <div class="crumbs">
+          <a routerLink="/shop" fragment="collection"><shop-icon name="left"/>All mugs</a>
+          <span>/</span>
+          <a routerLink="/shop" fragment="collection" [queryParams]="{category: item.category}">{{ item.category }}</a>
+        </div>
+        <div class="siblings">
+          @for (offset of [-1, 1]; track offset) {
+            @let sibling = adjacent(item, offset);
+            <a [routerLink]="['/shop', sibling.slug]" [attr.aria-label]="(offset === 1 ? 'Next mug, ' : 'Previous mug, ') + sibling.name"
+               [title]="sibling.name"><shop-icon [name]="offset === 1 ? 'right' : 'left'"/></a>
+          }
+        </div>
+      </div>
+      @for (mug of [item]; track mug.slug) {
+        <section class="detail">
+          <shop-mug-gallery [mug]="mug"/>
+          <div class="summary">
+            <div class="kicker">Illustrated ceramic mug</div>
+            <h1>{{ mug.name }}</h1>
+            <div class="price">{{ price / 100 | currency }} <small>USD</small></div>
+            <p class="story">{{ mug.story }}</p>
+            <div class="buy">
+              @let maximum = 99 - bag.quantity(mug);
+              @if (maximum > 0) {
+                <ng-container *ngTemplateOutlet="stepper; context: {$implicit: mug, count: quantity(), max: maximum}"/>
+                <button class="btn primary" (click)="add(mug, quantity(), drawer)">
+                  <shop-icon name="bag"/>Add to bag · {{ price * quantity() / 100 | currency }}
+                </button>
+              } @else {
+                <button class="btn primary" (click)="drawer.showModal()">View bag · 99 added</button>
+              }
+            </div>
+            <a class="btn trial" rel="nofollow" [routerLink]="['/boards', mug.boardId]" [queryParams]="{card: mug.cardId, lw_channel: 'online'}">
+              <shop-icon [name]="mug.narrated ? 'listen' : 'mic'"/> {{ mug.narrated ? 'Listen for free' : 'Try a free conversation' }}
+            </a>
+            <p class="scan-note">Scan the code on the back to {{ mug.narrated ? 'listen to the board' : 'start the conversation' }} on your phone.</p>
+            <div class="prompt">
+              <div class="kicker">{{ mug.narrated ? 'A question to consider' : 'Ask ' + mug.subject }}</div>
+              <p>“{{ mug.prompt }}”</p>
+            </div>
+            <details>
+              <summary>The mug and artwork<shop-icon name="plus"/></summary>
+              <p>White glazed ceramic with a rounded handle and a full-color illustration. {{ mug.artwork }}</p>
+              <p>The reverse carries the LivingWiki mark, a QR code and the name of your {{ mug.narrated ? 'first chapter' : 'conversation partner' }}.</p>
+            </details>
+            <details>
+              <summary>How the QR code works<shop-icon name="plus"/></summary>
+              <p>Point your phone’s camera at the code and open the link.
+                @if (mug.narrated) { Start with the narrated card “{{ mug.subject }}” and explore the rest of the board at your own pace. }
+                @else { Meet an AI portrayal of {{ mug.subject }}. You can try the experience above before ordering. }
+              </p>
+              <a rel="nofollow" [routerLink]="['/boards', mug.boardId]" [queryParams]="{view: 'cards', lw_channel: 'online'}">Explore Jim Walker’s board · {{ mug.board }} <shop-icon name="arrow"/></a>
+            </details>
+            <details>
+              <summary>Ordering and delivery<shop-icon name="plus"/></summary>
+              <p>Send your bag as an email request. Ask LivingWiki to confirm availability, capacity, care instructions, shipping costs and delivery dates before you pay. No payment is taken here.</p>
+            </details>
+          </div>
+        </section>
+      }
+      <section class="more">
+        <h2 class="ruled">More to explore</h2>
+        <ng-container *ngTemplateOutlet="grid; context: {$implicit: recommendations()}"/>
+      </section>
+    </div>
+  } @else {
+    <section class="missing wrap">
+      <h1>We couldn’t find this mug.</h1>
+      <a class="btn primary" routerLink="/shop">Shop all mugs</a>
+    </section>
+  }
+</main>
+
+<footer>
+  <p>Start a conversation. See where it takes you.</p>
+  <a routerLink="/" class="ruled">LivingWiki.com</a>
+</footer>
+
+<ng-template #grid let-items>
+  <div class="grid-mugs">
+    @for (mug of items; track mug.slug; let i = $index) {
+      <article class="card">
+        <a class="card-link" [routerLink]="['/shop', mug.slug]">
+          <div class="photo">
+            <img [src]="'/assets/shop/' + mug.slug + '.webp'" alt="" width="660" height="550" [loading]="i < 4 ? 'eager' : 'lazy'">
+            <shop-icon class="hint" name="zoom"/>
+          </div>
+          <h3>{{ mug.name }}</h3>
+        </a>
+        <div class="actions">
+          <a class="btn trial" rel="nofollow" [routerLink]="['/boards', mug.boardId]" [queryParams]="{card: mug.cardId, lw_channel: 'online'}"
+             [attr.aria-label]="(mug.narrated ? 'Listen to ' : 'Talk to ') + mug.subject + ' for free'">
+            <shop-icon [name]="mug.narrated ? 'listen' : 'mic'"/>{{ mug.narrated ? 'Listen' : 'Try Me' }} · Free
+          </a>
+          @if (bag.quantity(mug) < 99) {
+            <button class="btn outlined" (click)="add(mug, 1, drawer)" [attr.aria-label]="'Add ' + mug.name + ' to bag for $' + price / 100">
+              <shop-icon name="bag"/>{{ price / 100 | currency }}
+            </button>
+          } @else {
+            <button class="btn outlined" (click)="drawer.showModal()"><shop-icon name="bag"/>In bag</button>
+          }
+        </div>
+      </article>
+    }
+  </div>
+</ng-template>
+
+<ng-template #stepper let-mug let-count="count" let-max="max" let-inBag="inBag">
+  <div class="stepper" role="group" [attr.aria-label]="'Quantity of ' + mug.name">
+    <button aria-label="Decrease quantity" [disabled]="count <= 1"
+      (click)="inBag ? bag.set(mug, count - 1) : quantity.set(count - 1)"><shop-icon name="minus"/></button>
+    <output>{{ count }}</output>
+    <button aria-label="Increase quantity" [disabled]="count >= max"
+      (click)="inBag ? bag.set(mug, count + 1) : quantity.set(count + 1)"><shop-icon name="plus"/></button>
+  </div>
+</ng-template>
+
+<dialog #menu class="panel menu-panel" aria-label="Shop menu" (click)="$event.target === menu && menu.close()">
+  <div class="panel-body">
+    <div class="panel-title"><h2>LivingWiki Shop</h2><button class="icon" aria-label="Close menu" (click)="menu.close()"><shop-icon name="close"/></button></div>
+    <a routerLink="/shop" (click)="menu.close()">Shop all</a>
+    @for (topic of categories; track topic) {
+      <a routerLink="/shop" fragment="collection" [queryParams]="{category:topic}" (click)="menu.close()">{{ topic }}</a>
+    }
+    <a [routerLink]="signedIn() ? '/home' : '/create-account'" (click)="menu.close()">{{ signedIn() ? 'Home' : 'Join free' }}</a>
+  </div>
+</dialog>
+
+<dialog #finder class="finder" aria-labelledby="find-title" (click)="$event.target === finder && finder.close()">
+  <div class="panel-body">
+    @let talking = finderMode() === 'talk';
+    <div class="panel-title">
+      <h2 id="find-title">{{ talking ? 'Who would you like to meet?' : 'Search the collection' }}</h2>
+      <button class="icon" aria-label="Close" (click)="finder.close()"><shop-icon name="close"/></button>
+    </div>
+    @if (talking) { <p>Choose a free conversation with an AI portrayal.</p> }
+    <label>
+      <shop-icon name="search"/>
+      <input #search type="search" [value]="term()" (input)="term.set(search.value)"
+             (keydown.escape)="$event.preventDefault(); finder.close()"
+             placeholder="Search by mug, person or topic" aria-label="Search by mug, person or topic">
+    </label>
+    <div class="results">
+      @for (mug of results(); track mug.slug) {
+        <a (click)="finder.close()" [attr.rel]="talking ? 'nofollow' : null" [routerLink]="talking ? ['/boards', mug.boardId] : ['/shop', mug.slug]"
+           [queryParams]="talking ? {card: mug.cardId, lw_channel: 'online'} : {}">
+          <img [src]="'/assets/shop/' + mug.slug + '.webp'" alt="" width="72" height="60">
+          <span>{{ talking ? mug.subject : mug.name }}<small>{{ talking ? mug.name : mug.category }}</small></span>
+          <shop-icon [name]="talking ? 'mic' : 'arrow'"/>
+        </a>
+      } @empty {
+        <p role="status">No matches found. <button class="text-link" (click)="term.set('')">Clear search</button></p>
+      }
+    </div>
+  </div>
+</dialog>
+
+<dialog #drawer class="panel" aria-labelledby="bag-title" (click)="$event.target === drawer && drawer.close()">
+  <div class="panel-body">
+    <div class="panel-title"><h2 id="bag-title">Your bag ({{ bag.count() }})</h2>
+      <button class="icon" aria-label="Close bag" (click)="drawer.close()"><shop-icon name="close"/></button>
+    </div>
+    @if (bag.count()) {
+      <div class="bag-lines">
+        @for (item of bag.items(); track item.mug.slug) {
+          <div class="bag-line">
+            <a [routerLink]="['/shop', item.mug.slug]" (click)="drawer.close()">
+              <img [src]="'/assets/shop/' + item.mug.slug + '.webp'" width="108" height="90" [alt]="item.mug.name">
+            </a>
+            <div>
+              <div class="line"><strong>{{ item.mug.name }}</strong><span>{{ item.count * price / 100 | currency }}</span></div>
+              <div class="line">
+                <ng-container *ngTemplateOutlet="stepper; context: {$implicit:item.mug, count:item.count, inBag:true, max:99}"/>
+                <button class="text-link" (click)="bag.set(item.mug, 0)" [attr.aria-label]="'Remove ' + item.mug.name">Remove</button>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+      <div class="checkout">
+        <div class="line" aria-live="polite"><strong>Subtotal</strong><strong>{{ bag.subtotal() / 100 | currency }} USD</strong></div>
+        <p>Request availability and a shipping quote from {{ bag.address }}. Review the email before sending. No payment is taken here.</p>
+        <a class="btn primary" [href]="bag.request()"><shop-icon name="mail"/>Request order by email</a>
+        <button class="text-link" (click)="drawer.close()">Continue shopping</button>
+      </div>
+    } @else {
+      <div class="empty">
+        <shop-icon name="bag"/><h3>Your bag is empty</h3>
+        <a class="btn primary" routerLink="/shop" fragment="collection" (click)="drawer.close()">Explore the mugs</a>
+      </div>
+    }
+  </div>
+</dialog>

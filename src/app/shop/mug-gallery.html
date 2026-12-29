@@ -1,0 +1,85 @@
+<div class="stage">
+  @if (rotating()) {
+    <div class="spin" role="img" [attr.aria-label]="mug().name + ' rotated ' + frame() * 15 + ' degrees'"
+         [style.background-image]="'url(' + base() + '-turn.webp)'" [style.background-position]="framePosition()"
+         (pointerdown)="startRotation($event)" (pointermove)="rotate($event)"></div>
+  } @else {
+    <button class="picture" aria-label="Zoom in on mug" (pointermove)="inspect($event)"
+            (pointerleave)="lens.set(null)" (click)="expand(viewer, $event)">
+      <img [src]="preview(view())" [srcset]="preview(view()) + ' 660w, ' + image() + ' 1800w'"
+           sizes="(max-width: 800px) 92vw, (max-width: 1400px) 46vw, 675px"
+           [alt]="alt()" width="1800" height="1500" fetchpriority="high" draggable="false">
+      @if (lens(); as point) {
+        <span class="lens" [style.width.%]="100/lensScale" [style.height.%]="100/lensScale"
+              [style.left.%]="point.x * 100" [style.top.%]="point.y * 100"></span>
+      }
+    </button>
+    @if (lens(); as point) {
+      <div class="magnified" aria-hidden="true">
+        <img [src]="image()" alt="" [style.width.%]="100 * lensScale"
+             [style.left.%]="50 - point.x * lensScale * 100" [style.top.%]="50 - point.y * lensScale * 100">
+      </div>
+    }
+  }
+  <button class="expand" aria-label="View full screen" (click)="expand(viewer)"><shop-icon name="expand"/></button>
+</div>
+@if (rotating()) {
+  <div class="rotation">
+    <button aria-label="Rotate left" (click)="turn(-1)"><shop-icon name="left"/></button>
+    <input type="range" aria-label="Rotate mug" min="0" max="23" [value]="frame()"
+           [attr.aria-valuetext]="frame() * 15 + ' degrees'" (input)="frame.set(+$any($event.target).value)">
+    <button aria-label="Rotate right" (click)="turn(1)"><shop-icon name="right"/></button>
+    <output>{{ frame() * 15 }}°</output>
+  </div>
+} @else {
+  <div class="tip"><shop-icon name="zoom"/><span>Hover to zoom · Click to enlarge</span><span>Tap to zoom · Pinch and drag to explore</span></div>
+}
+<div class="thumbs" role="group" aria-label="Mug views">
+  @for (angle of views; track angle.id) {
+    <button [attr.aria-pressed]="!rotating() && view() === angle.id" (click)="select(angle.id)">
+      <img [src]="preview(angle.id)" width="96" height="80" alt="">
+      {{ angle.label }}
+    </button>
+  }
+  <button class="rotate" [attr.aria-pressed]="rotating()" (click)="rotating.set(!rotating()); lens.set(null)">
+    <span><shop-icon name="turn"/>360°</span>Rotate
+  </button>
+</div>
+
+<dialog #viewer aria-label="Enlarged mug" (close)="reset()" (keydown)="key($event)" (window:resize)="measure(viewer)">
+  <div class="lightbox">
+    <div class="toolbar">
+      <h2>{{ mug().name }}</h2>
+      <div class="scale">
+        <button aria-label="Zoom out" [disabled]="scale() <= 1" (click)="zoom(scale() - .5)"><shop-icon name="minus"/></button>
+        <button class="reset" aria-label="Reset zoom" (click)="reset()">{{ (scale() * 100).toFixed(0) }}%</button>
+        <button aria-label="Zoom in" [disabled]="scale() >= 4" (click)="zoom(scale() + .5)"><shop-icon name="plus"/></button>
+      </div>
+      <button aria-label="Close enlarged view" autofocus (click)="viewer.close()"><shop-icon name="close"/></button>
+    </div>
+    <div class="canvas">
+      <div class="viewport" [class.panning]="scale() > 1" (wheel)="wheel($event)"
+           (pointerdown)="start($event)" (pointermove)="move($event)" (pointerup)="end($event)" (pointercancel)="end($event)">
+        @if (viewer.open) {
+          @if (rotating()) {
+            <div class="spin" role="img" [attr.aria-label]="mug().name + ' rotated ' + frame() * 15 + ' degrees'"
+                 [style.background-image]="'url(' + base() + '-turn.webp)'" [style.background-position]="framePosition()"
+                 [style.transform]="transform()"></div>
+          } @else {
+            <img [src]="image()" [alt]="alt()" [style.transform]="transform()" width="1800" height="1500" draggable="false">
+          }
+        }
+      </div>
+    </div>
+    <div class="bottom">
+      <p>Scroll or pinch to zoom · Drag to pan · Tap the percentage to reset</p>
+      <div class="thumbs" role="group" aria-label="Enlarged views">
+        @for (angle of views; track angle.id) {
+          <button [attr.aria-pressed]="!rotating() && view() === angle.id" (click)="select(angle.id)">
+            <img [src]="preview(angle.id)" alt="" width="72" height="60">{{ angle.label }}
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+</dialog>

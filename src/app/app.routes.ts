@@ -48,6 +48,7 @@ export const routes: Routes = [
   { path: 'teams', loadComponent: () => import('./teams/teams').then(m => m.TeamsComponent), canActivate: [authGuard], title: $localize`My teams | LivingWiki` },
   { path: 'team/:slug', loadComponent: () => import('./teams/teams').then(m => m.TeamsComponent), title: $localize`Real estate team | LivingWiki` },
   { path: '', ...publicLandingPage },
+  { path: 'shop', loadChildren: () => import('./shop/shop').then(m => m.shopRoutes) },
   { path: 'public-wikis', ...publicLandingPage },
   { path: 'all-cities', component: PublicWikisComponent, title: $localize`All Cities | LivingWiki`, data: { directoryPage: true } },
   {

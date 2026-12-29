@@ -17,6 +17,15 @@ export const serverRoutes: ServerRoute[] = [
   { path: 'team/:slug', renderMode: RenderMode.Client },
   // Marketing / public pages can be prerendered
   { path: '', renderMode: RenderMode.Prerender },
+  { path: 'shop', renderMode: RenderMode.Prerender },
+  {
+    path: 'shop/:slug',
+    renderMode: RenderMode.Prerender,
+    async getPrerenderParams() {
+      const { mugs } = await import('./shop/catalog');
+      return mugs.map(({ slug }) => ({ slug }));
+    },
+  },
   { path: 'business', renderMode: RenderMode.Prerender },
   { path: 'business/claim', renderMode: RenderMode.Client },
   { path: 'business/:citySlug/:businessSlug/edit', renderMode: RenderMode.Client },

@@ -2056,3 +2056,7 @@ body:has(.boards-main--detail) app-kiwi .kiwi-launcher img {
 body:has(.boards-main--detail) app-kiwi .kiwi-launcher > span {
   display: none;
 }
+
+html:has(app-shop dialog[open]) {
+  overflow: hidden;
+}
