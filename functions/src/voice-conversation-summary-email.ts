@@ -1,5 +1,7 @@
 import { excerptLabels, recapExcerpt } from './recap-excerpt';
 import { visualRecapEmail } from './visual-recap-email';
+import { followUpSections } from './follow-up-email';
+import type { TalkingCardFollowUp } from './talking-card-follow-up';
 import { selectVisual } from './recap-selection';
 import { recapReturnPath, type RecapVisual } from './recap-visual';
 import { safeRecapHttpsUrl, type RealEstateTalkingCardRecapContext } from './real-estate-talking-card-recap';
@@ -55,6 +57,7 @@ export function buildVoiceConversationSummaryEmail(params: {
   source?: VoiceConversationSummarySource;
   summary: VoiceConversationSummary;
   visual?: RecapVisual;
+  followUp?: TalkingCardFollowUp;
   excerptOnly?: boolean;
   resources?: string[];
   excerpts?: {location:string;text:string}[];
@@ -80,9 +83,10 @@ export function buildVoiceConversationSummaryEmail(params: {
   const placeName = params.subjectName || params.cityName || params.atlasName || 'this wiki';
   const realEstate = isTalkingCard ? params.realEstate ?? null : null;
   const excerpt = params.excerptOnly && !realEstate ? excerptLabels(language) : null;
-  const subject = excerpt ? 'LivingWiki · ' + placeName.replace(/[\r\n]/g,' ') : copy(realEstate ? '{place} — conversation recap & agent contact'
+  const followUp = isTalkingCard && !realEstate && !excerpt ? params.followUp : undefined;
+  const subject = excerpt ? 'LivingWiki · ' + placeName.replace(/[\r\n]/g,' ') : copy(followUp ? 'Your conversation with {place} · LivingWiki' : realEstate ? '{place} — conversation recap & agent contact'
     : isTalkingCard ? 'Your Living Wiki conversation recap for {place}' : 'Your Living Wiki voice recap for {place}')
-    .replace('{place}', () => realEstate?.propertyTitle ?? placeName);
+    .replace('{place}', () => (followUp && params.talkingCardAvatar?.name || realEstate?.propertyTitle || placeName).replace(/[\r\n]/g,' '));
   const greetingName = params.recipientName || params.recipientEmail;
   const greeting = copy('Hi {name},');
   const safeContinueChatUrl = escapeHtml(params.continueChatUrl);
@@ -241,18 +245,27 @@ export function buildVoiceConversationSummaryEmail(params: {
     const action = excerpt?.action ?? (params.answerCardUrl ? open : resume);
     const notice = transcript.transcript && lead !== excerpt?.notice
       ? excerpt?.notice ?? copy('Conversation transcript attached') : '';
+    const translated = { ...visual, headline: title, lead, question, steps };
+    const sections = followUp && params.cardId && params.talkingCardAvatar ? followUpSections({
+      data: followUp, avatar: params.talkingCardAvatar, visual: translated,
+      boardUrl: params.continueChatUrl, cardId: params.cardId, recapUrl: params.answerCardUrl ? url : null,
+      language, copy,
+    }) : undefined;
+    const label = sections ? copy('Conversation follow-up') :
+      excerpt?.label ?? copy(reading ? 'Reading recap' : study ? 'Study recap' : isTalkingCard ? 'Conversation recap' : 'Voice recap');
     const html = visualRecapEmail({
-      subject, language, preheader: excerpt?.notice, label: excerpt?.label ?? copy(reading ? 'Reading recap' : study ? 'Study recap' : isTalkingCard ? 'Conversation recap' : 'Voice recap'),
-      context: excerpt && title === placeName ? 'LivingWiki' : placeName, visual: { ...visual, headline: title, lead, question, steps },
-      questionLabel: copy('A question to carry with you'), action, url, notice,
+      subject, language, preheader: sections ? title + ' · ' + lead.slice(0, 110) : excerpt?.notice, label, followUp: sections,
+      context: excerpt && title === placeName ? 'LivingWiki' : placeName, visual: { ...translated, lead: sections?.lead ?? lead },
+      questionLabel: copy('A question to carry with you'), action: sections?.action ?? action, url: sections?.url ?? url, notice,
       extraHtml: quotesHtml + scheduleActionHtml + additionalActionsHtml
         + (placeLinksHtml ? '<h2 style="font:normal 24px Georgia,serif;color:#173f34">' + htmlCopy('Places from your conversation') + '</h2>' + placeLinksHtml : '')
         + transcript.html,
       footerHtml: banner.html || sponsor.html,
     });
-    const plain = [excerpt?.label ?? greeting.replace('{name}', () => greetingName), title !== placeName && placeName, title, lead,
+    const main = sections ? [label, sections.text] : [excerpt?.label ?? greeting.replace('{name}', () => greetingName), title !== placeName && placeName, title, lead,
       steps.length ? steps.map((step, i) => (i + 1) + '. ' + step).join('\n') : question,
-      action + '\n' + url, notice, quotesText, scheduleText, additionalActionsText, placesText,
+      action + '\n' + url];
+    const plain = [...main, notice, quotesText, scheduleText, additionalActionsText, placesText,
       transcript.text, banner.text || sponsor.text].filter(Boolean).join('\n\n');
     return { subject, text: plain, html, transcript: transcript.transcript };
   }

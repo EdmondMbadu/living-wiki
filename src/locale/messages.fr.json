@@ -1,6 +1,16 @@
 {
   "locale": "fr",
   "translations": {
+    "recapNextMove": "Votre prochaine étape",
+    "recapCopyError": "Sélectionnez le texte du résumé pour le copier manuellement.",
+    "recapCopyTakeaway": "Copier le résumé",
+    "recapSaveWiki": "Enregistrer dans mon Wiki",
+    "recapSavedTo": "Résumé enregistré dans",
+    "recapDestination": "Choisissez un Wiki pour ce résumé",
+    "recapSelect": "Sélectionnez un Wiki",
+    "recapSourceNote": "Le résumé servira de source pour les réponses de ce Wiki.",
+    "recapSaveError": "Impossible d’enregistrer le résumé. Réessayez.",
+    "recapNoWiki": "Vous devez posséder un Wiki pour y enregistrer ce résumé.",
     "1001680708304794443": "Essayez un nom de lieu, un quartier, une banlieue ou une ville voisine...",
     "1002570909951608753": "Votre portrait, vos coordonnées et votre agence",
     "1003676623900544143": "villes",

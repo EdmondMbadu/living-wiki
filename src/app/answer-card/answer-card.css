@@ -172,6 +172,23 @@ h2 {
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
+.recap-framework { overflow-wrap: anywhere; }
+.recap-framework ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.recap-framework img {
+  padding: 4px;
+  background: #eef1e4;
+  border-radius: 8px;
+}
+.framework-example, .framework-next {
+  padding: 16px;
+  margin-top: 16px;
+  border-radius: 10px;
+  background: var(--surface);
+}
+.framework-example p { font: italic 1.12rem/1.5 Georgia, serif; }
+.framework-next { background: color-mix(in srgb, #e5b346 15%, var(--surface)); }
+.framework-actions { display: flex; flex-wrap: wrap; margin-top: 16px; gap: 10px; }
+.framework-actions button { flex: 1 1 175px; }
 .recap-section {
   margin-top: 34px;
 }

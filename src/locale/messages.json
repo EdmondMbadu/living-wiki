@@ -1,6 +1,16 @@
 {
   "locale": "en-US",
   "translations": {
+    "recapNextMove": "Your next move",
+    "recapCopyError": "Select the takeaway text to copy it manually.",
+    "recapCopyTakeaway": "Copy takeaway",
+    "recapSaveWiki": "Save to my Wiki",
+    "recapSavedTo": "Takeaway saved to",
+    "recapDestination": "Choose a Wiki for this takeaway",
+    "recapSelect": "Select a Wiki",
+    "recapSourceNote": "The takeaway will become a source for answers in this Wiki.",
+    "recapSaveError": "Couldn’t save the takeaway. Try again.",
+    "recapNoWiki": "You need a Wiki you own to save this takeaway.",
     "1001680708304794443": "Try a place name, neighborhood, suburb, or nearby town...",
     "1002570909951608753": "Your headshot, contact details and brokerage",
     "1003676623900544143": "cities",

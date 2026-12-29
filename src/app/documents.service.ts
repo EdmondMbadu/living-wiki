@@ -168,6 +168,16 @@ export class DocumentsService {
     });
   }
 
+  /** A confirmed destination is mandatory. Let the recap form handle failures and retries. */
+  async saveRecap(atlasId: string, cardId: string, text: string): Promise<void> {
+    const atlas = this.atlasService.atlases().find(item => item.id === atlasId);
+    if (!this.storage || !this.functions || !atlasId || !this.atlasService.isAtlasOwner(atlas) || !text.trim()) {
+      throw new Error('Cannot upload to the selected Wiki.');
+    }
+    const filename = 'LivingWiki-recap-' + cardId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 100) + '.txt';
+    await this.uploadSingleFile(new File([text], filename, { type: 'text/plain' }), atlasId);
+  }
+
   async uploadFiles(
     fileList: FileList | File[],
     options?: { atlasId?: string | null },

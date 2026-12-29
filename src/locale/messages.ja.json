@@ -1,6 +1,16 @@
 {
   "locale": "ja",
   "translations": {
+    "recapNextMove": "次の一歩",
+    "recapCopyError": "要点のテキストを選択して手動でコピーしてください。",
+    "recapCopyTakeaway": "要点をコピー",
+    "recapSaveWiki": "自分の Wiki に保存",
+    "recapSavedTo": "要点の保存先",
+    "recapDestination": "要点を保存する Wiki を選択してください",
+    "recapSelect": "Wiki を選択",
+    "recapSourceNote": "この要点は Wiki の回答の情報源になります。",
+    "recapSaveError": "要点を保存できませんでした。もう一度お試しください。",
+    "recapNoWiki": "要点を保存するには、ご自身が所有する Wiki が必要です。",
     "1001680708304794443": "場所名、地区名、郊外、または近隣の市町村名を入力してみてください...",
     "1002570909951608753": "顔写真、連絡先、所属会社",
     "1003676623900544143": "市町村",

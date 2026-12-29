@@ -1,4 +1,6 @@
 import { RecapLandscape } from '../recap-landscape';
+import { RecapWikiSave } from './recap-wiki-save';
+import { takeawayText } from '../../../functions/src/recap-takeaway';
 import { recapReturnPath } from '../../../functions/src/recap-visual';
 import { answerRecapParagraphs } from '../../../functions/src/answer-card-recap';
 import { isPlatformBrowser } from '@angular/common';
@@ -15,7 +17,7 @@ import { getPublicAppUrl } from '../firebase.config';
 
 @Component({
   selector: 'app-answer-card',
-  imports: [RecapLandscape, RouterLink, ThemeToggleComponent, ChatLocationMapComponent, CardProgress],
+  imports: [RecapLandscape, RecapWikiSave, RouterLink, ThemeToggleComponent, ChatLocationMapComponent, CardProgress],
   templateUrl: './answer-card.html',
   styleUrl: './answer-card.css',
 })
@@ -48,6 +50,35 @@ export class AnswerCardComponent {
   readonly liking = signal(false);
   readonly liked = signal(false);
   readonly creatingQuiz = signal(false);
+  readonly nextLabel = $localize`:@@recapNextMove:Your next move`;
+  readonly showDestination = signal(this.route.snapshot.queryParamMap?.get('save') === 'takeaway');
+  readonly signedIn = this.authService.isAuthenticated;
+  readonly copyStatus = signal('');
+  readonly takeaway = computed(() => {
+    const value = this.card()?.visual?.takeaway;
+    return value ? takeawayText(value, this.nextLabel) : '';
+  });
+
+  async copyTakeaway() {
+    if (!this.takeaway()) return;
+    const ok = await this.copyShareText(this.takeaway());
+    this.copyStatus.set(ok ? this.templateText.message3 : $localize`:@@recapCopyError:Select the takeaway text to copy it manually.`);
+  }
+
+  async chooseWiki() {
+    const card = this.card();
+    if (!card || !this.takeaway()) return;
+    if (!this.signedIn()) {
+      const resume = this.resume();
+      const path = resume ? resume.path + (resume.params ? '?card=' + resume.params.card : '') : '';
+      const redirectTo = this.router.serializeUrl(this.router.createUrlTree(['/answer-card', card.id], {
+        queryParams: { save: 'takeaway' }, fragment: path ? 'resume=' + path : undefined,
+      }));
+      await this.router.navigate(['/sign-in'], { queryParams: { redirectTo } });
+      return;
+    }
+    this.showDestination.set(true);
+  }
 
   // Angular has already decoded the fragment. Do not carry it into the share URL.
   readonly resume = computed(() => {
@@ -323,15 +354,15 @@ export class AnswerCardComponent {
     }
   }
 
-  private async copyShareText(text: string): Promise<void> {
+  private async copyShareText(text: string): Promise<boolean> {
     if (!this.isBrowser) {
-      return;
+      return false;
     }
 
     if (navigator.clipboard?.writeText) {
       try {
         await navigator.clipboard.writeText(text);
-        return;
+        return true;
       } catch {
         // Fall through for browsers that expose Clipboard API but deny this call.
       }
@@ -344,8 +375,13 @@ export class AnswerCardComponent {
     textarea.style.opacity = '0';
     document.body.appendChild(textarea);
     textarea.select();
-    document.execCommand('copy');
-    textarea.remove();
+    try {
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      textarea.remove();
+    }
   }
 
   private copyPlatformLabel(platform: string): string {

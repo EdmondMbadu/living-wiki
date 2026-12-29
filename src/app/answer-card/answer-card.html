@@ -64,7 +64,39 @@
             }
           </header>
 
-          @if (card.keyFacts.length) {
+          @if (card.visual?.takeaway; as framework) {
+            <section class="recap-takeaways recap-framework" aria-labelledby="recap-takeaways-title">
+              <h2 dir="auto" id="recap-takeaways-title">{{ framework.title }}</h2>
+              <ol>
+                @for (item of framework.items; track $index) {
+                  <li>
+                    <img [src]="'/assets/recaps/icons/' + item.icon + '.png'" alt="" width="36" height="36">
+                    <div><strong dir="auto">{{ item.label }}</strong><p dir="auto">{{ item.text }}</p></div>
+                  </li>
+                }
+              </ol>
+              @if (framework.example; as example) {
+                <div class="framework-example"><strong dir="auto">{{ example.label }}</strong><p dir="auto">{{ example.text }}</p></div>
+              }
+              <div class="framework-next"><strong>{{ nextLabel }}</strong><p dir="auto">{{ framework.next }}</p></div>
+              <div class="framework-actions">
+                <button type="button" class="answer-card-action" (click)="copyTakeaway()">
+                  <span class="material-symbols-outlined" aria-hidden="true">content_copy</span>
+                  <span i18n="@@recapCopyTakeaway">Copy takeaway</span>
+                </button>
+                @if (!showDestination() || !signedIn()) {
+                  <button type="button" class="answer-card-action answer-card-action--primary" (click)="chooseWiki()">
+                    <span class="material-symbols-outlined" aria-hidden="true">bookmark_add</span>
+                    <span i18n="@@recapSaveWiki">Save to my Wiki</span>
+                  </button>
+                }
+              </div>
+              <p role="status">{{ copyStatus() }}</p>
+              @if (showDestination() && signedIn()) {
+                <app-recap-wiki-save [cardId]="card.id" [text]="takeaway()" (cancel)="showDestination.set(false)" />
+              }
+            </section>
+          } @else if (card.keyFacts.length) {
             <section class="recap-takeaways" aria-labelledby="recap-takeaways-title">
               <h2 id="recap-takeaways-title" i18n="@@recapGlance">At a glance</h2>
               <ol>

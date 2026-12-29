@@ -44,6 +44,25 @@ describe('shared card Live route', () => {
     return component;
   }
 
+  it('only opens panel setup once after a signed-in board has loaded and the panel invitation is visible', () => {
+    const c = harness('', []);
+    Object.assign(c, {
+      requestedPanel: signal(true), panelInvite: signal(null), authService: { initialized: signal(true) },
+      isSignedIn: signal(true), boardRouteLoadReady: signal(false), panelRoster: signal([{},{}]),
+      openPanel: jasmine.createSpy('setup'), router: {navigate:jasmine.createSpy('consume')},
+    });
+    c.syncPanelInvite();
+    c.boardRouteLoadReady.set(true);
+    c.syncPanelInvite();
+    expect(c.openPanel).not.toHaveBeenCalled();
+    c.panelInvite.set({nativeElement: document.createElement('button')});
+    c.syncPanelInvite();
+    c.syncPanelInvite();
+    expect(c.openPanel).toHaveBeenCalledOnceWith(c.selectedBoard());
+    expect(c.router.navigate).toHaveBeenCalledTimes(1);
+    expect(c.openTalkingCardConversation).not.toHaveBeenCalled();
+  });
+
   it('selects the exact narrated card before starting its voice', () => {
     const component = harness('second', [
       { id: 'first', title: 'First' },

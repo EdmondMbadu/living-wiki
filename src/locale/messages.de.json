@@ -1,6 +1,16 @@
 {
   "locale": "de",
   "translations": {
+    "recapNextMove": "Dein nächster Schritt",
+    "recapCopyError": "Markiere den Text der Zusammenfassung, um ihn manuell zu kopieren.",
+    "recapCopyTakeaway": "Zusammenfassung kopieren",
+    "recapSaveWiki": "In meinem Wiki speichern",
+    "recapSavedTo": "Zusammenfassung gespeichert in",
+    "recapDestination": "Wähle ein Wiki für diese Zusammenfassung aus",
+    "recapSelect": "Wiki auswählen",
+    "recapSourceNote": "Die Zusammenfassung wird als Quelle für Antworten in diesem Wiki verwendet.",
+    "recapSaveError": "Die Zusammenfassung konnte nicht gespeichert werden. Versuche es erneut.",
+    "recapNoWiki": "Du brauchst ein eigenes Wiki, um diese Zusammenfassung zu speichern.",
     "1001680708304794443": "Versuchen Sie einen Ortsnamen, Nachbarschaft, Vorort oder nahe gelegene Stadt ...",
     "1002570909951608753": "Ihr Porträt, Ihre Kontaktdaten und Ihr Maklerbüro",
     "1003676623900544143": "Städte",

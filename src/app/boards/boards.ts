@@ -31,7 +31,7 @@ import { canonicalCardNarration, withSavedNarration, invalidatedNarrationMedia }
 import { isPlatformBrowser } from '@angular/common';
 import { boardCoverPhotoUrl, stablePlacePhotoUrl } from '../place-photo';
 import { PlacePhotoDirective } from '../place-photo.directive';
-import { AfterViewInit, Component, computed, effect, ElementRef, HostListener, inject, input, output, LOCALE_ID, OnDestroy, PLATFORM_ID, signal, untracked, ViewChild, type WritableSignal } from '@angular/core';
+import { AfterViewInit, Component, computed, effect, ElementRef, HostListener, inject, input, output, LOCALE_ID, OnDestroy, PLATFORM_ID, signal, untracked, viewChild, ViewChild, type WritableSignal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, Meta, type SafeResourceUrl } from '@angular/platform-browser';
@@ -2661,6 +2661,28 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
   readonly boardSoulTarget = computed(() => this.soulTarget(this.originalSelectedBoard()));
   readonly settingsSoulTarget = computed(() => this.soulTarget(this.boardSettingsBoard(), true));
   readonly panelBoard = signal('');
+  private readonly panelInvite = viewChild<ElementRef<HTMLButtonElement>>('panelInvite');
+  private readonly requestedPanel = signal(false);
+  private syncPanelInvite(): void {
+    if (!this.isBrowser || !this.requestedPanel() || !this.boardRouteLoadReady() ||
+        !this.authService.initialized() || this.requestedCardId()) return;
+    const board = this.selectedBoard();
+    const button = this.panelInvite()?.nativeElement;
+    if (!board || !button || this.panelRoster().length < 2 || this.panelRoster().length > 100) return;
+    this.requestedPanel.set(false);
+    if (!this.isSignedIn()) {
+      // Leave the sign-in choice with the guest. The same URL restores setup after sign-in.
+      window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+        if (!button.isConnected || board.id !== this.selectedBoard()?.id) return;
+        button.focus({ preventScroll: true });
+        button.scrollIntoView({ block: 'center' });
+      }));
+      return;
+    }
+    // This only opens setup. The moderator still has to press Start in the room.
+    untracked(() => this.openPanel(board));
+    void this.router.navigate([], {relativeTo: this.route, queryParams: {panel: null}, queryParamsHandling: 'merge', replaceUrl: true});
+  }
   readonly panelRoster = computed(() => {
     const board = this.originalSelectedBoard();
     if (!board || board.teamDraft || this.teamContextId() ||
@@ -4363,7 +4385,9 @@ export class BoardsComponent implements AfterViewInit, OnDestroy {
         void this.router.navigate([], {relativeTo:this.route, queryParams:{community:null}, queryParamsHandling:'merge', replaceUrl:true});
       });
     });
+    effect(() => this.syncPanelInvite());
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      this.requestedPanel.set(params.get('panel') === 'setup' && params.get('view') === 'cards' && !params.get('card'));
       this.requestedCommunity.set(params.get('community'));
       this.boardAnalytics.refreshSharingEntry();
       this.requestedVoiceCreditCard.set(params.get('voiceCard'));

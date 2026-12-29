@@ -2138,7 +2138,7 @@
 
           <div class="board-conversation-actions" [class.with-soul]="!!boardSoulTarget()">
           @if (panelRoster().length >= 2) {
-            <button type="button" class="board-panel-invite" (click)="openPanel(board)"
+            <button #panelInvite type="button" class="board-panel-invite" (click)="openPanel(board)"
               [attr.aria-haspopup]="isSignedIn() ? 'dialog' : null">
               <span class="panel-faces" aria-hidden="true">
                 @for (person of panelPreview(); track person.cardId) {

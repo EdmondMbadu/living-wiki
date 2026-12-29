@@ -1,6 +1,16 @@
 {
   "locale": "it",
   "translations": {
+    "recapNextMove": "Il tuo prossimo passo",
+    "recapCopyError": "Seleziona il testo del riepilogo per copiarlo manualmente.",
+    "recapCopyTakeaway": "Copia riepilogo",
+    "recapSaveWiki": "Salva nel mio Wiki",
+    "recapSavedTo": "Riepilogo salvato in",
+    "recapDestination": "Scegli un Wiki per questo riepilogo",
+    "recapSelect": "Seleziona un Wiki",
+    "recapSourceNote": "Il riepilogo verrà usato come fonte per le risposte di questo Wiki.",
+    "recapSaveError": "Impossibile salvare il riepilogo. Riprova.",
+    "recapNoWiki": "Per salvare questo riepilogo devi possedere un Wiki.",
     "1001680708304794443": "Prova un nome di luogo, quartiere, periferia, o città vicina...",
     "1002570909951608753": "La tua testata, i dettagli di contatto e la intermediazione",
     "1003676623900544143": "Città",

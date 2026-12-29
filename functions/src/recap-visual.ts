@@ -1,3 +1,5 @@
+import { readTakeaway, type RecapTakeaway } from './recap-takeaway';
+
 /** Shared by the email renderer and the two web views. Never accept arbitrary image URLs. */
 export const recapThemes = [
   'literature',
@@ -19,6 +21,7 @@ export type RecapVisual = {
   lead: string;
   question: string;
   steps: string[];
+  takeaway?: RecapTakeaway;
 };
 
 export function isRecapArt(value: unknown): value is string {
@@ -45,8 +48,10 @@ export function readVisual(value: unknown): RecapVisual | null {
         .map((s) => clean(s, 128))
         .filter(Boolean)
     : [];
+  const takeaway = readTakeaway(v.takeaway);
   return {
     art: v.art,
+    ...(takeaway && { takeaway }),
     ...(variant && { variant }),
     headline: clean(v.headline, 110),
     lead: clean(v.lead, 380),

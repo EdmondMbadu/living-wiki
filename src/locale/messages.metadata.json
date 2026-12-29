@@ -1,4 +1,44 @@
 {
+  "recapNextMove": {
+    "source": "Your next move",
+    "file": "src/app/answer-card/answer-card.ts"
+  },
+  "recapCopyError": {
+    "source": "Select the takeaway text to copy it manually.",
+    "file": "src/app/answer-card/answer-card.ts"
+  },
+  "recapCopyTakeaway": {
+    "source": "Copy takeaway",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapSaveWiki": {
+    "source": "Save to my Wiki",
+    "file": "src/app/answer-card/answer-card.html"
+  },
+  "recapSavedTo": {
+    "source": "Takeaway saved to",
+    "file": "src/app/answer-card/recap-wiki-save.ts"
+  },
+  "recapDestination": {
+    "source": "Choose a Wiki for this takeaway",
+    "file": "src/app/answer-card/recap-wiki-save.ts"
+  },
+  "recapSelect": {
+    "source": "Select a Wiki",
+    "file": "src/app/answer-card/recap-wiki-save.ts"
+  },
+  "recapSourceNote": {
+    "source": "The takeaway will become a source for answers in this Wiki.",
+    "file": "src/app/answer-card/recap-wiki-save.ts"
+  },
+  "recapSaveError": {
+    "source": "Couldn’t save the takeaway. Try again.",
+    "file": "src/app/answer-card/recap-wiki-save.ts"
+  },
+  "recapNoWiki": {
+    "source": "You need a Wiki you own to save this takeaway.",
+    "file": "src/app/answer-card/recap-wiki-save.ts"
+  },
   "1001680708304794443": {
     "source": "Try a place name, neighborhood, suburb, or nearby town...",
     "file": "src/app/city-places/city-places.html"

@@ -226,6 +226,81 @@ test('sponsor speech uses server-approved text and rechecks board/card access be
   }
 });
 
+test('follow-up uses only accessible same-board guides, keeps the note and unlisted links private, and handles translation outages', async t => {
+  const gemini = require('./lib/gemini');
+  const translation = require('./lib/board-translation-provider');
+  const mail = require('@sendgrid/mail');
+  const previousKey = process.env.SENDGRID_API_KEY;
+  process.env.SENDGRID_API_KEY = 'SG.local.fixture';
+  t.after(() => {
+    if (previousKey === undefined) delete process.env.SENDGRID_API_KEY;
+    else process.env.SENDGRID_API_KEY = previousKey;
+  });
+  const peer = id => ({ id, title: id, conversation: {provider:'atlas', atlasId:'followup-' + id} });
+  const cards = [
+    card, peer('franklin'), peer('ada'), { ...peer('ada'),id:'duplicate' },
+    { ...peer('optout'), conversation:{...peer('optout').conversation, transfer:{enabled:false}} },
+    { ...peer('hidden'), authorOnly:true, relatedCards:[peer('nested')] },
+    { ...peer('event'), conversation:{...peer('event').conversation,event:{}} },
+    peer('private'), peer('disabled'), peer('gone'),
+  ];
+  const ids = ['franklin','ada','optout','hidden','nested','event','private','disabled'];
+  const slug = 'followup-private-group';
+  await db.doc('boards/' + boardId).set({ ...board, title:'Unlisted group', custom_slug:slug, visibility:'unlisted', cards });
+  await Promise.all(ids.map(id => db.doc('atlases/followup-' + id).set({
+    user_id: id === 'private' ? 'another-owner' : board.owner_user_id, disabled:id === 'disabled',
+    chat_guide:{ name:id, image_url:'https://example.test/' + id + '.jpg', system_prompt:'private prompt' },
+  })));
+  const saved = [];
+  t.after(async () => {
+    await Promise.all([...ids.map(id => db.doc('atlases/followup-' + id)), ...saved].map(ref => ref.delete()));
+    await db.doc('boards/' + boardId).set(board);
+  });
+  const sent = [];
+  t.mock.method(mail, 'send', async m => { sent.push(m); return [{ statusCode:202, headers:{} }]; });
+  t.mock.method(gemini, 'extractMappableLocations', async () => []);
+  const takeaway = {title:'Test an idea',next:'Ask a customer.',items:['Purpose','People','Pain','Proof'].map(label => ({
+    label, text:label + ' in context.',icon:'target',
+  }))};
+  let context;
+  t.mock.method(gemini, 'generateVoiceConversationRecap', async input => {
+    context = input.followUp;
+    return { title:'Which customers?', summary:'Choose a group.', contextual_answer:'Study their needs.',
+      key_questions:[], useful_takeaways:['Test your idea'], suggested_places:[],
+      followUp:{ topic:'Strategy', note:'Private recipient note',takeaway,
+        recommendations:[{position:2,reason:'Measure demand.'},{position:1,reason:'Try an experiment.'},{position:3,reason:'Missing choice.'}] } };
+  });
+  let outage = false;
+  t.mock.method(translation, 'translateRecapEmailTextSegments', async parts => {
+    if (outage) throw Error('offline');
+    return parts.map(p => ({ ...p, text:'FR ' + p.text }));
+  });
+  const { sendVoiceConversationSummary, getAnswerCard } = require('./lib/index');
+  const request = { data:{ ...target,atlasId,source:'talking_card',language:'fr',recipientEmail:'guest@example.test',
+    anonymousVisitorId:'visitor_followup_12345678', advisors:[{name:'forged'}], transcript:[
+      {role:'user',text:'A private visitor message'}, {role:'agent',text:'A private response'},
+    ] } };
+  const result = await sendVoiceConversationSummary.run(request);
+  saved.push(db.doc('answer_cards/' + result.answerCardId),db.doc('voice_conversation_summaries/' + result.summaryId));
+  assert.deepEqual(context.advisors.map(a => a.name),['franklin','ada']);
+  assert.doesNotMatch(JSON.stringify(context), /private prompt|followup-ada|example.test/);
+  assert.match(sent[0].html,/FR Private recipient note/);
+  assert.match(sent[0].html,/FR Proof/);
+  assert.match(sent[0].html,/fr\/boards\/followup-private-group\?card=ada&amp;contentLang=fr/);
+  assert.match(sent[0].html,/panel=setup/);
+  assert.doesNotMatch(sent[0].html,/forged|Missing choice|card=disabled|card=private|card=optout/);
+  const publicCard = (await getAnswerCard.run({data:{cardId:result.answerCardId}})).card;
+  assert.equal(publicCard.visual.takeaway.items[3].label,'FR Proof');
+  assert.doesNotMatch(JSON.stringify(publicCard), /Private recipient|private visitor|guest@example|Unlisted group|followup-private-group|Measure demand|#resume|franklin/);
+  outage = true;
+  const offline = await sendVoiceConversationSummary.run(request);
+  saved.push(db.doc('voice_conversation_summaries/' + offline.summaryId));
+  assert.equal(offline.answerCardId,null);
+  assert.match(sent[1].html,/Extrait de la conversation/);
+  assert.doesNotMatch(sent[1].html,/Private recipient|panel=setup/);
+  assert.equal(sent.length,2);
+});
+
 test('recap email includes the saved acknowledgement exactly once even when the AI summary omits it', async () => {
   const gemini = require('./lib/gemini');
   const mail = require('@sendgrid/mail');

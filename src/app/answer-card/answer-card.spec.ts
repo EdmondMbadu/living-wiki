@@ -5,6 +5,8 @@ import type { AnswerCardItem, MappableLocation } from '../atlas.models';
 import { AnswerCardService } from '../answer-card.service';
 import { AnswerQuizService } from '../answer-quiz.service';
 import { AuthService } from '../auth.service';
+import { AtlasService } from '../atlas.service';
+import { DocumentsService } from '../documents.service';
 import { ChatLocationMapComponent } from '../chat-location-map/chat-location-map';
 import { AnswerCardComponent } from './answer-card';
 
@@ -33,9 +35,27 @@ const card: AnswerCardItem = {
 describe('Universal answer recaps', () => {
   let api: any;
   let quiz: any;
+  let saveRecap: jasmine.Spy;
+  const followUp: AnswerCardItem = {
+    ...card, question: '',
+    visual: {
+      art: 'business-07', headline: card.title, lead: card.subtitle, steps: [], question: '',
+      takeaway: {
+        title: 'Test demand',
+        items: [
+          {label:'Purpose', text:'Offer a fresh approach.', icon:'target'},
+          {label:'People', text:'Look for stalled sales.', icon:'people'},
+          {label:'Pain', text:'Investigate the old pitch.', icon:'mountain'},
+          {label:'Proof', text:'Test a new approach.', icon:'flask'},
+        ],
+        example: {label:'Draft', text:'Help founders find new customers.'}, next:'Interview three founders.',
+      },
+    },
+  };
   const signedIn = signal(true);
   beforeEach(async () => {
     signedIn.set(true);
+    saveRecap = jasmine.createSpy('saveRecap').and.resolveTo();
     api = {
       getAnswerCard: jasmine.createSpy('get').and.resolveTo({ ...card }),
       likeAnswerCard: jasmine.createSpy('like').and.resolveTo({ liked: true, likeCount: 3 }),
@@ -55,6 +75,11 @@ describe('Universal answer recaps', () => {
         { provide: AnswerCardService, useValue: api },
         { provide: AnswerQuizService, useValue: quiz },
         { provide: AuthService, useValue: { isAuthenticated: signedIn } },
+        { provide: DocumentsService, useValue: { saveRecap } },
+        { provide: AtlasService, useValue: {
+          isLoading: signal(false), isAtlasOwner: (wiki: any) => wiki.id === 'mine',
+          atlases: signal([{id:'mine', name:'Ideas', is_public:true},{id:'other', name:'Shared Wiki'}]),
+        } },
       ],
     })
       .overrideComponent(AnswerCardComponent, {
@@ -71,6 +96,82 @@ describe('Universal answer recaps', () => {
     f.detectChanges();
     return f;
   }
+  it('copies all four items and the draft, and only uploads after an owned Wiki is confirmed', async () => {
+    const f = await render(followUp);
+    const c = f.componentInstance;
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('.recap-framework li').length).toBe(4);
+    const copy = spyOn<any>(c, 'copyShareText').and.resolveTo(true);
+    await c.copyTakeaway();
+    expect(copy).toHaveBeenCalledWith(c.takeaway());
+    expect(c.takeaway()).toContain('4. Proof');
+    expect(c.takeaway()).toContain('Help founders find new customers.');
+    expect(c.takeaway()).toContain('Interview three founders.');
+    expect(c.takeaway()).not.toContain('resume=');
+    await c.chooseWiki();
+    f.detectChanges();
+    const select = el.querySelector('select')!;
+    expect(select.options.length).toBe(2);
+    expect(select.textContent).toContain('Ideas · Public');
+    expect(el.textContent).not.toContain('Shared Wiki');
+    const confirm = el.querySelector<HTMLButtonElement>('.confirm')!;
+    expect(confirm.disabled).toBeTrue();
+    select.value = 'mine';
+    select.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    expect(saveRecap).not.toHaveBeenCalled();
+    saveRecap.and.rejectWith(new Error('retry'));
+    confirm.click();
+    await f.whenStable();
+    f.detectChanges();
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('Try again');
+    saveRecap.and.resolveTo();
+    confirm.click();
+    confirm.click();
+    await f.whenStable();
+    f.detectChanges();
+    expect(saveRecap.calls.count()).toBe(2);
+    expect(saveRecap).toHaveBeenCalledWith('mine', card.id, c.takeaway());
+    expect(el.textContent).toContain('Takeaway saved to Ideas');
+    f.destroy();
+  });
+
+  it('returns guests to the save picker after sign-in and never appends a board to shared URLs', async () => {
+    signedIn.set(false);
+    Object.assign(TestBed.inject(ActivatedRoute).snapshot, {fragment:'resume=/boards/group?card=guide'});
+    const f = await render(followUp);
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    await f.componentInstance.chooseWiki();
+    const redirectTo = navigate.calls.mostRecent().args[1]?.queryParams?.['redirectTo'];
+    expect(redirectTo).toContain('/answer-card/' + card.id + '?save=takeaway');
+    expect(decodeURIComponent(redirectTo)).toContain('#resume=/boards/group?card=guide');
+    expect(f.componentInstance.shareUrl()).not.toContain('group');
+    expect(saveRecap).not.toHaveBeenCalled();
+    f.destroy();
+  });
+
+  it('checks ownership again before uploading a plain text source to the chosen Wiki', async () => {
+    const uploadSingleFile = jasmine.createSpy('uploadSingleFile').and.resolveTo();
+    const documents: DocumentsService = Object.assign(Object.create(DocumentsService.prototype), {
+      storage: {}, functions: {}, uploadSingleFile,
+      atlasService: {
+        atlases: () => [{ id: 'mine' }, { id: 'other' }],
+        isAtlasOwner: (wiki?: { id: string }) => wiki?.id === 'mine',
+      },
+    });
+    const text = 'A draft\n\nInterview three founders. 明日';
+    await expectAsync(documents.saveRecap('other', card.id, text)).toBeRejected();
+    await expectAsync(documents.saveRecap('removed', card.id, text)).toBeRejected();
+    await expectAsync(documents.saveRecap('mine', card.id, '   ')).toBeRejected();
+    expect(uploadSingleFile).not.toHaveBeenCalled();
+    await documents.saveRecap('mine', '../a?b', text);
+    expect(uploadSingleFile).toHaveBeenCalledOnceWith(jasmine.any(File), 'mine');
+    const file = uploadSingleFile.calls.mostRecent().args[0] as File;
+    expect(file.type).toBe('text/plain');
+    expect(file.name).toBe('LivingWiki-recap-ab.txt');
+    expect(await file.text()).toBe(text);
+  });
+
   it('uses the actual subject and readable saved content without a city-specific identity', async () => {
     const f = await render();
     const el: HTMLElement = f.nativeElement;

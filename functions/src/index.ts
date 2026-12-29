@@ -6,6 +6,8 @@ export { refreshRecapArtwork } from './recap-art-library';
 import { libraryVisual } from './recap-art-library';
 import { selectVisual } from './recap-selection';
 import { readVisual, type RecapVisual } from './recap-visual';
+import { localizeTakeaway } from './recap-takeaway';
+import { followUpDirectory, followUpEnabled, selectedAdvisors, type FollowUpDirectory } from './talking-card-follow-up';
 export { mastermindReview, runMastermindJob, maintainMastermindReviews } from './mastermind-functions';
 import { mastermindVoiceContext, registerMastermindVoice } from './mastermind-functions';
 export { syncCommunitySummaryCards } from './community-summary';
@@ -18983,6 +18985,7 @@ function getPublicChatVisitorContext(request: {
 }
 
 type TalkingCardSummaryContext = {
+  followUp: { board: Record<string, unknown>; direct: boolean; image: string | null } | null;
   sponsorship: Sponsorship | null;
   boardId: string;
   boardTitle: string;
@@ -19107,7 +19110,12 @@ async function loadTalkingCardSummaryContext(params: {
   const routeKey = isPublic
     ? publicBoardRouteKey(target.boardId, board.custom_slug)
     : target.boardId;
+  const realEstate = buildRealEstateTalkingCardRecapContext(board, card);
   return {
+    followUp: !realEstate && followUpEnabled(target.boardId, conversation) ? {
+      board, direct: cards.includes(card) && !card.authorOnly && !card.hidden && !card.archived && !card.deleted,
+      image: safeRecapHttpsUrl(card.imageUrl),
+    } : null,
     boardId: target.boardId,
     boardTitle,
     cardId: target.cardId,
@@ -19115,7 +19123,7 @@ async function loadTalkingCardSummaryContext(params: {
     boardUrl: `${publicAppUrl}/boards/${encodeURIComponent(routeKey)}`,
     sponsorship: resolveSponsorship(board['sponsorship'], conversation?.['sponsorship']),
     actions: talkingCardSummaryActions(conversation?.actions),
-    realEstate: buildRealEstateTalkingCardRecapContext(board, card),
+    realEstate,
   };
 }
 
@@ -19201,6 +19209,7 @@ export const sendVoiceConversationSummary = onCall(
         ? talkingCardGuide.name.trim().slice(0, 140)
         : atlasName,
       imageUrl: safeRecapHttpsUrl(talkingCardGuide?.image_url)
+        ?? talkingCardContext?.followUp?.image
         ?? safeRecapHttpsUrl(atlas?.logo_url),
     } : null;
     const subjectName = talkingCardContext?.realEstate?.propertyTitle
@@ -19210,7 +19219,24 @@ export const sendVoiceConversationSummary = onCall(
     const continueChatUrl = talkingCardContext?.boardUrl
       ?? (atlasSlug ? `${publicAppUrl}/chat/${encodeURIComponent(atlasSlug)}` : publicAppUrl);
     const cityHint = [cityName, regionName].filter(Boolean).join(', ') || null;
+    const followUp = talkingCardContext?.followUp;
+    let directory: FollowUpDirectory = { advisors: [], panel: false };
+    if (followUp?.direct && talkingCardContext && atlasId) {
+      // Advisor discovery is optional. Bound its latency independently of synthesis.
+      const questions = transcript.filter(t => t.role === 'user').map(t => t.text).join(' ').slice(-2400);
+      directory = await withinMemoryBudget(
+        followUpDirectory(followUp.board, talkingCardContext.cardId, atlasId, talkingCardAvatar?.name || subjectName, questions), 2000,
+      ).catch(() => {
+        logger.warn('Recap advisor lookup unavailable. Sending without recommendations.');
+        return null;
+      }) ?? directory;
+    }
     const recap = await generateVoiceConversationRecap({
+      ...(followUp && { followUp: {
+        guide: talkingCardAvatar?.name || subjectName,
+        multipleGuides: transcript.some(t => t.role === 'agent' && /^\[[^\]]+\] /.test(t.text)),
+        advisors: directory.advisors.map(({ name, detail }) => ({ name, detail })),
+      } }),
       atlasName,
       cityHint,
       subjectName,
@@ -19295,7 +19321,14 @@ export const sendVoiceConversationSummary = onCall(
     const visual = realEstate || excerptOnly ? undefined : recap.visual ?? selectVisual({
       headline: summary.title, lead: summary.summary,
     }, subjectName + ' ' + summary.title);
+    if (visual && followUp && recap.followUp?.takeaway) visual.takeaway = recap.followUp.takeaway;
     const emailDetails = {
+      followUp: followUp && talkingCardContext && visual ? {
+        boardTitle: talkingCardContext.boardTitle, direct: followUp.direct,
+        topic: recap.followUp?.topic || '', note: recap.followUp?.note || '',
+        advisors: selectedAdvisors(directory, recap.followUp?.recommendations),
+        panel: directory.panel,
+      } : undefined,
       visual, excerptOnly, excerpts, cardId: talkingCardContext?.cardId,
       recipientEmail, recipientName, atlasName, cityName, subjectName, source, summary,
       resources: recap.resources,
@@ -19304,7 +19337,7 @@ export const sendVoiceConversationSummary = onCall(
       realEstate, talkingCardAvatar, sponsorship: sponsorTracking?.sponsor ?? talkingCardContext?.sponsorship ?? null,
       transcriptTurns: transcript.map(turn => ({ role: turn.role === 'user' ? 'user' as const : 'assistant' as const, text: turn.text })),
     };
-    const createAnswerCard = request.data?.createAnswerCard !== false && !recap.fallback;
+    let createAnswerCard = request.data?.createAnswerCard !== false && !recap.fallback;
     // Collect the recap link labels before creating an answer card so translation failures leave no orphaned card.
     const highlights = recap.useful_takeaways.slice(0, 3);
     const copy = excerptOnly ? (source: string) => source : await prepareRecapEmailCopy(emailLanguage, translate => {
@@ -19317,6 +19350,13 @@ export const sendVoiceConversationSummary = onCall(
       }, emailLanguage, translate);
     }, translateRecapEmailTextSegments).catch(() => {
       logger.warn('Talking Card email translation could not be prepared.', { language: emailLanguage });
+      if (followUp) {
+        createAnswerCard = false;
+        emailDetails.excerptOnly = true;
+        emailDetails.followUp = undefined;
+        emailDetails.visual = undefined;
+        return (source: string) => source;
+      }
       throw new HttpsError('unavailable', 'Your recap could not be translated. Try again.');
     });
     const apiKey = sendgridApiKey.value();
@@ -19329,15 +19369,19 @@ export const sendVoiceConversationSummary = onCall(
     let answerCardId: string | null = null;
     let answerCardUrl: string | null = null;
 
-    if (visual) {
+    if (visual && !emailDetails.excerptOnly) {
       emailDetails.visual = await libraryVisual(visual, transcript.length >= 4);
       if (!emailDetails.visual.question) emailDetails.visual.question = 'What would you like to explore next?';
     }
     if (createAnswerCard) {
       try {
+        const { takeaway, ...publicVisual } = emailDetails.visual ?? {};
+        const localized = takeaway && localizeTakeaway(takeaway, copy);
         const card = await createVoiceConversationAnswerCard({
           visual: emailDetails.visual ? {
-            ...emailDetails.visual,
+            ...publicVisual,
+            art: emailDetails.visual.art,
+            ...(localized && { takeaway: localized }),
             headline: copy(emailDetails.visual.headline), lead: copy(emailDetails.visual.lead),
             question: copy(emailDetails.visual.question), steps: emailDetails.visual.steps.map(copy),
           } : undefined,

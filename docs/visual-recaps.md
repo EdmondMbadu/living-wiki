@@ -1,10 +1,24 @@
 # Illustrated conversation recaps
 
-Ordinary Talking Card and wiki voice emails provide a short insight plus a question or three steps. The button opens an answer card when requested and available. The email carries a validated board or chat return route in its fragment. Copying the public share link omits the route. The shareable record contains the generated headline, insight, takeaways, highlights and visual. The delivery code keeps the original transcript and selected passages out of that record. The transcript is a text attachment. Saved excerpts, requested links, map links, contact actions and sponsorship remain available in the email.
+## Talking Card follow-up
+
+Visitors can request a recap after a voice or text conversation. For an ordinary Talking Card, the email opens with the guide, the topic, a short note and an invitation to continue. The existing recap generation call also produces a two-to-four-part takeaway, an optional worked example and one next move when the conversation supports them. A short conversation can use the simpler question or steps instead. The email includes both HTML and plain text.
+
+**Continue** opens the same top-level card in the visitor's language, using the existing board memory and access checks. A different device may have different history. Cards without a direct route link back to the board. Advisor suggestions use up to three eligible guides from that board. The server checks their availability and supplies the names, portraits and links. If the lookup fails or there are no suitable recommendations, the email leaves out the section.
+
+**Take your seat at the table** opens [panel setup](panel-conversation.md) on eligible boards. Guests can sign in and return to setup. The visitor still chooses when to start. When panel invitations are disabled, the group link opens the board instead.
+
+**View full recap** opens the Answer Card when requested and available. From there anyone can copy the takeaway. To save it, sign in, select a Wiki you own and confirm. The picker shows which Wikis are public and private. Saving uploads the takeaway as a plain text source through the existing document upload flow. Opening an email link never saves a document.
+
+The shareable record contains the generated headline, insight, takeaways, highlights and visual. The personal note, advisor recommendations, transcript, selected passages and board return route stay out of the record. The email carries the validated return route in the web link fragment. Copying the public share link omits the fragment. The transcript is a text attachment. Saved excerpts, requested links, map links, contact actions and sponsorship remain available in the email.
+
+## Other recaps and fallbacks
+
+Wiki voice emails provide a short insight plus a question or three steps and link to an Answer Card when available.
 
 Mastermind uses the same design with its existing expiring read-only review and passage receipts. See [private review permissions](mastermind-reviews.md). Event guide and property emails keep their specialized layouts.
 
-If synthesis fails, a Talking Card or voice email uses a labeled exchange from the conversation and a return link. This path skips public card creation, image generation and translation calls. Core fallback labels are built in for all supported languages. Optional third-party text remains in its source language. Mastermind falls back to saved advisor notes and a suggested next step.
+If synthesis fails, a Talking Card or voice email uses a labeled exchange from the conversation and a return link. This path skips public card creation, image generation and translation calls. The new Talking Card follow-up also uses this fallback if translation fails. Core fallback labels are built in for all supported languages. Optional third-party text remains in its source language. Mastermind falls back to saved advisor notes and a suggested next step.
 
 ## Artwork and spend
 
@@ -27,10 +41,17 @@ The job uses only a scene ID and curated lighting. The image model receives no c
 
 ```sh
 npm --prefix functions run test:sponsorship
+node functions/scripts/test-real-estate-talking-card-recap.cjs
 npm run test:answer-recap
+npm run test:qr
 npm run test:mastermind
-node scripts/run-firestore-rule-tests.mjs tests/firestore/mastermind.integration.test.mjs tests/firestore/talking-card.integration.test.mjs
+npm run i18n:check
+node scripts/run-firestore-rule-tests.mjs tests/firestore/talking-card.integration.test.mjs tests/firestore/talking-card-transfer.integration.test.mjs tests/firestore/panel.integration.test.mjs tests/firestore/mastermind.integration.test.mjs tests/firestore/event-guide.integration.test.mjs
 npm run build:hosting
 ```
 
-Publish Hosting before enabling the new senders so inboxes can load the assets. Include `getAnswerCard`, `sendVoiceConversationSummary`, `mastermindReview`, `runMastermindJob`, `maintainMastermindReviews` and `refreshRecapArtwork` in the functions release. No migration is needed for existing cards.
+Publish Hosting first so the web actions and the six PNG icons under `public/assets/recaps/icons` are available before sending the new emails. For this follow-up upgrade, release `getAnswerCard` and then `sendVoiceConversationSummary`. Existing cards need no migration. A first installation of the full recap system also needs `mastermindReview`, `runMastermindJob`, `maintainMastermindReviews` and `refreshRecapArtwork`.
+
+The sender reads `TALKING_CARD_FOLLOWUP_BOARDS`. An unset or empty value or `*` enables all eligible boards. To pilot the design, supply a comma-separated list of board IDs. Use `off` to return to the previous template. Match the sender's `PANEL_VISITORS` setting to the panel service. Set it to `false` on the sender when visitor panels are unavailable. The sender also checks the `enabled` and `visitors` fields of `panel_settings/rollout`. The panel service enforces access when the room opens.
+
+Direct board links include `lw_channel=online`, `utm_source=email` and `utm_medium=email`. The campaign distinguishes `recap-continue`, `recap-advisor`, `recap-board` and `recap-panel`.

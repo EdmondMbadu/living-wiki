@@ -1,6 +1,16 @@
 {
   "locale": "zh-Hans",
   "translations": {
+    "recapNextMove": "下一步行动",
+    "recapCopyError": "请选择要点文字并手动复制。",
+    "recapCopyTakeaway": "复制要点",
+    "recapSaveWiki": "保存到我的 Wiki",
+    "recapSavedTo": "要点已保存至",
+    "recapDestination": "选择用于保存要点的 Wiki",
+    "recapSelect": "选择 Wiki",
+    "recapSourceNote": "这些要点将成为该 Wiki 的回答来源。",
+    "recapSaveError": "无法保存要点，请重试。",
+    "recapNoWiki": "您需要拥有自己的 Wiki 才能保存这些要点。",
     "1001680708304794443": "尝试一个地名,邻里,郊区,或附近的城镇...",
     "1002570909951608753": "您的头像、联系方式和经纪公司",
     "1003676623900544143": "城市",
