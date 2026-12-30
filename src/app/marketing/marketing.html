@@ -1,23 +1,24 @@
 <div class="min-h-screen bg-[var(--bg)] text-[var(--text)] selection:bg-[var(--accent)] selection:text-[var(--accent-contrast)]">
   <!-- TopNavBar -->
   <nav class="theme-nav fixed top-0 z-50 w-full border-b backdrop-blur-2xl">
-    <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 sm:py-5 lg:px-10">
-      <a routerLink="/" class="flex items-center text-lg sm:text-xl font-bold tracking-tighter text-[var(--text)]">
-        <div class="flex h-10 w-36 sm:h-12 sm:w-48 shrink-0 items-center justify-start">
+    <div class="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-4 sm:gap-3 sm:px-4 sm:py-5 lg:gap-4 lg:px-10">
+      <a routerLink="/" class="flex min-w-0 items-center text-lg sm:text-xl font-bold tracking-tighter text-[var(--text)]">
+        <div class="flex h-10 w-36 max-w-full sm:h-12 lg:w-48 items-center justify-start">
           <img src="/assets/image/livingwiki-brand.svg" alt="LivingWiki logo" class="h-full w-full object-contain"  i18n-alt/>
         </div>
       </a>
-      <div class="hidden items-center gap-6 lg:gap-10 md:flex">
+      <div class="flex items-center gap-4 lg:gap-6 xl:gap-10">
         @for (item of navItems; track item.href) {
-          <a [href]="item.href" class="text-sm font-medium text-[var(--muted)] transition-colors hover:text-[var(--text)]">
+          <a [href]="item.href" class="hidden md:block text-sm font-medium text-[var(--muted)] transition-colors hover:text-[var(--text)]">
             {{ item.label }}
           </a>
         }
+        <a routerLink="/shop" class="py-3 text-sm font-medium text-[var(--muted)] transition-colors hover:text-[var(--text)]">Shop</a>
       </div>
-      <div class="flex items-center gap-2 sm:gap-3">
+      <div class="flex items-center gap-2 lg:gap-3">
         <app-theme-toggle></app-theme-toggle>
-        <app-account-menu signInClass="ghost-btn !px-3 !py-2 text-xs sm:!px-4 sm:!py-2.5 sm:!text-sm"></app-account-menu>
-        <button routerLink="/create-account" class="primary-btn !py-2 !px-3 sm:!py-2.5 sm:!px-6 text-xs sm:!text-sm" i18n>
+        <app-account-menu class="shrink-0" signInClass="ghost-btn !px-3 !py-2 text-xs lg:!px-4 lg:!py-2.5 lg:!text-sm"></app-account-menu>
+        <button routerLink="/create-account" class="primary-btn max-[460px]:hidden !py-2 !px-3 lg:!py-2.5 lg:!px-6 text-xs lg:!text-sm" i18n>
           Create Account
         </button>
       </div>
