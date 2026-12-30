@@ -2,8 +2,12 @@
   <div class="wrap bar">
     <button type="button" class="icon menu" aria-label="Open shop menu" (click)="menu.showModal()"><shop-icon name="menu"/></button>
     <div class="brand">
-      <div><a routerLink="/">LivingWiki</a><a routerLink="/shop">Shop</a></div>
-      <span>The Home of Conversational Discovery</span>
+      <a class="wordmark" routerLink="/" aria-label="LivingWiki home">
+        <img src="/assets/image/lucky-paper-crane.png" width="46" height="46" alt="">
+        <span><b>Living</b>Wiki</span>
+      </a>
+      <a class="shop-label" routerLink="/shop">Shop</a>
+      <span class="tagline">The Home of Conversational Discovery</span>
     </div>
     <nav aria-label="Shop categories">
       <a routerLink="/shop" [attr.aria-current]="!category() && !slug() ? 'page' : null">Shop all</a>
@@ -34,8 +38,8 @@
         <img src="/assets/shop/library.webp" width="2172" height="724" alt="Franklin’s Junto and Daily Leonardo mugs in a sunlit library" fetchpriority="high">
       </div>
       <div class="wrap">
-        <h1>A mug is just<br>the beginning.</h1>
-        <p>Meet extraordinary minds. Discover new worlds.<br>Try a conversation for free.</p>
+        <h1>A mug is just <em>the beginning.</em></h1>
+        <p>Meet extraordinary minds. Discover new worlds. <span>Try a conversation for free.</span></p>
         <div class="hero-actions">
           <button class="btn primary" (click)="find('talk', finder)"><shop-icon name="mic"/>Start a conversation</button>
           <a class="btn outlined" routerLink="/shop" fragment="collection">Shop the mugs</a>
@@ -133,7 +137,7 @@
 </main>
 
 <footer>
-  <p>Start a conversation. See where it takes you.</p>
+  <p>Start a conversation. <em>See where it takes you.</em></p>
   <a routerLink="/" class="ruled">LivingWiki.com</a>
 </footer>
 
@@ -199,7 +203,7 @@
       <shop-icon name="search"/>
       <input #search type="search" [value]="term()" (input)="term.set(search.value)"
              (keydown.escape)="$event.preventDefault(); finder.close()"
-             placeholder="Search by mug, person or topic" aria-label="Search by mug, person or topic">
+             placeholder="Mug, person or topic" aria-label="Search by mug, person or topic">
     </label>
     <div class="results">
       @for (mug of results(); track mug.slug) {

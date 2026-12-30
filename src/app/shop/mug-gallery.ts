@@ -4,7 +4,7 @@ import { ShopIcon } from './shop-icon';
 
 const views = [
   { id: 'front', label: 'Front' },
-  { id: 'above', label: 'From above' },
+  { id: 'above', label: 'Top view' },
   { id: 'handle', label: 'Handle' },
   { id: 'back', label: 'Back' },
 ] as const;

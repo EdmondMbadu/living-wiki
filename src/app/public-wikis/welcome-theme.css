@@ -5,13 +5,10 @@
   --page-card: #fffefb;
   --rule: #dbe0d5;
   --hint: #55695f;
-  --serif: WelcomeReader, Georgia, serif;
+  --serif: var(--welcome-serif);
   background: var(--paper);
   color: var(--ink);
-  font:
-    400 16px/1.5 Inter,
-    Arial,
-    sans-serif;
+  font: 400 16px/1.5 var(--welcome-sans);
 }
 :host-context([data-theme='dark']) .front-page {
   --ink: #eff6ee;

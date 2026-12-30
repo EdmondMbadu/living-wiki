@@ -6,6 +6,18 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: WelcomeReader;
+  font-style: italic;
+  src: url('/assets/talkthrus/newsreader-italic.ttf') format('truetype');
+  font-display: swap;
+}
+
+:root {
+  --welcome-serif: WelcomeReader, Georgia, serif;
+  --welcome-sans: Inter, Arial, sans-serif;
+}
+
 .chat-city-sidebar-card,
 .chat-city-hero-sticker,
 .chat-city-sticker,

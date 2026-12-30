@@ -1,13 +1,6 @@
-@font-face {
-  font-family: WelcomeReader;
-  font-style: italic;
-  src: url('/assets/talkthrus/newsreader-italic.ttf') format('truetype');
-  font-display: swap;
-}
-
 /* Shared paper, ink and type for Home, Discover and creator profiles. */
 .library-page {
-  --home-display: WelcomeReader, Georgia, serif;
+  --home-display: var(--welcome-serif);
   --home-bg: #fafbf8;
   --home-title: #122f26;
   --home-ink: #113d30;
